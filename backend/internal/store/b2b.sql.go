@@ -863,10 +863,11 @@ func (q *Queries) B2BCreateQuote(ctx context.Context, arg B2BCreateQuoteParams) 
 }
 
 const b2BCreateReceipt = `-- name: B2BCreateReceipt :one
-insert into b2b.receipts (business_id, source, payment_id, provider, provider_reference, amount_kobo, unapplied_kobo, narration)
-values ($1, $2, $3, $4, $5, $6, $6, $7)
+insert into b2b.receipts (business_id, source, payment_id, provider, provider_reference, amount_kobo, unapplied_kobo, narration,
+  refund_id, recorded_by, note, received_at)
+values ($1, $2, $3, $4, $5, $6, $6, $7, $8, $9, $10, coalesce($11::timestamptz, now()))
 on conflict (provider, provider_reference) do nothing
-returning id, business_id, source, payment_id, provider, provider_reference, amount_kobo, unapplied_kobo, narration, received_at
+returning id, business_id, source, payment_id, provider, provider_reference, amount_kobo, unapplied_kobo, narration, received_at, refund_id, recorded_by, note
 `
 
 type B2BCreateReceiptParams struct {
@@ -877,6 +878,10 @@ type B2BCreateReceiptParams struct {
 	ProviderReference string     `json:"providerReference"`
 	AmountKobo        int64      `json:"amountKobo"`
 	Narration         *string    `json:"narration"`
+	RefundID          *uuid.UUID `json:"refundId"`
+	RecordedBy        *uuid.UUID `json:"recordedBy"`
+	Note              *string    `json:"note"`
+	ReceivedAt        *time.Time `json:"receivedAt"`
 }
 
 func (q *Queries) B2BCreateReceipt(ctx context.Context, arg B2BCreateReceiptParams) (B2bReceipt, error) {
@@ -888,6 +893,10 @@ func (q *Queries) B2BCreateReceipt(ctx context.Context, arg B2BCreateReceiptPara
 		arg.ProviderReference,
 		arg.AmountKobo,
 		arg.Narration,
+		arg.RefundID,
+		arg.RecordedBy,
+		arg.Note,
+		arg.ReceivedAt,
 	)
 	var i B2bReceipt
 	err := row.Scan(
@@ -901,6 +910,9 @@ func (q *Queries) B2BCreateReceipt(ctx context.Context, arg B2BCreateReceiptPara
 		&i.UnappliedKobo,
 		&i.Narration,
 		&i.ReceivedAt,
+		&i.RefundID,
+		&i.RecordedBy,
+		&i.Note,
 	)
 	return i, err
 }
@@ -2222,8 +2234,38 @@ func (q *Queries) B2BRCTaken(ctx context.Context, rcNumber *string) (bool, error
 	return column_1, err
 }
 
+const b2BReceiptByReference = `-- name: B2BReceiptByReference :one
+select id, business_id, source, payment_id, provider, provider_reference, amount_kobo, unapplied_kobo, narration, received_at, refund_id, recorded_by, note from b2b.receipts where provider = $1 and provider_reference = $2
+`
+
+type B2BReceiptByReferenceParams struct {
+	Provider          string `json:"provider"`
+	ProviderReference string `json:"providerReference"`
+}
+
+func (q *Queries) B2BReceiptByReference(ctx context.Context, arg B2BReceiptByReferenceParams) (B2bReceipt, error) {
+	row := q.db.QueryRow(ctx, b2BReceiptByReference, arg.Provider, arg.ProviderReference)
+	var i B2bReceipt
+	err := row.Scan(
+		&i.ID,
+		&i.BusinessID,
+		&i.Source,
+		&i.PaymentID,
+		&i.Provider,
+		&i.ProviderReference,
+		&i.AmountKobo,
+		&i.UnappliedKobo,
+		&i.Narration,
+		&i.ReceivedAt,
+		&i.RefundID,
+		&i.RecordedBy,
+		&i.Note,
+	)
+	return i, err
+}
+
 const b2BReceipts = `-- name: B2BReceipts :many
-select r.id, r.business_id, r.source, r.payment_id, r.provider, r.provider_reference, r.amount_kobo, r.unapplied_kobo, r.narration, r.received_at, coalesce((select string_agg(i.invoice_number, ', ' order by i.invoice_number) from b2b.invoice_allocations a
+select r.id, r.business_id, r.source, r.payment_id, r.provider, r.provider_reference, r.amount_kobo, r.unapplied_kobo, r.narration, r.received_at, r.refund_id, r.recorded_by, r.note, coalesce((select string_agg(i.invoice_number, ', ' order by i.invoice_number) from b2b.invoice_allocations a
   join finance.invoices i on i.id = a.invoice_id where a.receipt_id = r.id), '')::text as invoices
 from b2b.receipts r where r.business_id = $1 order by r.received_at desc limit 200
 `
@@ -2239,6 +2281,9 @@ type B2BReceiptsRow struct {
 	UnappliedKobo     int64      `json:"unappliedKobo"`
 	Narration         *string    `json:"narration"`
 	ReceivedAt        time.Time  `json:"receivedAt"`
+	RefundID          *uuid.UUID `json:"refundId"`
+	RecordedBy        *uuid.UUID `json:"recordedBy"`
+	Note              *string    `json:"note"`
 	Invoices          string     `json:"invoices"`
 }
 
@@ -2262,6 +2307,9 @@ func (q *Queries) B2BReceipts(ctx context.Context, businessID uuid.UUID) ([]B2BR
 			&i.UnappliedKobo,
 			&i.Narration,
 			&i.ReceivedAt,
+			&i.RefundID,
+			&i.RecordedBy,
+			&i.Note,
 			&i.Invoices,
 		); err != nil {
 			return nil, err
@@ -2981,7 +3029,7 @@ func (q *Queries) B2BStaffQuotes(ctx context.Context, arg B2BStaffQuotesParams) 
 }
 
 const b2BUnappliedReceipts = `-- name: B2BUnappliedReceipts :many
-select id, business_id, source, payment_id, provider, provider_reference, amount_kobo, unapplied_kobo, narration, received_at from b2b.receipts where business_id = $1 and unapplied_kobo > 0 order by received_at for update
+select id, business_id, source, payment_id, provider, provider_reference, amount_kobo, unapplied_kobo, narration, received_at, refund_id, recorded_by, note from b2b.receipts where business_id = $1 and unapplied_kobo > 0 order by received_at for update
 `
 
 func (q *Queries) B2BUnappliedReceipts(ctx context.Context, businessID uuid.UUID) ([]B2bReceipt, error) {
@@ -3004,6 +3052,9 @@ func (q *Queries) B2BUnappliedReceipts(ctx context.Context, businessID uuid.UUID
 			&i.UnappliedKobo,
 			&i.Narration,
 			&i.ReceivedAt,
+			&i.RefundID,
+			&i.RecordedBy,
+			&i.Note,
 		); err != nil {
 			return nil, err
 		}

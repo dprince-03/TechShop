@@ -54,6 +54,17 @@ components:
         - items
         - page
       type: object
+    AccountManager:
+      additionalProperties: false
+      properties:
+        id:
+          type: string
+        name:
+          type: string
+      required:
+        - id
+        - name
+      type: object
     Action:
       additionalProperties: false
       properties:
@@ -188,6 +199,98 @@ components:
         - line1
         - city
         - stateCode
+      type: object
+    AgeingRow:
+      additionalProperties: false
+      properties:
+        businessId:
+          type: string
+        businessName:
+          type: string
+        currentKobo:
+          format: int64
+          type: integer
+        days1To30Kobo:
+          format: int64
+          type: integer
+        days31To60Kobo:
+          format: int64
+          type: integer
+        daysOver60Kobo:
+          format: int64
+          type: integer
+        outstandingKobo:
+          format: int64
+          type: integer
+      required:
+        - businessId
+        - businessName
+        - currentKobo
+        - days1To30Kobo
+        - days31To60Kobo
+        - daysOver60Kobo
+        - outstandingKobo
+      type: object
+    Approval:
+      additionalProperties: false
+      properties:
+        createdAt:
+          format: date-time
+          type: string
+        decidedAt:
+          format: date-time
+          type: string
+        expiresAt:
+          format: date-time
+          type: string
+        limitKobo:
+          description: The buyer's approval limit
+          format: int64
+          type: integer
+        orderId:
+          type: string
+        orderNumber:
+          type: string
+        provider:
+          type: string
+        reason:
+          type: string
+        requestedBy:
+          type: string
+        requestedByYou:
+          type: boolean
+        status:
+          enum:
+            - pending
+            - approved
+            - rejected
+            - expired
+          type: string
+        totalKobo:
+          format: int64
+          type: integer
+      required:
+        - orderNumber
+        - orderId
+        - totalKobo
+        - limitKobo
+        - provider
+        - status
+        - requestedBy
+        - createdAt
+        - requestedByYou
+      type: object
+    ApprovalDecision:
+      additionalProperties: false
+      properties:
+        approve:
+          type: boolean
+        reason:
+          description: Required to reject
+          maxLength: 500
+          type: string
+      required:
+        - approve
       type: object
     ApproveCampaignRequest:
       additionalProperties: false
@@ -370,6 +473,24 @@ components:
         - fraudCaught
         - fraudMissed
         - legitStopped
+      type: object
+    BillTo:
+      additionalProperties: false
+      properties:
+        address:
+          type: string
+        email:
+          type: string
+        legalName:
+          type: string
+        phone:
+          type: string
+        rcNumber:
+          type: string
+        tin:
+          type: string
+      required:
+        - legalName
       type: object
     BlockDeviceInput:
       additionalProperties: false
@@ -560,6 +681,399 @@ components:
         - createdAt
         - updatedAt
       type: object
+    Business:
+      additionalProperties: false
+      properties:
+        addressLine:
+          type: string
+        approvalLimitKobo:
+          description: The caller's limit; above it an order waits for an approver
+          format: int64
+          type: integer
+        city:
+          type: string
+        createdAt:
+          format: date-time
+          type: string
+        email:
+          type: string
+        id:
+          type: string
+        legalName:
+          type: string
+        phone:
+          type: string
+        rcNumber:
+          type: string
+        role:
+          description: The caller's role
+          enum:
+            - admin
+            - buyer
+            - approver
+          type: string
+        sizeBand:
+          type: string
+        stateCode:
+          type: string
+        status:
+          enum:
+            - pending_verification
+            - active
+            - suspended
+            - rejected
+          type: string
+        statusReason:
+          type: string
+        tin:
+          type: string
+        type:
+          type: string
+      required:
+        - id
+        - legalName
+        - rcNumber
+        - type
+        - status
+        - role
+        - createdAt
+      type: object
+    BusinessInvite:
+      additionalProperties: false
+      properties:
+        approvalLimitKobo:
+          format: int64
+          type: integer
+        contact:
+          type: string
+        expired:
+          type: boolean
+        expiresAt:
+          format: date-time
+          type: string
+        id:
+          type: string
+        invitedBy:
+          type: string
+        link:
+          description: Development only; otherwise the link is only sent to the invitee
+          type: string
+        role:
+          enum:
+            - admin
+            - buyer
+            - approver
+          type: string
+      required:
+        - id
+        - contact
+        - role
+        - invitedBy
+        - expiresAt
+        - expired
+      type: object
+    BusinessInviteInput:
+      additionalProperties: false
+      properties:
+        approvalLimitKobo:
+          description: "Buyers only: orders above this wait for an approver"
+          format: int64
+          minimum: 0
+          type: integer
+        email:
+          format: email
+          maxLength: 254
+          type: string
+        phone:
+          maxLength: 20
+          type: string
+        role:
+          enum:
+            - admin
+            - buyer
+            - approver
+          type: string
+      required:
+        - role
+      type: object
+    BusinessInvitePreview:
+      additionalProperties: false
+      properties:
+        business:
+          type: string
+        expiresAt:
+          format: date-time
+          type: string
+        role:
+          enum:
+            - admin
+            - buyer
+            - approver
+          type: string
+        sentTo:
+          type: string
+      required:
+        - business
+        - role
+        - expiresAt
+        - sentTo
+      type: object
+    BusinessMember:
+      additionalProperties: false
+      properties:
+        approvalLimitKobo:
+          format: int64
+          type: integer
+        contact:
+          description: Masked phone, or email
+          type: string
+        firstName:
+          type: string
+        joinedAt:
+          format: date-time
+          type: string
+        lastName:
+          type: string
+        role:
+          enum:
+            - admin
+            - buyer
+            - approver
+          type: string
+        userId:
+          type: string
+      required:
+        - userId
+        - firstName
+        - lastName
+        - role
+        - contact
+        - joinedAt
+      type: object
+    BusinessMemberInput:
+      additionalProperties: false
+      properties:
+        approvalLimitKobo:
+          format: int64
+          minimum: 0
+          type: integer
+        role:
+          enum:
+            - admin
+            - buyer
+            - approver
+          type: string
+      required:
+        - role
+      type: object
+    BusinessQuote:
+      additionalProperties: false
+      properties:
+        businessId:
+          type: string
+        createdAt:
+          format: date-time
+          type: string
+        declineReason:
+          type: string
+        deliveryFeeKobo:
+          format: int64
+          type: integer
+        deliveryState:
+          type: string
+        itemsKobo:
+          format: int64
+          type: integer
+        lines:
+          items:
+            $ref: "#/components/schemas/QuoteLine"
+          type:
+            - array
+            - "null"
+        neededBy:
+          format: date-time
+          type: string
+        needsVatInvoice:
+          type: boolean
+        notes:
+          type: string
+        number:
+          type: string
+        orderNumber:
+          type: string
+        sentAt:
+          format: date-time
+          type: string
+        staffNote:
+          type: string
+        status:
+          enum:
+            - requested
+            - drafting
+            - sent
+            - accepted
+            - declined
+            - expired
+          type: string
+        totalKobo:
+          format: int64
+          type: integer
+        validUntil:
+          format: date-time
+          type: string
+        vatKobo:
+          description: VAT included in the total
+          format: int64
+          type: integer
+        wantsCredit:
+          type: boolean
+      required:
+        - number
+        - status
+        - needsVatInvoice
+        - wantsCredit
+        - lines
+        - createdAt
+      type: object
+    BusinessRegistration:
+      additionalProperties: false
+      properties:
+        addressLine:
+          maxLength: 200
+          minLength: 5
+          type: string
+        city:
+          maxLength: 60
+          minLength: 2
+          type: string
+        email:
+          description: "Accounts email: invoices and reminders go here"
+          format: email
+          maxLength: 254
+          type: string
+        legalName:
+          description: As registered with the CAC
+          maxLength: 120
+          minLength: 2
+          type: string
+        phone:
+          maxLength: 20
+          type: string
+        rcNumber:
+          description: "CAC number: RC, BN or IT followed by digits"
+          maxLength: 20
+          type: string
+        sizeBand:
+          enum:
+            - 1-10
+            - 11-50
+            - 51-200
+            - 201-1000
+            - 1000+
+            - ""
+          type: string
+        stateCode:
+          pattern: ^[A-Z]{2}$
+          type: string
+        tin:
+          description: Tax ID (needed for VAT invoices)
+          maxLength: 14
+          type: string
+        type:
+          enum:
+            - office_sme
+            - school
+            - reseller
+            - government
+            - ngo
+            - healthcare
+            - other
+          type: string
+      required:
+        - legalName
+        - rcNumber
+        - type
+        - email
+        - phone
+        - stateCode
+        - city
+        - addressLine
+      type: object
+    BusinessStatusInput:
+      additionalProperties: false
+      properties:
+        reason:
+          description: Shown to the business; required to reject or suspend
+          maxLength: 500
+          type: string
+        status:
+          enum:
+            - active
+            - suspended
+            - rejected
+          type: string
+      required:
+        - status
+      type: object
+    BusinessTeam:
+      additionalProperties: false
+      properties:
+        invites:
+          items:
+            $ref: "#/components/schemas/BusinessInvite"
+          type:
+            - array
+            - "null"
+        members:
+          items:
+            $ref: "#/components/schemas/BusinessMember"
+          type:
+            - array
+            - "null"
+      required:
+        - members
+        - invites
+      type: object
+    BusinessUpdate:
+      additionalProperties: false
+      properties:
+        addressLine:
+          maxLength: 200
+          minLength: 5
+          type: string
+        city:
+          maxLength: 60
+          minLength: 2
+          type: string
+        email:
+          format: email
+          maxLength: 254
+          type: string
+        phone:
+          maxLength: 20
+          type: string
+        sizeBand:
+          enum:
+            - 1-10
+            - 11-50
+            - 51-200
+            - 201-1000
+            - 1000+
+            - ""
+          type: string
+        stateCode:
+          pattern: ^[A-Z]{2}$
+          type: string
+        tin:
+          maxLength: 14
+          type: string
+      required:
+        - email
+        - phone
+        - stateCode
+        - city
+        - addressLine
+      type: object
     CampaignInput:
       additionalProperties: false
       properties:
@@ -693,6 +1207,31 @@ components:
           type: string
       required:
         - status
+      type: object
+    CartCheckout:
+      additionalProperties: false
+      properties:
+        addressId:
+          type: string
+        couponCode:
+          maxLength: 40
+          type: string
+        priceHash:
+          maxLength: 64
+          minLength: 8
+          type: string
+        provider:
+          description: credit = pay on account (approved credit only)
+          enum:
+            - paystack
+            - opay
+            - moniepoint
+            - credit
+          type: string
+      required:
+        - addressId
+        - priceHash
+        - provider
       type: object
     CartView:
       additionalProperties: false
@@ -2186,6 +2725,143 @@ components:
         - etaMinDays
         - etaMaxDays
       type: object
+    Credit:
+      additionalProperties: false
+      properties:
+        approvedAt:
+          format: date-time
+          type: string
+        availableKobo:
+          format: int64
+          type: integer
+        changePending:
+          description: New terms are waiting for approval
+          type: boolean
+        decisionNote:
+          type: string
+        holdReason:
+          type: string
+        limitKobo:
+          format: int64
+          type: integer
+        requestedLimitKobo:
+          format: int64
+          type: integer
+        status:
+          enum:
+            - none
+            - applied
+            - proposed
+            - approved
+            - declined
+            - on_hold
+            - suspended
+            - closed
+          type: string
+        termDays:
+          format: int32
+          type: integer
+        usedKobo:
+          description: Unpaid invoices plus on-account orders not yet invoiced
+          format: int64
+          type: integer
+      required:
+        - status
+        - limitKobo
+        - termDays
+        - usedKobo
+        - availableKobo
+        - changePending
+      type: object
+    CreditApplication:
+      additionalProperties: false
+      properties:
+        limitKobo:
+          description: Credit you'd like (at least ₦10,000)
+          format: int64
+          minimum: 1000000
+          type: integer
+        note:
+          description: Expected monthly spend, references, anything that helps
+          maxLength: 1000
+          type: string
+        termDays:
+          description: Days to pay each invoice
+          enum:
+            - 7
+            - 14
+            - 30
+            - 60
+            - 90
+          format: int32
+          type: integer
+      required:
+        - limitKobo
+        - termDays
+      type: object
+    CreditDecision:
+      additionalProperties: false
+      properties:
+        approve:
+          type: boolean
+        note:
+          description: Shown to the business; required to decline
+          maxLength: 1000
+          type: string
+      required:
+        - approve
+      type: object
+    CreditProposal:
+      additionalProperties: false
+      properties:
+        limitKobo:
+          format: int64
+          minimum: 1000000
+          type: integer
+        note:
+          description: "Why: trading history, references, checks done"
+          maxLength: 1000
+          minLength: 3
+          type: string
+        termDays:
+          enum:
+            - 7
+            - 14
+            - 30
+            - 60
+            - 90
+          format: int32
+          type: integer
+      required:
+        - limitKobo
+        - termDays
+        - note
+      type: object
+    CreditStatusInput:
+      additionalProperties: false
+      properties:
+        reason:
+          description: Required unless reinstating
+          maxLength: 500
+          type: string
+        status:
+          description: approved = lift a hold or suspension
+          enum:
+            - approved
+            - on_hold
+            - suspended
+            - closed
+          type: string
+      required:
+        - status
+      type: object
+    DeclineQuoteRequest:
+      additionalProperties: false
+      properties:
+        reason:
+          maxLength: 500
+          type: string
+      type: object
     DeliveryEstimateResponse:
       additionalProperties: false
       properties:
@@ -3355,6 +4031,77 @@ components:
       required:
         - balanceKobo
       type: object
+    GoodsDelivery:
+      additionalProperties: false
+      properties:
+        lines:
+          items:
+            $ref: "#/components/schemas/GoodsDeliveryLine"
+          maxItems: 100
+          minItems: 1
+          type:
+            - array
+            - "null"
+        notes:
+          description: GoodsDelivery note number, damage seen, and so on
+          maxLength: 500
+          type: string
+      required:
+        - lines
+      type: object
+    GoodsDeliveryLine:
+      additionalProperties: false
+      properties:
+        lineId:
+          type: string
+        quantity:
+          format: int32
+          maximum: 100000
+          minimum: 1
+          type: integer
+        units:
+          description: One per unit for serialised products (IMEI or serial number)
+          items:
+            $ref: "#/components/schemas/GoodsDeliveryUnit"
+          maxItems: 500
+          type:
+            - array
+            - "null"
+      required:
+        - lineId
+        - quantity
+      type: object
+    GoodsDeliveryUnit:
+      additionalProperties: false
+      properties:
+        imei:
+          pattern: ^([0-9]{15})?$
+          type: string
+        serial:
+          maxLength: 60
+          type: string
+      type: object
+    GoodsInRow:
+      additionalProperties: false
+      properties:
+        id:
+          type: string
+        notes:
+          type: string
+        receivedAt:
+          format: date-time
+          type: string
+        receivedBy:
+          type: string
+        units:
+          format: int32
+          type: integer
+      required:
+        - id
+        - receivedAt
+        - receivedBy
+        - units
+      type: object
     Group:
       additionalProperties: false
       properties:
@@ -4231,6 +4978,131 @@ components:
         - secret
         - otpauthUrl
       type: object
+    Invoice:
+      additionalProperties: false
+      properties:
+        balanceKobo:
+          format: int64
+          type: integer
+        billTo:
+          $ref: "#/components/schemas/BillTo"
+        businessId:
+          type: string
+        businessName:
+          type: string
+        daysOverdue:
+          format: int64
+          type: integer
+        deliveryFeeKobo:
+          format: int64
+          type: integer
+        dueAt:
+          format: date-time
+          type: string
+        irn:
+          description: NRS e-invoicing reference, once submitted
+          type: string
+        issuedAt:
+          format: date-time
+          type: string
+        kind:
+          enum:
+            - tax
+            - proforma
+          type: string
+        lines:
+          items:
+            $ref: "#/components/schemas/InvoiceLine"
+          type:
+            - array
+            - "null"
+        number:
+          type: string
+        orderNumber:
+          type: string
+        paidKobo:
+          format: int64
+          type: integer
+        status:
+          enum:
+            - issued
+            - partially_paid
+            - paid
+            - overdue
+            - void
+            - written_off
+          type: string
+        subtotalKobo:
+          description: Before VAT
+          format: int64
+          type: integer
+        totalKobo:
+          format: int64
+          type: integer
+        vatKobo:
+          format: int64
+          type: integer
+      required:
+        - number
+        - orderNumber
+        - kind
+        - status
+        - issuedAt
+        - dueAt
+        - subtotalKobo
+        - vatKobo
+        - totalKobo
+        - paidKobo
+        - balanceKobo
+        - daysOverdue
+        - billTo
+        - businessId
+      type: object
+    InvoiceLine:
+      additionalProperties: false
+      properties:
+        description:
+          type: string
+        lineTotalKobo:
+          format: int64
+          type: integer
+        quantity:
+          format: int32
+          type: integer
+        sku:
+          type: string
+        unitPriceKobo:
+          description: VAT-inclusive
+          format: int64
+          type: integer
+        vatKobo:
+          format: int64
+          type: integer
+      required:
+        - description
+        - sku
+        - quantity
+        - unitPriceKobo
+        - lineTotalKobo
+        - vatKobo
+      type: object
+    InvoicePayment:
+      additionalProperties: false
+      properties:
+        amountKobo:
+          description: Leave out to pay the balance
+          format: int64
+          minimum: 0
+          type: integer
+        provider:
+          enum:
+            - paystack
+            - moniepoint
+            - opay
+          type: string
+      required:
+        - provider
+      type: object
     Item:
       additionalProperties: false
       properties:
@@ -4773,6 +5645,7 @@ components:
             - list
             - tier
             - flash
+            - quote
           type: string
         problem:
           description: Why this line can't be bought as is (unavailable, sold_out, min_quantity, …)
@@ -5777,6 +6650,40 @@ components:
         - createdBy
         - createdAt
       type: object
+    ManualPayment:
+      additionalProperties: false
+      properties:
+        amountKobo:
+          format: int64
+          minimum: 100
+          type: integer
+        invoiceNumber:
+          description: Pay this invoice first; otherwise oldest first
+          maxLength: 30
+          type: string
+        method:
+          enum:
+            - bank_transfer
+            - cheque
+          type: string
+        note:
+          maxLength: 300
+          type: string
+        receivedOn:
+          description: The date the money cleared (Lagos)
+          format: date
+          type: string
+        reference:
+          description: Bank transaction reference or cheque number, as on the bank statement
+          maxLength: 60
+          minLength: 3
+          type: string
+      required:
+        - method
+        - reference
+        - amountKobo
+        - receivedOn
+      type: object
     MarketingCampaign:
       additionalProperties: false
       properties:
@@ -6439,6 +7346,61 @@ components:
         - price
         - sellerStock
       type: object
+    NewPurchaseLine:
+      additionalProperties: false
+      properties:
+        condition:
+          default: new
+          enum:
+            - new
+            - uk_used
+            - refurbished
+            - open_box
+          type: string
+        quantity:
+          format: int32
+          maximum: 100000
+          minimum: 1
+          type: integer
+        unitCostKobo:
+          description: Agreed cost per unit, VAT inclusive
+          format: int64
+          minimum: 1
+          type: integer
+        variantId:
+          type: string
+      required:
+        - variantId
+        - quantity
+        - unitCostKobo
+      type: object
+    NewPurchaseOrder:
+      additionalProperties: false
+      properties:
+        expectedOn:
+          format: date
+          type: string
+        lines:
+          items:
+            $ref: "#/components/schemas/NewPurchaseLine"
+          maxItems: 100
+          minItems: 1
+          type:
+            - array
+            - "null"
+        notes:
+          maxLength: 500
+          type: string
+        supplierId:
+          type: string
+        warehouseId:
+          description: Where the supplier delivers
+          type: string
+      required:
+        - supplierId
+        - warehouseId
+        - lines
+      type: object
     NewStaffInput:
       additionalProperties: false
       properties:
@@ -6482,6 +7444,30 @@ components:
           type: string
       required:
         - userId
+      type: object
+    NewSupplier:
+      additionalProperties: false
+      properties:
+        contactName:
+          maxLength: 120
+          type: string
+        email:
+          format: email
+          maxLength: 254
+          type: string
+        name:
+          maxLength: 120
+          minLength: 2
+          type: string
+        phone:
+          maxLength: 20
+          type: string
+        rcNumber:
+          description: CAC registration number
+          maxLength: 20
+          type: string
+      required:
+        - name
       type: object
     NewTicket:
       additionalProperties: false
@@ -7702,6 +8688,32 @@ components:
       required:
         - count
       type: object
+    PricedLine:
+      additionalProperties: false
+      properties:
+        description:
+          maxLength: 300
+          minLength: 2
+          type: string
+        listingId:
+          description: An active TechShop listing
+          type: string
+        quantity:
+          format: int32
+          maximum: 100000
+          minimum: 1
+          type: integer
+        unitPriceKobo:
+          description: VAT-inclusive
+          format: int64
+          minimum: 1
+          type: integer
+      required:
+        - listingId
+        - description
+        - quantity
+        - unitPriceKobo
+      type: object
     Problem:
       additionalProperties: false
       properties:
@@ -8103,6 +9115,151 @@ components:
         - sellerResponseAt
         - createdAt
       type: object
+    PurchasableVariant:
+      additionalProperties: false
+      properties:
+        id:
+          type: string
+        name:
+          type: string
+        serialised:
+          type: boolean
+        sku:
+          type: string
+      required:
+        - id
+        - sku
+        - name
+        - serialised
+      type: object
+    PurchaseOrder:
+      additionalProperties: false
+      properties:
+        approvedBy:
+          type: string
+        cancelReason:
+          type: string
+        createdAt:
+          format: date-time
+          type: string
+        createdBy:
+          type: string
+        expectedOn:
+          format: date-time
+          type: string
+        lines:
+          items:
+            $ref: "#/components/schemas/PurchaseOrderLine"
+          type:
+            - array
+            - "null"
+        needsApproval:
+          description: At or above the approval threshold
+          type: boolean
+        notes:
+          type: string
+        number:
+          type: string
+        receipts:
+          items:
+            $ref: "#/components/schemas/GoodsInRow"
+          type:
+            - array
+            - "null"
+        sentAt:
+          format: date-time
+          type: string
+        status:
+          enum:
+            - draft
+            - awaiting_approval
+            - sent
+            - partially_received
+            - received
+            - cancelled
+          type: string
+        supplierId:
+          type: string
+        supplierName:
+          type: string
+        totalKobo:
+          format: int64
+          type: integer
+        warehouseId:
+          type: string
+      required:
+        - number
+        - status
+        - supplierId
+        - supplierName
+        - warehouseId
+        - totalKobo
+        - needsApproval
+        - createdBy
+        - createdAt
+        - lines
+        - receipts
+      type: object
+    PurchaseOrderLine:
+      additionalProperties: false
+      properties:
+        condition:
+          type: string
+        id:
+          type: string
+        name:
+          type: string
+        quantityOrdered:
+          format: int32
+          type: integer
+        quantityReceived:
+          format: int32
+          type: integer
+        serialised:
+          type: boolean
+        sku:
+          type: string
+        unitCostKobo:
+          format: int64
+          type: integer
+        variantId:
+          type: string
+      required:
+        - id
+        - variantId
+        - sku
+        - name
+        - condition
+        - serialised
+        - quantityOrdered
+        - quantityReceived
+        - unitCostKobo
+      type: object
+    PurchaseOrderRow:
+      additionalProperties: false
+      properties:
+        createdAt:
+          format: date-time
+          type: string
+        number:
+          type: string
+        status:
+          type: string
+        supplierName:
+          type: string
+        totalKobo:
+          format: int64
+          type: integer
+        warehouseName:
+          type: string
+      required:
+        - number
+        - status
+        - supplierName
+        - warehouseName
+        - totalKobo
+        - createdAt
+      type: object
     QueueItem:
       additionalProperties: false
       properties:
@@ -8226,6 +9383,189 @@ components:
         - problems
         - purchasable
       type: object
+    QuoteAcceptance:
+      additionalProperties: false
+      properties:
+        addressId:
+          description: One of your saved delivery addresses
+          type: string
+        provider:
+          description: credit = pay on account (approved credit only)
+          enum:
+            - paystack
+            - moniepoint
+            - opay
+            - credit
+          type: string
+      required:
+        - addressId
+        - provider
+      type: object
+    QuoteLine:
+      additionalProperties: false
+      properties:
+        description:
+          type: string
+        id:
+          type: string
+        lineTotalKobo:
+          format: int64
+          type: integer
+        listingId:
+          type: string
+        productName:
+          type: string
+        productSlug:
+          type: string
+        quantity:
+          format: int32
+          type: integer
+        unitPriceKobo:
+          format: int64
+          type: integer
+        variantName:
+          type: string
+      required:
+        - id
+        - description
+        - quantity
+      type: object
+    QuotePricing:
+      additionalProperties: false
+      properties:
+        deliveryFeeKobo:
+          format: int64
+          minimum: 0
+          type: integer
+        lines:
+          items:
+            $ref: "#/components/schemas/PricedLine"
+          maxItems: 50
+          minItems: 1
+          type:
+            - array
+            - "null"
+        staffNote:
+          description: Shown to the buyer
+          maxLength: 1000
+          type: string
+        validUntil:
+          description: Last day the prices hold (at most 30 days ahead)
+          format: date
+          type: string
+      required:
+        - lines
+        - deliveryFeeKobo
+        - validUntil
+      type: object
+    QuoteReceipt:
+      additionalProperties: false
+      properties:
+        quoteNumber:
+          type: string
+        received:
+          type: boolean
+      required:
+        - received
+      type: object
+    QuoteRequest:
+      additionalProperties: false
+      properties:
+        businessId:
+          description: "Signed-in business members: the business asking"
+          type: string
+        companyName:
+          maxLength: 120
+          type: string
+        contactEmail:
+          maxLength: 254
+          type: string
+        contactName:
+          maxLength: 80
+          type: string
+        contactPhone:
+          maxLength: 20
+          type: string
+        deliveryState:
+          pattern: ^([A-Z]{2})?$
+          type: string
+        lines:
+          items:
+            $ref: "#/components/schemas/QuoteRequestLine"
+          maxItems: 50
+          minItems: 1
+          type:
+            - array
+            - "null"
+        neededBy:
+          format: date
+          type: string
+        needsVatInvoice:
+          type: boolean
+        notes:
+          maxLength: 2000
+          type: string
+        wantsCredit:
+          type: boolean
+        website:
+          description: "Leave empty: a hidden field that only bots fill in"
+          maxLength: 200
+          type: string
+      required:
+        - lines
+      type: object
+    QuoteRequestLine:
+      additionalProperties: false
+      properties:
+        description:
+          maxLength: 300
+          minLength: 2
+          type: string
+        listingId:
+          type: string
+        quantity:
+          format: int32
+          maximum: 100000
+          minimum: 1
+          type: integer
+      required:
+        - description
+        - quantity
+      type: object
+    QuoteRow:
+      additionalProperties: false
+      properties:
+        assignedTo:
+          type: string
+        businessName:
+          type: string
+        createdAt:
+          format: date-time
+          type: string
+        lines:
+          format: int32
+          type: integer
+        number:
+          type: string
+        orderNumber:
+          type: string
+        requester:
+          description: Company or contact name for public requests
+          type: string
+        status:
+          type: string
+        totalKobo:
+          format: int64
+          type: integer
+        validUntil:
+          format: date-time
+          type: string
+      required:
+        - number
+        - status
+        - lines
+        - createdAt
+      type: object
     RateSellerRequest:
       additionalProperties: false
       properties:
@@ -8249,6 +9589,49 @@ components:
           type: string
       required:
         - reason
+      type: object
+    ReceiptRow:
+      additionalProperties: false
+      properties:
+        amountKobo:
+          format: int64
+          type: integer
+        id:
+          type: string
+        invoices:
+          description: Invoices it paid
+          type: string
+        narration:
+          type: string
+        note:
+          type: string
+        onAccountKobo:
+          description: Not yet applied to an invoice
+          format: int64
+          type: integer
+        provider:
+          type: string
+        providerReference:
+          type: string
+        receivedAt:
+          format: date-time
+          type: string
+        source:
+          description: "credit_note: a refund on an on-account order"
+          enum:
+            - payment
+            - reserved_account
+            - manual
+            - credit_note
+          type: string
+      required:
+        - id
+        - source
+        - provider
+        - amountKobo
+        - onAccountKobo
+        - receivedAt
+        - providerReference
       type: object
     ReceiveInput:
       additionalProperties: false
@@ -8532,6 +9915,39 @@ components:
       required:
         - challengeId
         - resendAfter
+      type: object
+    ReservedAccountRequest:
+      additionalProperties: false
+      properties:
+        bvn:
+          description: A director's BVN (11 digits)
+          pattern: ^([0-9]{11})?$
+          type: string
+        nin:
+          description: Or a director's NIN (11 digits)
+          pattern: ^([0-9]{11})?$
+          type: string
+      type: object
+    ReservedAccountView:
+      additionalProperties: false
+      properties:
+        accountName:
+          type: string
+        accountNumber:
+          type: string
+        bankName:
+          type: string
+        createdAt:
+          format: date-time
+          type: string
+        hint:
+          type: string
+      required:
+        - accountNumber
+        - bankName
+        - accountName
+        - createdAt
+        - hint
       type: object
     ResolveInput:
       additionalProperties: false
@@ -10539,6 +11955,143 @@ components:
         - payoutsFrom
         - createdAt
       type: object
+    StaffBusiness:
+      additionalProperties: false
+      properties:
+        accountManager:
+          type: string
+        accountManagerId:
+          type: string
+        addressLine:
+          type: string
+        approvalLimitKobo:
+          description: The caller's limit; above it an order waits for an approver
+          format: int64
+          type: integer
+        city:
+          type: string
+        createdAt:
+          format: date-time
+          type: string
+        email:
+          type: string
+        id:
+          type: string
+        legalName:
+          type: string
+        members:
+          items:
+            $ref: "#/components/schemas/BusinessMember"
+          type:
+            - array
+            - "null"
+        phone:
+          type: string
+        rcNumber:
+          type: string
+        role:
+          description: The caller's role
+          enum:
+            - admin
+            - buyer
+            - approver
+          type: string
+        sizeBand:
+          type: string
+        stateCode:
+          type: string
+        status:
+          enum:
+            - pending_verification
+            - active
+            - suspended
+            - rejected
+          type: string
+        statusReason:
+          type: string
+        tin:
+          type: string
+        type:
+          type: string
+        verifiedAt:
+          format: date-time
+          type: string
+      required:
+        - members
+        - id
+        - legalName
+        - rcNumber
+        - type
+        - status
+        - role
+        - createdAt
+      type: object
+    StaffBusinessManagerRequest:
+      additionalProperties: false
+      properties:
+        managerId:
+          type: string
+      type: object
+    StaffBusinessRow:
+      additionalProperties: false
+      properties:
+        accountManager:
+          type: string
+        createdAt:
+          format: date-time
+          type: string
+        creditLimitKobo:
+          format: int64
+          type: integer
+        creditStatus:
+          type: string
+        id:
+          type: string
+        legalName:
+          type: string
+        members:
+          format: int32
+          type: integer
+        rcNumber:
+          type: string
+        stateCode:
+          type: string
+        status:
+          type: string
+        type:
+          type: string
+        verifiedAt:
+          format: date-time
+          type: string
+      required:
+        - id
+        - legalName
+        - rcNumber
+        - type
+        - status
+        - members
+        - createdAt
+      type: object
+    StaffCancelPurchaseOrderRequest:
+      additionalProperties: false
+      properties:
+        reason:
+          maxLength: 300
+          minLength: 3
+          type: string
+      required:
+        - reason
+      type: object
+    StaffCloseQuoteRequest:
+      additionalProperties: false
+      properties:
+        reason:
+          maxLength: 500
+          minLength: 3
+          type: string
+      required:
+        - reason
+      type: object
     StaffCreateAttributeRequest:
       additionalProperties: false
       properties:
@@ -10796,6 +12349,90 @@ components:
         - city
         - stateCode
       type: object
+    StaffCredit:
+      additionalProperties: false
+      properties:
+        applicationNote:
+          type: string
+        approvedAt:
+          format: date-time
+          type: string
+        approvedBy:
+          type: string
+        autoHold:
+          type: boolean
+        availableKobo:
+          format: int64
+          type: integer
+        businessId:
+          type: string
+        businessName:
+          type: string
+        changePending:
+          description: New terms are waiting for approval
+          type: boolean
+        decisionNote:
+          type: string
+        holdReason:
+          type: string
+        limitKobo:
+          format: int64
+          type: integer
+        proposedAt:
+          format: date-time
+          type: string
+        proposedBy:
+          type: string
+        proposedLimitKobo:
+          format: int64
+          type: integer
+        proposedTermDays:
+          format: int32
+          type: integer
+        requestedLimitKobo:
+          format: int64
+          type: integer
+        status:
+          enum:
+            - none
+            - applied
+            - proposed
+            - approved
+            - declined
+            - on_hold
+            - suspended
+            - closed
+          type: string
+        termDays:
+          format: int32
+          type: integer
+        usedKobo:
+          description: Unpaid invoices plus on-account orders not yet invoiced
+          format: int64
+          type: integer
+      required:
+        - businessId
+        - businessName
+        - autoHold
+        - status
+        - limitKobo
+        - termDays
+        - usedKobo
+        - availableKobo
+        - changePending
+      type: object
+    StaffDecidePurchaseOrderRequest:
+      additionalProperties: false
+      properties:
+        approve:
+          type: boolean
+        reason:
+          description: Required to reject
+          maxLength: 300
+          type: string
+      required:
+        - approve
+      type: object
     StaffDecideReturnDisputeRequest:
       additionalProperties: false
       properties:
@@ -10913,6 +12550,14 @@ components:
         - reason
         - note
       type: object
+    StaffLinkQuoteRequest:
+      additionalProperties: false
+      properties:
+        businessId:
+          type: string
+      required:
+        - businessId
+      type: object
     StaffMarkGapRequest:
       additionalProperties: false
       properties:
@@ -10984,6 +12629,129 @@ components:
         - available
         - health
         - fake
+      type: object
+    StaffQuote:
+      additionalProperties: false
+      properties:
+        assignedTo:
+          type: string
+        businessId:
+          type: string
+        businessName:
+          type: string
+        companyName:
+          type: string
+        contactEmail:
+          type: string
+        contactName:
+          type: string
+        contactPhone:
+          type: string
+        createdAt:
+          format: date-time
+          type: string
+        declineReason:
+          type: string
+        deliveryFeeKobo:
+          format: int64
+          type: integer
+        deliveryState:
+          type: string
+        itemsKobo:
+          format: int64
+          type: integer
+        lines:
+          items:
+            $ref: "#/components/schemas/StaffQuoteLine"
+          type:
+            - array
+            - "null"
+        neededBy:
+          format: date-time
+          type: string
+        needsVatInvoice:
+          type: boolean
+        notes:
+          type: string
+        number:
+          type: string
+        orderNumber:
+          type: string
+        sentAt:
+          format: date-time
+          type: string
+        staffNote:
+          type: string
+        status:
+          enum:
+            - requested
+            - drafting
+            - sent
+            - accepted
+            - declined
+            - expired
+          type: string
+        totalKobo:
+          format: int64
+          type: integer
+        validUntil:
+          format: date-time
+          type: string
+        vatKobo:
+          description: VAT included in the total
+          format: int64
+          type: integer
+        wantsCredit:
+          type: boolean
+      required:
+        - lines
+        - number
+        - status
+        - needsVatInvoice
+        - wantsCredit
+        - createdAt
+      type: object
+    StaffQuoteLine:
+      additionalProperties: false
+      properties:
+        available:
+          format: int32
+          type: integer
+        description:
+          type: string
+        id:
+          type: string
+        lineTotalKobo:
+          format: int64
+          type: integer
+        listPriceKobo:
+          format: int64
+          type: integer
+        listingId:
+          type: string
+        productName:
+          type: string
+        productSlug:
+          type: string
+        quantity:
+          format: int32
+          type: integer
+        quotable:
+          description: An active TechShop listing
+          type: boolean
+        sku:
+          type: string
+        unitPriceKobo:
+          format: int64
+          type: integer
+        variantName:
+          type: string
+      required:
+        - available
+        - quotable
+        - id
+        - description
+        - quantity
       type: object
     StaffReceiveClaimRequest:
       additionalProperties: false
@@ -11294,6 +13062,23 @@ components:
         - name
         - permissions
       type: object
+    StaffSetSupplierStatusRequest:
+      additionalProperties: false
+      properties:
+        reason:
+          maxLength: 300
+          minLength: 3
+          type: string
+        status:
+          enum:
+            - active
+            - on_hold
+            - inactive
+          type: string
+      required:
+        - status
+        - reason
+      type: object
     StaffTicket:
       additionalProperties: false
       properties:
@@ -11594,6 +13379,36 @@ components:
         - verified
         - stars
       type: object
+    Supplier:
+      additionalProperties: false
+      properties:
+        contactName:
+          type: string
+        createdAt:
+          format: date-time
+          type: string
+        email:
+          type: string
+        id:
+          type: string
+        name:
+          type: string
+        phone:
+          type: string
+        rcNumber:
+          type: string
+        status:
+          enum:
+            - active
+            - on_hold
+            - inactive
+          type: string
+      required:
+        - id
+        - name
+        - status
+        - createdAt
+      type: object
     SupportAgent:
       additionalProperties: false
       properties:
@@ -11859,6 +13674,16 @@ components:
           type: boolean
       required:
         - saved
+      type: object
+    TokenBody:
+      additionalProperties: false
+      properties:
+        token:
+          maxLength: 100
+          minLength: 20
+          type: string
+      required:
+        - token
       type: object
     TokenPair:
       additionalProperties: false
@@ -13303,6 +15128,966 @@ paths:
       summary: Brands
       tags:
         - Catalogue
+  /api/v1/business:
+    post:
+      operationId: registerBusiness
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/BusinessRegistration"
+        required: true
+      responses:
+        "201":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Business"
+          description: Created
+        default:
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problem"
+          description: Error
+      security:
+        - bearer: []
+      summary: Register a business (you become its admin; staff verify it)
+      tags:
+        - Business
+  /api/v1/business-invites/accept:
+    post:
+      operationId: acceptBusinessInvite
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/TokenBody"
+        required: true
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Business"
+          description: OK
+        default:
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problem"
+          description: Error
+      security:
+        - bearer: []
+      summary: Join the business (from the account the invite was sent to)
+      tags:
+        - Business
+  /api/v1/business-invites/preview:
+    post:
+      operationId: previewBusinessInvite
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/TokenBody"
+        required: true
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/BusinessInvitePreview"
+          description: OK
+        default:
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problem"
+          description: Error
+      security:
+        - bearer: []
+      summary: See an invite before accepting
+      tags:
+        - Business
+  /api/v1/business/{businessId}:
+    get:
+      operationId: getBusiness
+      parameters:
+        - in: path
+          name: businessId
+          required: true
+          schema:
+            type: string
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Business"
+          description: OK
+        default:
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problem"
+          description: Error
+      security:
+        - bearer: []
+      summary: One of your businesses
+      tags:
+        - Business
+    put:
+      operationId: updateBusiness
+      parameters:
+        - in: path
+          name: businessId
+          required: true
+          schema:
+            type: string
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/BusinessUpdate"
+        required: true
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Business"
+          description: OK
+        default:
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problem"
+          description: Error
+      security:
+        - bearer: []
+      summary: Change contact and tax details (admins)
+      tags:
+        - Business
+  /api/v1/business/{businessId}/approvals:
+    get:
+      operationId: businessApprovals
+      parameters:
+        - in: path
+          name: businessId
+          required: true
+          schema:
+            type: string
+        - explode: false
+          in: query
+          name: status
+          schema:
+            enum:
+              - pending
+              - approved
+              - rejected
+              - expired
+              - ""
+            type: string
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                items:
+                  $ref: "#/components/schemas/Approval"
+                type:
+                  - array
+                  - "null"
+          description: OK
+        default:
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problem"
+          description: Error
+      security:
+        - bearer: []
+      summary: Orders waiting for (or decided by) an approver; buyers see their own
+      tags:
+        - Business
+  /api/v1/business/{businessId}/approvals/{orderId}:
+    post:
+      operationId: decideBusinessApproval
+      parameters:
+        - in: path
+          name: businessId
+          required: true
+          schema:
+            type: string
+        - in: path
+          name: orderId
+          required: true
+          schema:
+            type: string
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/ApprovalDecision"
+        required: true
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/PaymentAction"
+          description: OK
+        default:
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problem"
+          description: Error
+      security:
+        - bearer: []
+      summary: Approve or reject an order above a buyer's limit (approvers and admins; not your own)
+      tags:
+        - Business
+  /api/v1/business/{businessId}/credit:
+    get:
+      operationId: businessCredit
+      parameters:
+        - in: path
+          name: businessId
+          required: true
+          schema:
+            type: string
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Credit"
+          description: OK
+        default:
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problem"
+          description: Error
+      security:
+        - bearer: []
+      summary: "Credit line: limit, term, used and available"
+      tags:
+        - Business
+    post:
+      operationId: applyForCredit
+      parameters:
+        - in: path
+          name: businessId
+          required: true
+          schema:
+            type: string
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/CreditApplication"
+        required: true
+      responses:
+        "201":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Credit"
+          description: Created
+        default:
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problem"
+          description: Error
+      security:
+        - bearer: []
+      summary: Apply for credit terms (admins with an authenticator)
+      tags:
+        - Business
+  /api/v1/business/{businessId}/invoices:
+    get:
+      operationId: businessInvoices
+      parameters:
+        - in: path
+          name: businessId
+          required: true
+          schema:
+            type: string
+        - explode: false
+          in: query
+          name: status
+          schema:
+            enum:
+              - open
+              - issued
+              - partially_paid
+              - paid
+              - overdue
+              - void
+              - ""
+            type: string
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                items:
+                  $ref: "#/components/schemas/Invoice"
+                type:
+                  - array
+                  - "null"
+          description: OK
+        default:
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problem"
+          description: Error
+      security:
+        - bearer: []
+      summary: Invoices (open = still owed)
+      tags:
+        - Business
+  /api/v1/business/{businessId}/invoices/{number}:
+    get:
+      operationId: businessInvoice
+      parameters:
+        - in: path
+          name: businessId
+          required: true
+          schema:
+            type: string
+        - in: path
+          name: number
+          required: true
+          schema:
+            maxLength: 30
+            type: string
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Invoice"
+          description: OK
+        default:
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problem"
+          description: Error
+      security:
+        - bearer: []
+      summary: One invoice with its lines
+      tags:
+        - Business
+  /api/v1/business/{businessId}/invoices/{number}/payments:
+    post:
+      operationId: payInvoice
+      parameters:
+        - in: path
+          name: businessId
+          required: true
+          schema:
+            type: string
+        - in: path
+          name: number
+          required: true
+          schema:
+            maxLength: 30
+            type: string
+        - in: header
+          name: Idempotency-Key
+          required: true
+          schema:
+            type: string
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/InvoicePayment"
+        required: true
+      responses:
+        "201":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/PaymentAction"
+          description: Created
+          headers:
+            Idempotent-Replayed:
+              schema:
+                type: boolean
+        default:
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problem"
+          description: Error
+      security:
+        - bearer: []
+      summary: Pay (part of) an invoice by card or one-time transfer (idempotent)
+      tags:
+        - Business
+  /api/v1/business/{businessId}/invoices/{number}/pdf:
+    get:
+      operationId: businessInvoicePdf
+      parameters:
+        - in: path
+          name: businessId
+          required: true
+          schema:
+            type: string
+        - in: path
+          name: number
+          required: true
+          schema:
+            maxLength: 30
+            type: string
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                contentEncoding: base64
+                type: string
+          description: OK
+          headers:
+            Cache-Control:
+              schema:
+                type: string
+            Content-Disposition:
+              schema:
+                type: string
+            Content-Type:
+              schema:
+                type: string
+        default:
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problem"
+          description: Error
+      security:
+        - bearer: []
+      summary: Invoice as PDF
+      tags:
+        - Business
+  /api/v1/business/{businessId}/orders:
+    post:
+      operationId: businessCheckout
+      parameters:
+        - in: path
+          name: businessId
+          required: true
+          schema:
+            type: string
+        - in: header
+          name: Idempotency-Key
+          required: true
+          schema:
+            type: string
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/CartCheckout"
+        required: true
+      responses:
+        "201":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Placed"
+          description: Created
+          headers:
+            Idempotent-Replayed:
+              schema:
+                type: boolean
+        default:
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problem"
+          description: Error
+      security:
+        - bearer: []
+      summary: Place your wholesale cart as a business order (idempotent; may wait for an approver)
+      tags:
+        - Business
+  /api/v1/business/{businessId}/orders/{number}/proforma:
+    get:
+      operationId: businessProforma
+      parameters:
+        - in: path
+          name: businessId
+          required: true
+          schema:
+            type: string
+        - in: path
+          name: number
+          required: true
+          schema:
+            maxLength: 30
+            type: string
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                contentEncoding: base64
+                type: string
+          description: OK
+          headers:
+            Cache-Control:
+              schema:
+                type: string
+            Content-Disposition:
+              schema:
+                type: string
+            Content-Type:
+              schema:
+                type: string
+        default:
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problem"
+          description: Error
+      security:
+        - bearer: []
+      summary: Proforma invoice (PDF) for an order waiting for payment or approval
+      tags:
+        - Business
+  /api/v1/business/{businessId}/quotes:
+    get:
+      operationId: businessQuotes
+      parameters:
+        - in: path
+          name: businessId
+          required: true
+          schema:
+            type: string
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                items:
+                  $ref: "#/components/schemas/QuoteRow"
+                type:
+                  - array
+                  - "null"
+          description: OK
+        default:
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problem"
+          description: Error
+      security:
+        - bearer: []
+      summary: The business's quotes
+      tags:
+        - Business
+  /api/v1/business/{businessId}/quotes/{number}:
+    get:
+      operationId: businessQuote
+      parameters:
+        - in: path
+          name: businessId
+          required: true
+          schema:
+            type: string
+        - in: path
+          name: number
+          required: true
+          schema:
+            maxLength: 20
+            type: string
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/BusinessQuote"
+          description: OK
+        default:
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problem"
+          description: Error
+      security:
+        - bearer: []
+      summary: One quote (prices once sent)
+      tags:
+        - Business
+  /api/v1/business/{businessId}/quotes/{number}/accept:
+    post:
+      operationId: acceptQuote
+      parameters:
+        - in: path
+          name: businessId
+          required: true
+          schema:
+            type: string
+        - in: path
+          name: number
+          required: true
+          schema:
+            maxLength: 20
+            type: string
+        - in: header
+          name: Idempotency-Key
+          required: true
+          schema:
+            type: string
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/QuoteAcceptance"
+        required: true
+      responses:
+        "201":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Placed"
+          description: Created
+          headers:
+            Idempotent-Replayed:
+              schema:
+                type: boolean
+        default:
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problem"
+          description: Error
+      security:
+        - bearer: []
+      summary: "Accept a sent quote: places the order at the quoted prices (idempotent)"
+      tags:
+        - Business
+  /api/v1/business/{businessId}/quotes/{number}/decline:
+    post:
+      operationId: declineQuote
+      parameters:
+        - in: path
+          name: businessId
+          required: true
+          schema:
+            type: string
+        - in: path
+          name: number
+          required: true
+          schema:
+            maxLength: 20
+            type: string
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/DeclineQuoteRequest"
+        required: true
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/BusinessQuote"
+          description: OK
+        default:
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problem"
+          description: Error
+      security:
+        - bearer: []
+      summary: Decline a sent quote
+      tags:
+        - Business
+  /api/v1/business/{businessId}/receipts:
+    get:
+      operationId: businessReceipts
+      parameters:
+        - in: path
+          name: businessId
+          required: true
+          schema:
+            type: string
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                items:
+                  $ref: "#/components/schemas/ReceiptRow"
+                type:
+                  - array
+                  - "null"
+          description: OK
+        default:
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problem"
+          description: Error
+      security:
+        - bearer: []
+      summary: Payments received and the invoices they paid
+      tags:
+        - Business
+  /api/v1/business/{businessId}/team:
+    get:
+      operationId: businessTeam
+      parameters:
+        - in: path
+          name: businessId
+          required: true
+          schema:
+            type: string
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/BusinessTeam"
+          description: OK
+        default:
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problem"
+          description: Error
+      security:
+        - bearer: []
+      summary: Members and open invites (admins)
+      tags:
+        - Business
+  /api/v1/business/{businessId}/team/invites:
+    post:
+      operationId: inviteBusinessMember
+      parameters:
+        - in: path
+          name: businessId
+          required: true
+          schema:
+            type: string
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/BusinessInviteInput"
+        required: true
+      responses:
+        "201":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/BusinessInvite"
+          description: Created
+        default:
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problem"
+          description: Error
+      security:
+        - bearer: []
+      summary: Invite a colleague by phone or email (admins with an authenticator)
+      tags:
+        - Business
+  /api/v1/business/{businessId}/team/invites/{inviteId}:
+    delete:
+      operationId: revokeBusinessInvite
+      parameters:
+        - in: path
+          name: businessId
+          required: true
+          schema:
+            type: string
+        - in: path
+          name: inviteId
+          required: true
+          schema:
+            type: string
+      responses:
+        "204":
+          description: No Content
+        default:
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problem"
+          description: Error
+      security:
+        - bearer: []
+      summary: Cancel an open invite
+      tags:
+        - Business
+  /api/v1/business/{businessId}/team/invites/{inviteId}/resend:
+    post:
+      operationId: resendBusinessInvite
+      parameters:
+        - in: path
+          name: businessId
+          required: true
+          schema:
+            type: string
+        - in: path
+          name: inviteId
+          required: true
+          schema:
+            type: string
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/BusinessInvite"
+          description: OK
+        default:
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problem"
+          description: Error
+      security:
+        - bearer: []
+      summary: Send a new invite link (the old one stops working)
+      tags:
+        - Business
+  /api/v1/business/{businessId}/team/members/{userId}:
+    delete:
+      operationId: removeBusinessMember
+      parameters:
+        - in: path
+          name: businessId
+          required: true
+          schema:
+            type: string
+        - in: path
+          name: userId
+          required: true
+          schema:
+            type: string
+      responses:
+        "204":
+          description: No Content
+        default:
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problem"
+          description: Error
+      security:
+        - bearer: []
+      summary: Remove a member, or leave the business yourself
+      tags:
+        - Business
+    put:
+      operationId: setBusinessMember
+      parameters:
+        - in: path
+          name: businessId
+          required: true
+          schema:
+            type: string
+        - in: path
+          name: userId
+          required: true
+          schema:
+            type: string
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/BusinessMemberInput"
+        required: true
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/BusinessTeam"
+          description: OK
+        default:
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problem"
+          description: Error
+      security:
+        - bearer: []
+      summary: Change a member's role or approval limit
+      tags:
+        - Business
+  /api/v1/business/{businessId}/transfer-account:
+    get:
+      operationId: businessReservedAccount
+      parameters:
+        - in: path
+          name: businessId
+          required: true
+          schema:
+            type: string
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ReservedAccountView"
+          description: OK
+        default:
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problem"
+          description: Error
+      security:
+        - bearer: []
+      summary: The business's permanent transfer account (null until opened)
+      tags:
+        - Business
+    post:
+      operationId: openReservedAccount
+      parameters:
+        - in: path
+          name: businessId
+          required: true
+          schema:
+            type: string
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/ReservedAccountRequest"
+        required: true
+      responses:
+        "201":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ReservedAccountView"
+          description: Created
+        default:
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problem"
+          description: Error
+      security:
+        - bearer: []
+      summary: Open a permanent transfer account (admins with an authenticator; the BVN/NIN is not stored)
+      tags:
+        - Business
   /api/v1/cart:
     get:
       operationId: getCart
@@ -14742,6 +17527,31 @@ paths:
       summary: Banks a trade-in can be paid to
       tags:
         - Trade-ins
+  /api/v1/me/businesses:
+    get:
+      operationId: myBusinesses
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                items:
+                  $ref: "#/components/schemas/Business"
+                type:
+                  - array
+                  - "null"
+          description: OK
+        default:
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problem"
+          description: Error
+      security:
+        - bearer: []
+      summary: Businesses you belong to, with your role
+      tags:
+        - Business
   /api/v1/me/consents:
     get:
       operationId: listConsents
@@ -16158,6 +18968,31 @@ paths:
       summary: Review a product (one per product)
       tags:
         - Reviews
+  /api/v1/quotes:
+    post:
+      operationId: requestQuote
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/QuoteRequest"
+        required: true
+      responses:
+        "201":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/QuoteReceipt"
+          description: Created
+        default:
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problem"
+          description: Error
+      summary: Ask for a quote (business members give businessId; anyone else gives contact details)
+      tags:
+        - Business
   /api/v1/reviews/{id}/report:
     post:
       operationId: reportReview
@@ -18160,6 +20995,797 @@ paths:
       summary: Search accounts
       tags:
         - Staff · Admin
+  /api/v1/staff/b2b/account-managers:
+    get:
+      description: Requires permission `business.view`.
+      operationId: staffAccountManagers
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                items:
+                  $ref: "#/components/schemas/AccountManager"
+                type:
+                  - array
+                  - "null"
+          description: OK
+        default:
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problem"
+          description: Error
+      security:
+        - bearer: []
+      summary: Staff who can look after business accounts
+      tags:
+        - Staff · B2B
+  /api/v1/staff/b2b/businesses:
+    get:
+      description: Requires permission `business.view`.
+      operationId: staffBusinesses
+      parameters:
+        - explode: false
+          in: query
+          name: status
+          schema:
+            enum:
+              - pending_verification
+              - active
+              - suspended
+              - rejected
+              - ""
+            type: string
+        - description: Name, CAC number or email
+          explode: false
+          in: query
+          name: q
+          schema:
+            description: Name, CAC number or email
+            maxLength: 80
+            type: string
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                items:
+                  $ref: "#/components/schemas/StaffBusinessRow"
+                type:
+                  - array
+                  - "null"
+          description: OK
+        default:
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problem"
+          description: Error
+      security:
+        - bearer: []
+      summary: Business accounts, waiting verification first
+      tags:
+        - Staff · B2B
+  /api/v1/staff/b2b/businesses/{businessId}:
+    get:
+      description: Requires permission `business.view`.
+      operationId: staffBusiness
+      parameters:
+        - in: path
+          name: businessId
+          required: true
+          schema:
+            type: string
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/StaffBusiness"
+          description: OK
+        default:
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problem"
+          description: Error
+      security:
+        - bearer: []
+      summary: A business with its members
+      tags:
+        - Staff · B2B
+  /api/v1/staff/b2b/businesses/{businessId}/credit:
+    get:
+      description: Requires permission `business.view`.
+      operationId: staffBusinessCredit
+      parameters:
+        - in: path
+          name: businessId
+          required: true
+          schema:
+            type: string
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/StaffCredit"
+          description: OK
+        default:
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problem"
+          description: Error
+      security:
+        - bearer: []
+      summary: A business's credit line
+      tags:
+        - Staff · B2B
+  /api/v1/staff/b2b/businesses/{businessId}/credit/decision:
+    post:
+      description: Requires permission `business.credit_approve`.
+      operationId: staffDecideCredit
+      parameters:
+        - in: path
+          name: businessId
+          required: true
+          schema:
+            type: string
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/CreditDecision"
+        required: true
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/StaffCredit"
+          description: OK
+        default:
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problem"
+          description: Error
+      security:
+        - bearer: []
+      summary: Approve or decline the proposal (step 2; not your own proposal)
+      tags:
+        - Staff · B2B
+  /api/v1/staff/b2b/businesses/{businessId}/credit/proposal:
+    post:
+      description: Requires permission `business.credit_request`.
+      operationId: staffProposeCredit
+      parameters:
+        - in: path
+          name: businessId
+          required: true
+          schema:
+            type: string
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/CreditProposal"
+        required: true
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/StaffCredit"
+          description: OK
+        default:
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problem"
+          description: Error
+      security:
+        - bearer: []
+      summary: Propose a limit and term (step 1 of 2)
+      tags:
+        - Staff · B2B
+  /api/v1/staff/b2b/businesses/{businessId}/credit/status:
+    post:
+      description: Requires permission `business.credit_approve`.
+      operationId: staffSetCreditStatus
+      parameters:
+        - in: path
+          name: businessId
+          required: true
+          schema:
+            type: string
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/CreditStatusInput"
+        required: true
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/StaffCredit"
+          description: OK
+        default:
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problem"
+          description: Error
+      security:
+        - bearer: []
+      summary: Hold, suspend, close or reinstate a credit line
+      tags:
+        - Staff · B2B
+  /api/v1/staff/b2b/businesses/{businessId}/manager:
+    post:
+      description: Requires permission `business.quotes`.
+      operationId: staffBusinessManager
+      parameters:
+        - in: path
+          name: businessId
+          required: true
+          schema:
+            type: string
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/StaffBusinessManagerRequest"
+        required: true
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/StaffBusiness"
+          description: OK
+        default:
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problem"
+          description: Error
+      security:
+        - bearer: []
+      summary: Assign the account manager (or nobody)
+      tags:
+        - Staff · B2B
+  /api/v1/staff/b2b/businesses/{businessId}/receipts:
+    get:
+      description: Requires permission `business.view`.
+      operationId: staffBusinessReceipts
+      parameters:
+        - in: path
+          name: businessId
+          required: true
+          schema:
+            type: string
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                items:
+                  $ref: "#/components/schemas/ReceiptRow"
+                type:
+                  - array
+                  - "null"
+          description: OK
+        default:
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problem"
+          description: Error
+      security:
+        - bearer: []
+      summary: Payments received from a business
+      tags:
+        - Staff · B2B
+    post:
+      description: Requires permission `business.payments_record`.
+      operationId: recordBusinessPayment
+      parameters:
+        - in: path
+          name: businessId
+          required: true
+          schema:
+            type: string
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/ManualPayment"
+        required: true
+      responses:
+        "201":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ReceiptRow"
+          description: Created
+        default:
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problem"
+          description: Error
+      security:
+        - bearer: []
+      summary: Record a cleared cheque or direct bank transfer (the reference must be unique)
+      tags:
+        - Staff · B2B
+  /api/v1/staff/b2b/businesses/{businessId}/status:
+    post:
+      description: Requires permission `business.quotes`.
+      operationId: staffBusinessStatus
+      parameters:
+        - in: path
+          name: businessId
+          required: true
+          schema:
+            type: string
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/BusinessStatusInput"
+        required: true
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/StaffBusiness"
+          description: OK
+        default:
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problem"
+          description: Error
+      security:
+        - bearer: []
+      summary: Verify, reject, suspend or reactivate a business
+      tags:
+        - Staff · B2B
+  /api/v1/staff/b2b/credit:
+    get:
+      description: Requires permission `business.view`.
+      operationId: staffCreditLines
+      parameters:
+        - explode: false
+          in: query
+          name: status
+          schema:
+            enum:
+              - waiting
+              - applied
+              - proposed
+              - approved
+              - declined
+              - on_hold
+              - suspended
+              - closed
+              - ""
+            type: string
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                items:
+                  $ref: "#/components/schemas/StaffCredit"
+                type:
+                  - array
+                  - "null"
+          description: OK
+        default:
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problem"
+          description: Error
+      security:
+        - bearer: []
+      summary: Credit lines; status=waiting lists applications and changes needing a step
+      tags:
+        - Staff · B2B
+  /api/v1/staff/b2b/invoices:
+    get:
+      description: Requires permission `business.view`.
+      operationId: staffInvoices
+      parameters:
+        - explode: false
+          in: query
+          name: status
+          schema:
+            enum:
+              - open
+              - issued
+              - partially_paid
+              - paid
+              - overdue
+              - void
+              - written_off
+              - ""
+            type: string
+        - explode: false
+          in: query
+          name: businessId
+          schema:
+            format: uuid
+            type: string
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                items:
+                  $ref: "#/components/schemas/Invoice"
+                type:
+                  - array
+                  - "null"
+          description: OK
+        default:
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problem"
+          description: Error
+      security:
+        - bearer: []
+      summary: "Receivables: invoices, overdue first"
+      tags:
+        - Staff · B2B
+  /api/v1/staff/b2b/invoices/{number}:
+    get:
+      description: Requires permission `business.view`.
+      operationId: staffInvoice
+      parameters:
+        - in: path
+          name: number
+          required: true
+          schema:
+            maxLength: 30
+            type: string
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Invoice"
+          description: OK
+        default:
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problem"
+          description: Error
+      security:
+        - bearer: []
+      summary: One invoice
+      tags:
+        - Staff · B2B
+  /api/v1/staff/b2b/invoices/{number}/pdf:
+    get:
+      description: Requires permission `business.view`.
+      operationId: staffInvoicePdf
+      parameters:
+        - in: path
+          name: number
+          required: true
+          schema:
+            maxLength: 30
+            type: string
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                contentEncoding: base64
+                type: string
+          description: OK
+          headers:
+            Cache-Control:
+              schema:
+                type: string
+            Content-Disposition:
+              schema:
+                type: string
+            Content-Type:
+              schema:
+                type: string
+        default:
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problem"
+          description: Error
+      security:
+        - bearer: []
+      summary: Invoice as PDF
+      tags:
+        - Staff · B2B
+  /api/v1/staff/b2b/quotes:
+    get:
+      description: Requires permission `business.view`.
+      operationId: staffQuotes
+      parameters:
+        - explode: false
+          in: query
+          name: status
+          schema:
+            enum:
+              - open
+              - requested
+              - drafting
+              - sent
+              - accepted
+              - declined
+              - expired
+              - ""
+            type: string
+        - explode: false
+          in: query
+          name: mine
+          schema:
+            type: boolean
+        - explode: false
+          in: query
+          name: q
+          schema:
+            maxLength: 80
+            type: string
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                items:
+                  $ref: "#/components/schemas/QuoteRow"
+                type:
+                  - array
+                  - "null"
+          description: OK
+        default:
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problem"
+          description: Error
+      security:
+        - bearer: []
+      summary: Quote queue (new requests first)
+      tags:
+        - Staff · B2B
+  /api/v1/staff/b2b/quotes/{number}:
+    get:
+      description: Requires permission `business.view`.
+      operationId: staffQuote
+      parameters:
+        - in: path
+          name: number
+          required: true
+          schema:
+            maxLength: 20
+            type: string
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/StaffQuote"
+          description: OK
+        default:
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problem"
+          description: Error
+      security:
+        - bearer: []
+      summary: One quote with stock and list prices
+      tags:
+        - Staff · B2B
+  /api/v1/staff/b2b/quotes/{number}/business:
+    post:
+      description: Requires permission `business.quotes`.
+      operationId: staffLinkQuote
+      parameters:
+        - in: path
+          name: number
+          required: true
+          schema:
+            maxLength: 20
+            type: string
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/StaffLinkQuoteRequest"
+        required: true
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/StaffQuote"
+          description: OK
+        default:
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problem"
+          description: Error
+      security:
+        - bearer: []
+      summary: Attach a public request to the business that has since registered
+      tags:
+        - Staff · B2B
+  /api/v1/staff/b2b/quotes/{number}/claim:
+    post:
+      description: Requires permission `business.quotes`.
+      operationId: staffClaimQuote
+      parameters:
+        - in: path
+          name: number
+          required: true
+          schema:
+            maxLength: 20
+            type: string
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/StaffQuote"
+          description: OK
+        default:
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problem"
+          description: Error
+      security:
+        - bearer: []
+      summary: Take the quote
+      tags:
+        - Staff · B2B
+  /api/v1/staff/b2b/quotes/{number}/close:
+    post:
+      description: Requires permission `business.quotes`.
+      operationId: staffCloseQuote
+      parameters:
+        - in: path
+          name: number
+          required: true
+          schema:
+            maxLength: 20
+            type: string
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/StaffCloseQuoteRequest"
+        required: true
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/StaffQuote"
+          description: OK
+        default:
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problem"
+          description: Error
+      security:
+        - bearer: []
+      summary: Turn down a request (reason sent)
+      tags:
+        - Staff · B2B
+  /api/v1/staff/b2b/quotes/{number}/pricing:
+    put:
+      description: Requires permission `business.quotes`.
+      operationId: staffPriceQuote
+      parameters:
+        - in: path
+          name: number
+          required: true
+          schema:
+            maxLength: 20
+            type: string
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/QuotePricing"
+        required: true
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/StaffQuote"
+          description: OK
+        default:
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problem"
+          description: Error
+      security:
+        - bearer: []
+      summary: Set the priced lines, delivery fee and validity (TechShop listings only)
+      tags:
+        - Staff · B2B
+  /api/v1/staff/b2b/quotes/{number}/send:
+    post:
+      description: Requires permission `business.quotes`.
+      operationId: staffSendQuote
+      parameters:
+        - in: path
+          name: number
+          required: true
+          schema:
+            maxLength: 20
+            type: string
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/StaffQuote"
+          description: OK
+        default:
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problem"
+          description: Error
+      security:
+        - bearer: []
+      summary: Send the priced quote
+      tags:
+        - Staff · B2B
+  /api/v1/staff/b2b/receivables/ageing:
+    get:
+      description: Requires permission `business.view`.
+      operationId: staffReceivablesAgeing
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                items:
+                  $ref: "#/components/schemas/AgeingRow"
+                type:
+                  - array
+                  - "null"
+          description: OK
+        default:
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problem"
+          description: Error
+      security:
+        - bearer: []
+      summary: Open balances by days past due
+      tags:
+        - Staff · B2B
   /api/v1/staff/catalog/categories:
     post:
       description: Requires permission `catalog.edit`.
@@ -20821,6 +24447,373 @@ paths:
       summary: Cancel one line (e.g. seller out of stock)
       tags:
         - Staff · Orders
+  /api/v1/staff/purchasing/orders:
+    get:
+      description: Requires permission `purchasing.view`.
+      operationId: staffPurchaseOrders
+      parameters:
+        - explode: false
+          in: query
+          name: status
+          schema:
+            enum:
+              - draft
+              - awaiting_approval
+              - sent
+              - partially_received
+              - received
+              - cancelled
+              - ""
+            type: string
+        - explode: false
+          in: query
+          name: supplierId
+          schema:
+            type: string
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                items:
+                  $ref: "#/components/schemas/PurchaseOrderRow"
+                type:
+                  - array
+                  - "null"
+          description: OK
+        default:
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problem"
+          description: Error
+      security:
+        - bearer: []
+      summary: Purchase orders (newest first)
+      tags:
+        - Staff · Purchasing
+    post:
+      description: Requires permission `purchasing.manage`.
+      operationId: staffCreatePurchaseOrder
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/NewPurchaseOrder"
+        required: true
+      responses:
+        "201":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/PurchaseOrder"
+          description: Created
+        default:
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problem"
+          description: Error
+      security:
+        - bearer: []
+      summary: Save a draft purchase order
+      tags:
+        - Staff · Purchasing
+  /api/v1/staff/purchasing/orders/{number}:
+    get:
+      description: Requires permission `purchasing.view`.
+      operationId: staffPurchaseOrder
+      parameters:
+        - in: path
+          name: number
+          required: true
+          schema:
+            maxLength: 20
+            type: string
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/PurchaseOrder"
+          description: OK
+        default:
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problem"
+          description: Error
+      security:
+        - bearer: []
+      summary: A purchase order
+      tags:
+        - Staff · Purchasing
+  /api/v1/staff/purchasing/orders/{number}/cancel:
+    post:
+      description: Requires permission `purchasing.manage`.
+      operationId: staffCancelPurchaseOrder
+      parameters:
+        - in: path
+          name: number
+          required: true
+          schema:
+            maxLength: 20
+            type: string
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/StaffCancelPurchaseOrderRequest"
+        required: true
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/PurchaseOrder"
+          description: OK
+        default:
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problem"
+          description: Error
+      security:
+        - bearer: []
+      summary: Cancel a purchase order nothing has been received on
+      tags:
+        - Staff · Purchasing
+  /api/v1/staff/purchasing/orders/{number}/decision:
+    post:
+      description: Requires permission `purchasing.approve`.
+      operationId: staffDecidePurchaseOrder
+      parameters:
+        - in: path
+          name: number
+          required: true
+          schema:
+            maxLength: 20
+            type: string
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/StaffDecidePurchaseOrderRequest"
+        required: true
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/PurchaseOrder"
+          description: OK
+        default:
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problem"
+          description: Error
+      security:
+        - bearer: []
+      summary: Approve or reject a large purchase order (not your own)
+      tags:
+        - Staff · Purchasing
+  /api/v1/staff/purchasing/orders/{number}/receipts:
+    post:
+      description: Requires permission `purchasing.manage`.
+      operationId: staffReceiveGoods
+      parameters:
+        - in: path
+          name: number
+          required: true
+          schema:
+            maxLength: 20
+            type: string
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/GoodsDelivery"
+        required: true
+      responses:
+        "201":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/PurchaseOrder"
+          description: Created
+        default:
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problem"
+          description: Error
+      security:
+        - bearer: []
+      summary: "Book a delivery: stock in, IMEIs checked against the blocklist"
+      tags:
+        - Staff · Purchasing
+  /api/v1/staff/purchasing/orders/{number}/submit:
+    post:
+      description: Requires permission `purchasing.manage`.
+      operationId: staffSubmitPurchaseOrder
+      parameters:
+        - in: path
+          name: number
+          required: true
+          schema:
+            maxLength: 20
+            type: string
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/PurchaseOrder"
+          description: OK
+        default:
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problem"
+          description: Error
+      security:
+        - bearer: []
+      summary: Send to the supplier, or to finance for approval at or above the threshold
+      tags:
+        - Staff · Purchasing
+  /api/v1/staff/purchasing/suppliers:
+    get:
+      description: Requires permission `purchasing.view`.
+      operationId: staffSuppliers
+      parameters:
+        - explode: false
+          in: query
+          name: status
+          schema:
+            enum:
+              - active
+              - on_hold
+              - inactive
+              - ""
+            type: string
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                items:
+                  $ref: "#/components/schemas/Supplier"
+                type:
+                  - array
+                  - "null"
+          description: OK
+        default:
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problem"
+          description: Error
+      security:
+        - bearer: []
+      summary: Suppliers
+      tags:
+        - Staff · Purchasing
+    post:
+      description: Requires permission `purchasing.manage`.
+      operationId: staffCreateSupplier
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/NewSupplier"
+        required: true
+      responses:
+        "201":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Supplier"
+          description: Created
+        default:
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problem"
+          description: Error
+      security:
+        - bearer: []
+      summary: Add a supplier
+      tags:
+        - Staff · Purchasing
+  /api/v1/staff/purchasing/suppliers/{id}/status:
+    post:
+      description: Requires permission `purchasing.manage`.
+      operationId: staffSetSupplierStatus
+      parameters:
+        - in: path
+          name: id
+          required: true
+          schema:
+            type: string
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/StaffSetSupplierStatusRequest"
+        required: true
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Supplier"
+          description: OK
+        default:
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problem"
+          description: Error
+      security:
+        - bearer: []
+      summary: Put a supplier on hold, retire or reactivate it
+      tags:
+        - Staff · Purchasing
+  /api/v1/staff/purchasing/variants:
+    get:
+      description: Requires permission `purchasing.manage`.
+      operationId: staffPurchasableVariants
+      parameters:
+        - explode: false
+          in: query
+          name: q
+          schema:
+            maxLength: 60
+            minLength: 2
+            type: string
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                items:
+                  $ref: "#/components/schemas/PurchasableVariant"
+                type:
+                  - array
+                  - "null"
+          description: OK
+        default:
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problem"
+          description: Error
+      security:
+        - bearer: []
+      summary: Find products to order by SKU (prefix) or product name
+      tags:
+        - Staff · Purchasing
   /api/v1/staff/returns:
     get:
       description: Requires permission `returns.manage`.

@@ -823,3 +823,97 @@ Format: `### YYYY-MM-DD` heading, then one bullet per action.
   - after a clean `npm ci`: `expo-doctor` 21/21 in every workspace; lint and typecheck clean; unit tests 9/9;
   - `npx expo export --platform android` for the customer app built the production bundle (2.9 MB Hermes bytecode).
 - **Branch:** done on `chore/expo-sdk57-patches`, then cherry-picked into `feat/m6-b2b` (PR #10) at the owner's request, so M6 carries the fix.
+
+## 2026-12-07 — Decisions guide written
+
+- **Asked for:** the owner wanted one document explaining every decision so far and why it was chosen over the alternatives.
+- **Written:** `docs/decisions-explained.md`. Its sources are `architecture-decisions.md` #1–#30 and every `plan.md` entry from 2026-10-01 to 2026-12-07; nothing in it is new.
+- **Contents:**
+  - each decision is marked Owner, Owner-approved, Plan (built on but not confirmed by the owner) or Researched;
+  - a section lists mistakes and how they were corrected;
+  - a section lists decisions still waiting for the owner.
+- **Gaps it flags:**
+  - the modular monolith was never confirmed by the owner;
+  - `recommendations.md` §4.2 still describes Python pushing results to Go, which the 2026-10-06 decision reversed.
+
+## 2026-12-07 — M6 slice 5b: credit notes and payments recorded by hand (actions)
+
+- **Migration 00039:** receipt sources `manual` and `credit_note`, with `refund_id`, `recorded_by` and `note`, and checks tying each source to its column.
+- **Ledger:** an on-account sale's receivable counts as its funding; new `RefundCredited` posting.
+- **Payments:** refunds of on-account orders become credit notes through `InvoicePort.CreditNote`; no provider call.
+- **B2B:**
+  - receipts handle four sources: payment, reserved account, manual, credit note;
+  - credit notes, and money held on account applied when an invoice is issued;
+  - `POST /api/v1/staff/b2b/businesses/{businessId}/receipts` records a cheque or bank transfer.
+- **Template:** credit_note_issued. **Permission:** business.payments_record.
+- **Spec and types:** `backend/api/openapi.yaml` and `shared/api-client` types regenerated (361 paths). Web typecheck 7/7, the API client tests and mobile typecheck pass.
+- **Verification:**
+  - TestCreditNotesAndOfflinePayments (e2e):
+    - held money pays a new invoice;
+    - a ₦20,000 goodwill refund becomes a credit note against the invoice;
+    - recording a cheque: the account manager is refused (403), a future date is refused, the cheque is recorded, and the same cheque twice gets 409;
+    - a cancelled on-account order's invoice is voided and its refund leaves no credit.
+  - Ledger checked in the local database: the receivable is ₦100,000, equal to the open invoice balance; `bank:operating` ₦70,000; refund liability 0; every journal balances.
+  - Lint 0 issues; unit tests pass; full backend e2e passed on a fresh stack (301 s).
+
+## 2026-12-07 — M6 slice 6: purchasing (actions)
+
+- **Migration 00040:**
+  - PO timestamps (submitted, approved, sent, cancelled), notes and cancel reason, with consistency checks;
+  - unique PO lines per product and condition;
+  - unique supplier name and RC number;
+  - new table `purchasing.goods_receipt_lines`.
+- **Queries** in `db/queries/purchasing.sql`.
+- **Module** `internal/modules/purchasing` (service.go, routes.go), wired in `app/modules.go` with inventory and risk.
+- **Endpoints** under `/api/v1/staff/purchasing/`:
+  - suppliers: list, add, set status;
+  - orders: list, create, view, submit, decision, cancel, receipts.
+- **Permissions:** finance_manager gains purchasing.view.
+- **Spec and types:** regenerated (369 paths).
+- **Fixed during the work:**
+  - Huma's duplicate type name `OrderLine` crashed startup. Purchasing types now use Purchase and Goods prefixes.
+  - An ambiguous `id` in the cancel query.
+- **Verification:**
+  - TestPurchasing (e2e):
+    - supplier: duplicate name gets 409;
+    - small PO: sent straight away; 22 of 20 refused; 12 then 9 received (21, within 5 %); stock +21; cancelling a received PO refused;
+    - large PO: waits for approval; the warehouse lead is refused (403); a reject without a reason is refused; finance approves;
+    - serialised delivery: fewer IMEIs than units refused; a blocklisted IMEI refuses the whole delivery, books nothing, and opens a risk case; a clean delivery is booked at the PO cost;
+    - cancel works on a draft; a supplier on hold takes no new order.
+  - Local database checked: risk cases name the IMEIs; 8 goods-receipt movements; weighted cost ₦15,000 over 42 units.
+  - Lint 0; unit tests pass; full backend e2e passed on a fresh stack (302 s).
+  - Web typecheck 7/7; API client tests 5/5; mobile typecheck clean.
+
+## 2026-12-07 — M6 slice 7 (part 1): staff B2B and purchasing screens (actions)
+
+- **Backend:** `GET /api/v1/staff/purchasing/variants?q=`, to find products by SKU prefix or name for new purchase orders. Spec and types regenerated. Added a check to TestPurchasing, but not run yet: the stack's API container was built before the change.
+- **Shared BFF:** `bff.pdf(path, filename)` streams API PDFs as the signed-in user (invoices).
+- **Staff app:**
+  - `/b2b`, with tabs for businesses, quotes, credit and receivables (ageing figures and open invoices);
+  - business page: details, verify/reject/suspend, account manager, credit (propose, decide, hold/suspend/close), members, money received, record cheque or bank transfer;
+  - quote page: request details, pricing form (list price and stock shown), take/send/close;
+  - invoice page, with a PDF route;
+  - `/purchasing`, with tabs for orders and suppliers (add, hold, retire); new purchase order (product search, lines, total); order page (submit, approve/reject, cancel, book a delivery with IMEIs).
+  - Form feedback now asks for the authenticator code when the API wants a step-up (no staff form did before).
+  - Preview sample data for b2b and purchasing removed.
+- **Verification:** web typecheck 7/7 and backend lint 0. **Not yet done:** the screens haven't been run in a browser or against the stack, and there are no staff e2e tests for them yet.
+- **Still to do for M6:** the wholesale customer screens (sign-in, account and team, quotes, credit, invoices and payment, transfer account, checkout on account, approvals), then the docs update and push.
+
+## 2026-12-07 — M6 slice 7 (part 2): wholesale customer screens and tests (actions)
+
+- **Wholesale app:**
+  - real business sign-in (`/business/sign-in`, `/sign-in` forwards to it) and sign-out;
+  - register a business; request a quote (members for their business, others with contact details, honeypot field kept);
+  - accept an invitation (`/invite?token=`);
+  - account area: overview figures, quotes (accept with address and payment, decline), invoices (to pay or all, detail, PDF download through `bff.pdf`, pay by card or one-time transfer), payments (money received, transfer account), approvals (approve or reject with a reason), credit (status, apply), team (invite, change role and limit, remove or leave, resend or cancel invitations);
+  - forms ask for the authenticator code when the API wants a step-up;
+  - `/business/invoices` forwards to `/account`; header is session-aware; sample-data notice reworded.
+- **Bug found by the new test and fixed:** registering without an email sent `""`, which the API refuses; the form now requires the CAC number and email (the API already did).
+- **Staff app:** fixed a lint error from part 1 (`Date.now` during render on the quote page); an older test expected `/b2b` to be a preview and now checks `/analytics` instead, plus that `/b2b` is live.
+- **New tests:**
+  - `apps/wholesale/test/wholesale.test.ts` (6 tests): sign-in redirect; a buyer's pages and 404s for another business, an unknown invoice and its PDF; quote requests (member and public, with validation); accepting a quote to payment; an order above the limit waits and the approver approves it; a new person registers a business and becomes its admin.
+  - `apps/staff/test/b2b.test.ts` (3 tests): a B2B manager claims, prices (with validation) and sends a quote; finance sees receivables and the business page; a warehouse lead adds a supplier, finds a product, raises a PO, submits it, is refused an over-receipt and receives the goods.
+- **Verification (local stack, `next dev`):**
+  - wholesale e2e 6/6; staff e2e 25/25 (all files);
+  - TestPurchasing with the variant search passed (31 s);
+  - web format check, lint 7/7, typecheck 7/7, build 5/5.

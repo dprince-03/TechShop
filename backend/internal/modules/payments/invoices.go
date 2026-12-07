@@ -27,6 +27,9 @@ type InvoicePort interface {
 	InvoicePayer(ctx context.Context, q *store.Queries, invoiceID uuid.UUID) (InvoicePayer, error)
 	// Receive records money from a business.
 	Receive(ctx context.Context, tx *uow.Tx, r Receipt) error
+	// CreditNote applies a refund of a pay-on-account order to the order's invoice (or holds
+	// it on the business's account). The ledger side is posted by payments.
+	CreditNote(ctx context.Context, tx *uow.Tx, orderID, refundID uuid.UUID, amount int64) error
 }
 
 // InvoicePayer is the business paying an invoice.
@@ -38,10 +41,15 @@ type InvoicePayer struct {
 
 // Receipt is money a business paid. InvoiceID names the invoice it was paid against (card or
 // one-time transfer); deposits into a reserved account name none and carry the narration.
+// RecordedBy marks a payment finance recorded by hand; RefundID marks a credit note.
 type Receipt struct {
 	BusinessID        uuid.UUID
 	InvoiceID         *uuid.UUID
 	PaymentID         *uuid.UUID
+	RefundID          *uuid.UUID
+	RecordedBy        *uuid.UUID
+	ReceivedAt        *time.Time
+	Note              string
 	Provider          string
 	ProviderReference string
 	AmountKobo        int64
@@ -116,6 +124,21 @@ func (s *Service) applyInvoice(ctx context.Context, tx *uow.Tx, p store.Payments
 	}
 	return s.Invoices.Receive(ctx, tx, Receipt{InvoiceID: p.InvoiceID, PaymentID: &p.ID, Provider: p.Provider, ProviderReference: derefStr(p.ProviderReference),
 		AmountKobo: v.AmountKobo})
+}
+
+// creditNote turns an approved refund of a pay-on-account order into a credit note.
+func (s *Service) creditNote(ctx context.Context, tx *uow.Tx, r store.PaymentsRefund) error {
+	o, err := tx.Q.SalesGetOrder(ctx, r.OrderID)
+	if err != nil {
+		return err
+	}
+	if o.BusinessID == nil || s.Invoices == nil {
+		return errors.New("payments: on-account refund without a business or invoice port")
+	}
+	if err := s.ledger.RefundCredited(ctx, tx, r.ID, *o.BusinessID, r.AmountKobo); err != nil {
+		return err
+	}
+	return s.Invoices.CreditNote(ctx, tx, r.OrderID, r.ID, r.AmountKobo)
 }
 
 // invoicePaymentGrace is how long after its window an unpaid invoice payment is still checked

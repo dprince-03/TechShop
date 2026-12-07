@@ -64,6 +64,16 @@ func (s *Service) receiptRoutes(r *kit.Routes) {
 			return &reservedOut{out}, err
 		})
 
+	httpx.Register(g, httpx.Op{ID: "recordBusinessPayment", Method: http.MethodPost, Path: "/api/v1/staff/b2b/businesses/{businessId}/receipts", Status: 201,
+		Tag: "Staff · B2B", Auth: []string{auth.AudStaff}, Perm: "business.payments_record",
+		Summary: "Record a cleared cheque or direct bank transfer (the reference must be unique)"},
+		func(ctx context.Context, in *struct {
+			BusinessID uuid.UUID `path:"businessId"`
+			Body       ManualPayment
+		}) (*struct{ Body ReceiptRow }, error) {
+			out, err := s.RecordPayment(ctx, in.BusinessID, in.Body)
+			return &struct{ Body ReceiptRow }{out}, err
+		})
 	httpx.Register(g, httpx.Op{ID: "staffBusinessReceipts", Method: http.MethodGet, Path: "/api/v1/staff/b2b/businesses/{businessId}/receipts",
 		Tag: "Staff · B2B", Auth: []string{auth.AudStaff}, Perm: "business.view", Summary: "Payments received from a business"},
 		func(ctx context.Context, in *bizPath) (*struct{ Body []ReceiptRow }, error) {

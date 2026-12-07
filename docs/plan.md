@@ -918,3 +918,68 @@ The owner approved bringing the SDK 57 packages up to the patch versions expo-do
    - **Advisories:** GHSA-g3hv-75wg-m249, GHSA-c859-jr93-m5j4.
 
 **Action:** upgrade both apps to Expo SDK 58 (`expo-router` 58.0.34 or later) as a separate task, tested on both apps. Re-check `npm audit` after every Expo patch update.
+
+## 2026-12-07 — M6 slice 5b: credit notes and payments recorded by hand (decisions)
+
+- **Bug found:** refunds on pay-on-account orders couldn't work.
+  - The ledger only accepted a provider or store credit as the money that funded a sale, so approving the refund failed.
+  - Paying it out then called a provider named `credit` that doesn't exist.
+- **Fix: credit notes.**
+  - An approved refund of an on-account order sends nothing back. It reduces what the business owes.
+  - **Ledger:** Dr refund liability, Cr the business's receivable.
+  - **Allocation:** the credit pays down the order's own invoice first; anything left stays on the business's account.
+  - **Voided invoice** (a cancelled order nobody paid): nothing is credited, because the receivable entry already cancels the sale.
+  - **Recorded as** a receipt of type `credit_note` linked to the refund. The admins get a `credit_note_issued` notice.
+  - The same approval rules as every refund apply: dual control, step-up, thresholds.
+- **Money held on account now pays a new invoice as soon as it is issued.** Before, it waited for the next payment.
+- **Cheques and direct bank transfers:** finance records them by hand.
+  - **Who:** the new sensitive permission `business.payments_record` (fresh MFA), given to finance officers and managers. Finance officers also get read-only `business.view` to find the business.
+  - **When:** only once the money has cleared. A bounced cheque would otherwise lift a credit hold.
+  - **Date:** today or within the last 90 days; older ones go through finance adjustments.
+  - **Duplicates:** the bank reference or cheque number must be unique per method; it is upper-cased and spaces are collapsed.
+  - **Ledger:** Dr `bank:operating`, Cr the receivable.
+  - **Why no second approver:** recording cash that arrived doesn't move money out. The bank reconciliation is the control. Dual control stays on money leaving (refunds, payouts).
+- **Later:** a printable credit-note PDF (the VAT adjustment document), and cash refunds of money held on account (today it only pays future invoices).
+- **The OpenAPI spec and TypeScript types** had not been regenerated during M6, so `main` lacked the 43 B2B endpoints. They are regenerated now. CI only compares the types with the committed spec, not the spec with the code; adding that check is worth doing.
+
+## 2026-12-07 — M6 slice 6: purchasing (decisions)
+
+- **New `purchasing` module:** suppliers, purchase orders and goods receipts. Stock goes in through `inventory`, the only way stock changes.
+- **Suppliers:**
+  - Names are unique (ignoring case), and so are RC numbers.
+  - Phones must be Nigerian numbers, stored in E.164.
+  - A supplier `on_hold` or `inactive` takes no new purchase orders, and its drafts can't be submitted.
+- **Purchase orders:**
+  - draft → submit → `sent` when the total is below `PURCHASE_APPROVAL_THRESHOLD_KOBO` (₦5,000,000), otherwise `awaiting_approval`;
+  - finance approves with `purchasing.approve` (sensitive), never the author (an app check plus the existing database check);
+  - a rejection needs a reason and returns the order to draft;
+  - one line per product and condition;
+  - cancelling is allowed only while nothing has been received.
+- **Finance managers** also get `purchasing.view`, so they can see what they approve.
+- **Goods receipts:**
+  - Each delivery records lines (new table `goods_receipt_lines`) and moves stock with the receipt as reference.
+  - **Over-receipt:** more than 5 % over the ordered quantity is refused, with the advice to raise a new PO. The rule is in the app and the existing database check.
+  - **Serialised products:** one IMEI or serial per unit, each keeping the PO unit cost.
+  - **Other stock:** updates the weighted average cost (`inventory_costs`).
+  - **Status:** `partially_received` or `received`.
+- **Blocklisted IMEI in a delivery:**
+  - Every IMEI is checked before anything is booked. One blocked unit refuses the whole delivery, so staff re-count and set the device aside.
+  - A risk case (kind `device`, 24-hour SLA) is opened in its own transaction, so it survives the refusal.
+  - **Gap found:** other intakes (trade-ins, the ad-hoc device-units endpoint) emit their "blocked at intake" event inside the transaction that then rolls back. So no case is opened there, and nothing consumes that event. To fix later the same way.
+- **Not done yet:**
+  - Inventory and accounts-payable journals (Dr inventory, Cr accounts payable) wait for finance's costing decision (orders-fulfilment.md §9).
+  - Editing a draft's lines: for now a rejected PO is cancelled and raised again.
+  - Supplier invoices and 3-way matching.
+
+## 2026-12-07 — M6 slice 7 (part 2): wholesale customer screens (decisions)
+
+- **Where the account lives:** `/account` lists the person's businesses; each business has its own area at `/account/{businessId}` (overview, quotes, invoices, payments, approvals, credit, team). One person can belong to several businesses, so the business is in the URL, and the API checks membership on every call.
+- **Sign-in:** `/business/sign-in` uses the shared sign-in form (phone code or password) with the `wholesale` audience. `/sign-in` forwards to it, because the shared session code sends people to `/sign-in`. The header shows "Your account" when signed in.
+- **Registering a business** needs a personal login first (each colleague signs in as themselves), then the form. The CAC number and accounts email are required, matching the API; the form now says so instead of marking them optional.
+- **Ordering is through quotes for now.** A buyer accepts a sent quote and chooses the delivery address and how to pay: on account (only offered when approved credit covers the total), card, or a one-time bank transfer. Orders above the buyer's limit wait on the approvals page; approvers and admins decide, never on their own order.
+- **Card payments** redirect only to HTTPS provider pages or the local API's development checkout (same rule as the market app).
+- **Transfer account:** admins open it with a director's BVN or NIN, which goes to the bank through the API and isn't kept. The page shows the account once open.
+- **Sample-data notice** now says only the products, prices and tiers are sample data; accounts, quotes and invoices are live.
+- **Gaps, not done in M6:**
+  - The wholesale catalogue (retail and trade-price pages, product pages) still shows fixture data, so there is no cart and no direct "order on account" checkout (`POST /business/{id}/orders`). Wiring the catalogue to the API is the next wholesale step.
+  - Editing the business's details after registration (`PUT /business/{id}`) has no screen yet.

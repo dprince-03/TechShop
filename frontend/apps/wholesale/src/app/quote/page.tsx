@@ -1,118 +1,44 @@
 import type { Metadata } from "next";
+import { connection } from "next/server";
 
-import { nigerianStates } from "@techshop/fixtures";
-import { PageHeader, PreviewForm } from "@techshop/ui/components";
+import { PageHeader } from "@techshop/ui/components";
+
+import { QuoteRequestForm } from "@/features/business/components/QuoteRequestForm";
+import { myBusinesses, states } from "@/features/business/server";
+import { bff } from "@/lib/bff";
 
 export const metadata: Metadata = {
   title: "Request a quote | TechShop Wholesale & Retail",
+  description:
+    "Tell us what your organisation needs and we’ll send a priced quote.",
 };
 
-export default function QuotePage() {
+export default async function QuotePage() {
+  await connection();
+  const businesses = (await bff.getSession())
+    ? (await myBusinesses().catch(() => [])).filter(
+        (b) => b.status === "active",
+      )
+    : [];
   return (
     <main id="main" className="section section--page">
-      <div className="container container--md">
+      <div className="container container--narrow stack stack--lg">
         <PageHeader
+          eyebrow="Business"
           title="Request a quote"
-          lead="Tell us what you need. Our B2B team replies with prices, availability and delivery timelines."
+          lead="Bulk orders, mixed devices or something we don’t list: tell us what you need and we’ll price it."
           breadcrumbs={[
             { label: "Home", href: "/" },
             { label: "Request a quote" },
           ]}
         />
         <div className="card card--roomy">
-          <PreviewForm
-            id="quote"
-            groups={[
-              {
-                legend: "Your business",
-                fields: [
-                  {
-                    name: "company",
-                    label: "Business name",
-                    required: true,
-                    autoComplete: "organization",
-                    half: true,
-                  },
-                  {
-                    name: "rc",
-                    label: "CAC RC number",
-                    half: true,
-                    hint: "Helps us offer trade pricing and credit terms.",
-                  },
-                  {
-                    name: "contact",
-                    label: "Contact name",
-                    required: true,
-                    autoComplete: "name",
-                    half: true,
-                  },
-                  {
-                    name: "role",
-                    label: "Job title",
-                    autoComplete: "organization-title",
-                    half: true,
-                  },
-                  {
-                    name: "email",
-                    label: "Work email",
-                    type: "email",
-                    required: true,
-                    autoComplete: "email",
-                    half: true,
-                  },
-                  {
-                    name: "phone",
-                    label: "Phone number",
-                    type: "tel",
-                    required: true,
-                    autoComplete: "tel",
-                    half: true,
-                  },
-                ],
-              },
-              {
-                legend: "What you need",
-                fields: [
-                  {
-                    name: "items",
-                    label: "Products and quantities",
-                    type: "textarea",
-                    required: true,
-                    placeholder:
-                      "e.g. 40 × business laptops (Core i5, 16GB, 512GB), 40 × wireless mice",
-                    hint: "Model names, specs and quantities. Add “or similar” if you’re flexible.",
-                  },
-                  {
-                    name: "state",
-                    label: "Delivery state",
-                    type: "select",
-                    required: true,
-                    options: nigerianStates,
-                    half: true,
-                  },
-                  {
-                    name: "date",
-                    label: "Needed by",
-                    type: "date",
-                    half: true,
-                  },
-                  {
-                    name: "vat",
-                    label: "We need a VAT invoice",
-                    type: "checkbox",
-                  },
-                  {
-                    name: "credit",
-                    label:
-                      "We’d like to pay on credit terms (subject to approval)",
-                    type: "checkbox",
-                  },
-                ],
-              },
-            ]}
-            submitLabel="Send quote request"
-            successTitle="Quote request ready"
-            successMessage="In the live site our B2B team would receive this and reply by email."
+          <QuoteRequestForm
+            states={await states()}
+            businesses={businesses.map((b) => ({
+              id: b.id,
+              name: b.legalName,
+            }))}
           />
         </div>
       </div>
