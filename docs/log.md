@@ -810,3 +810,16 @@ Format: `### YYYY-MM-DD` heading, then one bullet per action.
   - Ledger checked in the local database: clearing:paystack ₦100,000, clearing:moniepoint ₦710,000, the business receivable at −₦10,000 (held on account).
   - Unit test: allocation order and narration matching.
   - Lint 0 issues. Full backend e2e passed on a fresh stack (241 s).
+
+## 2026-12-07 — Mobile: Expo patch versions and audit fix (actions)
+
+- **Why:** CI's "Expo doctor" failed on PR #10 (`feat/m6-b2b`, no mobile changes). Expo had published SDK 57 patch releases, so doctor flagged expo, expo-constants, expo-linking, expo-router and expo-splash-screen as behind.
+- **`npx expo install --fix`** in both apps:
+  - customer: expo 57.0.34, expo-linking 57.0.14, expo-router 57.0.32, expo-splash-screen 57.0.12;
+  - logistics: expo-location 57.0.24, expo-sqlite 57.0.7.
+- **New indirect package `2g` 1.0.1:** pulled in through `@expo/cli` → `@expo/ws-tunnel`. It is MIT-licensed, published by an Expo developer (GitHub `kitten`), and is dev tooling only.
+- **`npm audit fix`** (no `--force`, lockfile only): cross-spawn 7.1.2, ws 7.5.14, terser 5.51.4. Production audit went from 9 findings to 6. The 6 left come from two root causes, recorded as accepted risks in plan.md.
+- **Verification:**
+  - after a clean `npm ci`: `expo-doctor` 21/21 in every workspace; lint and typecheck clean; unit tests 9/9;
+  - `npx expo export --platform android` for the customer app built the production bundle (2.9 MB Hermes bytecode).
+- **Branch:** done on `chore/expo-sdk57-patches`, then cherry-picked into `feat/m6-b2b` (PR #10) at the owner's request, so M6 carries the fix.
