@@ -1,0 +1,33 @@
+.receipt {
+  max-width: 26rem;
+}
+
+.row {
+  display: flex;
+  justify-content: space-between;
+  gap: var(--space-4);
+}
+
+.total {
+  font-size: var(--text-xl);
+  font-weight: 600;
+}
+
+/* Print only the receipt, not the staff portal around it. */
+@media print {
+  :global(body *) {
+    visibility: hidden;
+  }
+
+  .receipt,
+  .receipt * {
+    visibility: visible;
+  }
+
+  .receipt {
+    position: absolute;
+    inset: 0 auto auto 0;
+    border: 0;
+    box-shadow: none;
+  }
+}

@@ -956,3 +956,31 @@ Format: `### YYYY-MM-DD` heading, then one bullet per action.
 
 - **SMS receipt:** a till sale with a customer phone now queues a `pos_receipt` text in the sale's transaction. Its key is `order:<number>:pos_receipt:sms`, so a retry doesn't send it twice. The text gives the store, receipt number, total and tender.
 - **Test:** `TestPOS` waits for the text in the dev outbox. It passed on a fresh stack.
+
+## 2026-12-07 — M7 slice 1: staff POS screens
+
+- **`/pos`:**
+  - Without a shift: the open-shift form (a free till and the opening float) and the list of tills.
+  - With a shift: the till.
+    - Scan or type an IMEI, serial, SKU or barcode. Products sold in more than one condition ask which one.
+    - The basket has a quantity for plain items and one line per scanned unit.
+    - Payment is cash (amount handed over and the change) or card on the terminal (the slip reference, entered after approval), with an optional customer phone for the text receipt.
+    - The key for the sale stays the same on a retry and is renewed after a refusal.
+  - The shift's sales are listed below the till.
+- **`/pos/receipts/[number]`:** a printable receipt. A print stylesheet hides the portal around it.
+- **`/pos/shifts` and `/pos/shifts/[id]`** (`pos.close_shift`):
+  - open and closed shifts, with the drawer result;
+  - the blind-count close form;
+  - a warning instead of the form on the manager's own shift.
+- **`/pos/tills`:** add, retire and bring back tills.
+- **Live:** POS is marked live, and its preview sample data and milestone label are removed.
+- **Test:** `apps/staff/test/pos.test.ts` (2 tests).
+  - A cashier is refused a bad float, then opens a shift, looks up an IMEI and an unknown code, is refused short cash, sells a phone and an item, and the receipt shows the IMEI and change.
+  - The manager sees no expected cash before closing, closes with a count of 0, and sees the expected cash and the shortage.
+  - The manager is refused a till with no name, then adds one.
+- **Verification:**
+  - staff e2e 25/25 on a fresh stack, including the 2 POS tests;
+  - staff typecheck, lint and build pass;
+  - format check clean.
+  - Not done: a visual review in a browser.
+- Stack stopped; ports 8080 and 4101 to 4105 are free.
