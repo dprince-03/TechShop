@@ -864,3 +864,10 @@ Owner: "do m6". M6 = businesses, credit, quotes → orders → invoices (PDF), b
 - **Known limit:** after a late approval, a card or transfer payment must be completed in what is left of the 24 hours. If that turns out to be a problem, extend the hold on approval (inventory needs a "extend reservation" call).
 - **Pay on account** (`credit`) checks the credit line inside the checkout transaction, with the credit row locked so two orders can't both use the last of the limit. Credit in use = unpaid invoice balances + on-account orders not yet invoiced. The sale is posted against the business's receivable instead of a payment-provider clearing account.
 - **Cart checkout for businesses** is a separate endpoint (`POST /business/{id}/orders`) so the order carries the business, its approval rules and pay-on-account. The plain `/orders` endpoint stays for wholesale visitors without a business.
+
+## 2026-12-07 — M6 slice 3: credit terms (decisions)
+
+- **Two steps, two people:** a business admin (with an authenticator) applies; a B2B account manager (`business.credit_request`) proposes the limit and term; finance (`business.credit_approve`, step-up MFA) approves or declines. The approver can never be the proposer, and the database also refuses it. A changed limit or term on a live line goes through the same two steps, and the current terms stay until it is approved. Someone who approved the current terms can't propose the next change.
+- **Finance managers get read-only `business.view`** so they can see the business and its credit before approving. They still can't verify businesses or price quotes.
+- **Limits:** at least ₦10,000, at most ₦500,000,000 per line (typo guard). Terms are 7, 14, 30, 60 or 90 days.
+- **Holds:** finance can put a line on hold, suspend it, reinstate it, or close it. Closing needs nothing outstanding. On hold, pay-on-account is refused and card or transfer still work. The dunning job's automatic hold comes with invoices (slice 4).

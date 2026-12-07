@@ -236,3 +236,46 @@ update b2b.quotes q set status = 'sent', decided_at = null
 where q.status = 'accepted' and q.valid_until >= (now() at time zone 'Africa/Lagos')::date
   and not exists (select 1 from sales.orders o where o.quote_id = q.id and o.status <> 'cancelled')
 returning q.id;
+
+-- name: B2BCredit :one
+select * from b2b.credit_accounts where business_id = $1;
+
+-- name: B2BApplyCredit :one
+-- A new application, or a fresh one after a decline or closure (limit and term reset).
+insert into b2b.credit_accounts (business_id, status, requested_limit_kobo, term_days, application_note, applied_by)
+values ($1, 'applied', $2, $3, $4, $5)
+on conflict (business_id) do update set status = 'applied', requested_limit_kobo = excluded.requested_limit_kobo, term_days = excluded.term_days,
+  application_note = excluded.application_note, applied_by = excluded.applied_by, limit_kobo = 0, approved_by = null, approved_at = null,
+  proposed_limit_kobo = null, proposed_term_days = null, proposed_by = null, proposed_at = null, decision_note = null, hold_reason = null,
+  auto_hold = false, updated_at = now()
+where b2b.credit_accounts.status in ('declined', 'closed')
+returning *;
+
+-- name: B2BProposeCredit :one
+-- New accounts move to 'proposed'; a live account keeps its terms until the change is approved.
+update b2b.credit_accounts set proposed_limit_kobo = $2, proposed_term_days = $3, proposed_by = $4, proposed_at = now(), decision_note = $5,
+  status = case when status = 'applied' then 'proposed' else status end, updated_at = now()
+where business_id = $1 returning *;
+
+-- name: B2BApproveCredit :one
+update b2b.credit_accounts set limit_kobo = proposed_limit_kobo, term_days = proposed_term_days, approved_by = $2, approved_at = now(),
+  status = case when status in ('applied', 'proposed') then 'approved' else status end, decision_note = $3,
+  proposed_limit_kobo = null, proposed_term_days = null, proposed_at = null, updated_at = now()
+where business_id = $1 and proposed_limit_kobo is not null returning *;
+
+-- name: B2BDeclineCredit :one
+-- Declining a first application closes it; declining a change keeps the current terms.
+update b2b.credit_accounts set status = case when status in ('applied', 'proposed') then 'declined' else status end, decision_note = $2,
+  proposed_limit_kobo = null, proposed_term_days = null, proposed_by = null, proposed_at = null, updated_at = now()
+where business_id = $1 returning *;
+
+-- name: B2BSetCreditStatus :one
+update b2b.credit_accounts set status = $2, hold_reason = $3, auto_hold = $4, updated_at = now() where business_id = $1 returning *;
+
+-- name: B2BStaffCredit :many
+select ca.*, b.legal_name, coalesce(ca.proposed_limit_kobo, ca.requested_limit_kobo) as asked_kobo
+from b2b.credit_accounts ca join b2b.businesses b on b.id = ca.business_id
+where (sqlc.narg('status')::text is null
+       or (sqlc.narg('status') = 'waiting' and (ca.status in ('applied', 'proposed') or ca.proposed_limit_kobo is not null))
+       or ca.status = sqlc.narg('status'))
+order by ca.updated_at desc limit 200;

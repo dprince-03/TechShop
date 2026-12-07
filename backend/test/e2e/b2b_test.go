@@ -225,12 +225,7 @@ func TestQuotesAndApprovals(t *testing.T) {
 	}
 	buyer, approver := businessLogin(t, "business_buyer"), businessLogin(t, "business_approver")
 	mgr := staffLogin(t, "b2b_manager")
-	addr := func(tok string) string {
-		a := post(t, "/api/v1/me/addresses", tok, map[string]any{"recipientName": "Stores Officer", "phone": "0803 123 4590", "line1": "3 Allen Avenue", "city": "Ikeja", "stateCode": "LA"})
-		expect(t, a, 201, "address")
-		return a.str("id")
-	}
-	buyerAddr, approverAddr := addr(buyer), addr(approver)
+	buyerAddr := lagosAddress(t, buyer)
 
 	// Public form: contact details required; the honeypot looks successful but stores nothing.
 	pub := map[string]any{"contactName": "Ngozi Eze", "companyName": "Bright Minds School", "contactEmail": "bursar@example.com",
@@ -263,7 +258,6 @@ func TestQuotesAndApprovals(t *testing.T) {
 		t.Fatalf("sent quote: %s", v.Raw)
 	}
 	expect(t, get(t, "/api/v1/business/"+biz+"/quotes/"+number, customerLogin(t, "customer")), 401, "retail token on wholesale route")
-	expectCode(t, acceptQuote(t, approver, biz, number, approverAddr, "credit"), 409, "no_credit", "on account without credit")
 
 	placed := acceptQuote(t, buyer, biz, number, buyerAddr, "paystack")
 	expect(t, placed, 201, "accept quote")
@@ -303,4 +297,66 @@ func TestQuotesAndApprovals(t *testing.T) {
 	third := sentQuote(t, buyer, mgr, biz, listing, 1, 25_000_000)
 	expect(t, post(t, "/api/v1/business/"+biz+"/quotes/"+third+"/decline", buyer, map[string]any{"reason": "Found it cheaper"}), 200, "decline")
 	expectCode(t, acceptQuote(t, buyer, biz, third, buyerAddr, "paystack"), 409, "quote_not_open", "accept declined")
+}
+
+func lagosAddress(t *testing.T, tok string) string {
+	t.Helper()
+	a := post(t, "/api/v1/me/addresses", tok, map[string]any{"recipientName": "Stores Officer", "phone": "0803 123 4590", "line1": "3 Allen Avenue", "city": "Ikeja", "stateCode": "LA"})
+	expect(t, a, 201, "address")
+	return a.str("id")
+}
+
+// TestCreditTerms runs after TestQuotesAndApprovals (same seeded business; not parallel).
+func TestCreditTerms(t *testing.T) {
+	listing, biz := seed.Extra["tierListingId"], seed.Extra["businessId"]
+	if listing == "" || biz == "" {
+		t.Skip("seed has no business or tier listing")
+	}
+	admin, buyer, approver := businessLogin(t, "business_admin"), businessLogin(t, "business_buyer"), businessLogin(t, "business_approver")
+	mgr, finance := staffLogin(t, "b2b_manager"), staffLoginFresh(t, "finance_manager")
+	addr := lagosAddress(t, approver)
+	base := "/api/v1/business/" + biz + "/credit"
+	staff := "/api/v1/staff/b2b/businesses/" + biz + "/credit"
+
+	if c := get(t, base, buyer); c.str("status") != "none" {
+		t.Fatalf("no credit yet: %s", c.Raw)
+	}
+	number := sentQuote(t, buyer, mgr, biz, listing, 2, 30_000_000)
+	expectCode(t, acceptQuote(t, approver, biz, number, addr, "credit"), 409, "no_credit", "on account without credit")
+
+	expect(t, post(t, base, buyer, map[string]any{"limitKobo": 200_000_000, "termDays": 30}), 403, "buyer applies")
+	expect(t, post(t, base, admin, map[string]any{"limitKobo": 200_000_000, "termDays": 45}), 422, "bad term")
+	expect(t, post(t, base, admin, map[string]any{"limitKobo": 200_000_000, "termDays": 30, "note": "About ₦1m a month"}), 201, "apply")
+	expectCode(t, post(t, base, admin, map[string]any{"limitKobo": 200_000_000, "termDays": 30}), 409, "credit_exists", "apply twice")
+
+	// Dual control: the account manager proposes, finance approves; neither can do the other's step.
+	expectCode(t, post(t, staff+"/decision", finance, map[string]any{"approve": true}), 409, "nothing_proposed", "approve before proposal")
+	expect(t, post(t, staff+"/proposal", finance, map[string]any{"limitKobo": 150_000_000, "termDays": 30, "note": "x"}), 403, "finance proposes")
+	expect(t, post(t, staff+"/proposal", mgr, map[string]any{"limitKobo": 150_000_000, "termDays": 30, "note": "Two years of card orders, references checked"}), 200, "propose")
+	expect(t, post(t, staff+"/decision", mgr, map[string]any{"approve": true}), 403, "manager approves own proposal")
+	ok := post(t, staff+"/decision", finance, map[string]any{"approve": true, "note": "OK"})
+	expect(t, ok, 200, "approve")
+	if ok.str("status") != "approved" || ok.num("limitKobo") != 150_000_000 {
+		t.Fatalf("approved credit: %s", ok.Raw)
+	}
+
+	// Pay on account: confirmed at once; the second order doesn't fit what is left.
+	placed := acceptQuote(t, approver, biz, number, addr, "credit")
+	expect(t, placed, 201, "accept on account")
+	if placed.str("payment", "status") != "succeeded" {
+		t.Fatalf("on-account order should be paid: %s", placed.Raw)
+	}
+	if c := get(t, base, buyer); c.num("usedKobo") != 60_000_000 || c.num("availableKobo") != 90_000_000 {
+		t.Fatalf("credit after order: %s", c.Raw)
+	}
+	big := sentQuote(t, buyer, mgr, biz, listing, 2, 50_000_000)
+	expectCode(t, acceptQuote(t, approver, biz, big, addr, "credit"), 409, "credit_limit", "over the available credit")
+
+	// Hold blocks on-account orders; closing needs nothing outstanding.
+	expect(t, post(t, staff+"/status", finance, map[string]any{"status": "on_hold", "reason": "Cheque bounced"}), 200, "hold")
+	small := sentQuote(t, buyer, mgr, biz, listing, 1, 20_000_000)
+	expectCode(t, acceptQuote(t, approver, biz, small, addr, "credit"), 409, "credit_on_hold", "on hold")
+	expect(t, post(t, staff+"/status", finance, map[string]any{"status": "approved"}), 200, "lift hold")
+	expectCode(t, post(t, staff+"/status", finance, map[string]any{"status": "closed", "reason": "Customer asked"}), 409, "credit_in_use", "close with balance")
+	expect(t, acceptQuote(t, approver, biz, small, addr, "credit"), 201, "on account after hold lifted")
 }

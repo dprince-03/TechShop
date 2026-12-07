@@ -43,8 +43,11 @@ type Querier interface {
 	B2BAddMember(ctx context.Context, arg B2BAddMemberParams) error
 	B2BAddQuoteLine(ctx context.Context, arg B2BAddQuoteLineParams) (B2bQuoteLine, error)
 	B2BAdmins(ctx context.Context, businessID uuid.UUID) ([]uuid.UUID, error)
+	// A new application, or a fresh one after a decline or closure (limit and term reset).
+	B2BApplyCredit(ctx context.Context, arg B2BApplyCreditParams) (B2bCreditAccount, error)
 	B2BApprovalForUpdate(ctx context.Context, arg B2BApprovalForUpdateParams) (B2BApprovalForUpdateRow, error)
 	B2BApprovals(ctx context.Context, arg B2BApprovalsParams) ([]B2BApprovalsRow, error)
+	B2BApproveCredit(ctx context.Context, arg B2BApproveCreditParams) (B2bCreditAccount, error)
 	B2BBusinessesForUser(ctx context.Context, userID uuid.UUID) ([]B2BBusinessesForUserRow, error)
 	B2BClaimQuote(ctx context.Context, arg B2BClaimQuoteParams) (B2bQuote, error)
 	B2BCountAdmins(ctx context.Context, businessID uuid.UUID) (int64, error)
@@ -56,12 +59,15 @@ type Querier interface {
 	B2BCreateInvite(ctx context.Context, arg B2BCreateInviteParams) (B2bBusinessInvite, error)
 	// ---- Quotes
 	B2BCreateQuote(ctx context.Context, arg B2BCreateQuoteParams) (B2bQuote, error)
+	B2BCredit(ctx context.Context, businessID uuid.UUID) (B2bCreditAccount, error)
 	// ---- Credit and order approvals
 	B2BCreditForUpdate(ctx context.Context, businessID uuid.UUID) (B2bCreditAccount, error)
 	// Credit in use: unpaid invoice balances plus on-account orders not yet invoiced.
 	B2BCreditUsed(ctx context.Context, businessID uuid.UUID) (int64, error)
 	B2BDecideApproval(ctx context.Context, arg B2BDecideApprovalParams) error
 	B2BDecideQuote(ctx context.Context, arg B2BDecideQuoteParams) (B2bQuote, error)
+	// Declining a first application closes it; declining a change keeps the current terms.
+	B2BDeclineCredit(ctx context.Context, arg B2BDeclineCreditParams) (B2bCreditAccount, error)
 	B2BDeleteQuoteLines(ctx context.Context, quoteID uuid.UUID) error
 	B2BExpireApprovals(ctx context.Context) ([]B2BExpireApprovalsRow, error)
 	B2BExpireQuotes(ctx context.Context) ([]B2bQuote, error)
@@ -77,6 +83,8 @@ type Querier interface {
 	B2BMembers(ctx context.Context, businessID uuid.UUID) ([]B2BMembersRow, error)
 	B2BOpenInvites(ctx context.Context, businessID uuid.UUID) ([]B2BOpenInvitesRow, error)
 	B2BPriceQuote(ctx context.Context, arg B2BPriceQuoteParams) (B2bQuote, error)
+	// New accounts move to 'proposed'; a live account keeps its terms until the change is approved.
+	B2BProposeCredit(ctx context.Context, arg B2BProposeCreditParams) (B2bCreditAccount, error)
 	B2BQuoteByNumber(ctx context.Context, quoteNumber string) (B2bQuote, error)
 	B2BQuoteForUpdate(ctx context.Context, quoteNumber string) (B2bQuote, error)
 	B2BQuoteLines(ctx context.Context, quoteID uuid.UUID) ([]B2BQuoteLinesRow, error)
@@ -90,8 +98,10 @@ type Querier interface {
 	B2BRevokeInvite(ctx context.Context, arg B2BRevokeInviteParams) (int64, error)
 	B2BSendQuote(ctx context.Context, arg B2BSendQuoteParams) (B2bQuote, error)
 	B2BSetAccountManager(ctx context.Context, arg B2BSetAccountManagerParams) (B2bBusiness, error)
+	B2BSetCreditStatus(ctx context.Context, arg B2BSetCreditStatusParams) (B2bCreditAccount, error)
 	B2BSetMember(ctx context.Context, arg B2BSetMemberParams) (int64, error)
 	B2BSetStatus(ctx context.Context, arg B2BSetStatusParams) (B2bBusiness, error)
+	B2BStaffCredit(ctx context.Context, status *string) ([]B2BStaffCreditRow, error)
 	B2BStaffList(ctx context.Context, arg B2BStaffListParams) ([]B2BStaffListRow, error)
 	B2BStaffQuotes(ctx context.Context, arg B2BStaffQuotesParams) ([]B2BStaffQuotesRow, error)
 	B2BUpdateBusiness(ctx context.Context, arg B2BUpdateBusinessParams) (B2bBusiness, error)

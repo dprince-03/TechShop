@@ -145,6 +145,60 @@ func (q *Queries) B2BAdmins(ctx context.Context, businessID uuid.UUID) ([]uuid.U
 	return items, nil
 }
 
+const b2BApplyCredit = `-- name: B2BApplyCredit :one
+insert into b2b.credit_accounts (business_id, status, requested_limit_kobo, term_days, application_note, applied_by)
+values ($1, 'applied', $2, $3, $4, $5)
+on conflict (business_id) do update set status = 'applied', requested_limit_kobo = excluded.requested_limit_kobo, term_days = excluded.term_days,
+  application_note = excluded.application_note, applied_by = excluded.applied_by, limit_kobo = 0, approved_by = null, approved_at = null,
+  proposed_limit_kobo = null, proposed_term_days = null, proposed_by = null, proposed_at = null, decision_note = null, hold_reason = null,
+  auto_hold = false, updated_at = now()
+where b2b.credit_accounts.status in ('declined', 'closed')
+returning id, business_id, limit_kobo, currency, term_days, status, approved_by, approved_at, created_at, updated_at, requested_limit_kobo, application_note, applied_by, proposed_limit_kobo, proposed_term_days, proposed_by, proposed_at, decision_note, hold_reason, auto_hold
+`
+
+type B2BApplyCreditParams struct {
+	BusinessID         uuid.UUID  `json:"businessId"`
+	RequestedLimitKobo *int64     `json:"requestedLimitKobo"`
+	TermDays           int32      `json:"termDays"`
+	ApplicationNote    *string    `json:"applicationNote"`
+	AppliedBy          *uuid.UUID `json:"appliedBy"`
+}
+
+// A new application, or a fresh one after a decline or closure (limit and term reset).
+func (q *Queries) B2BApplyCredit(ctx context.Context, arg B2BApplyCreditParams) (B2bCreditAccount, error) {
+	row := q.db.QueryRow(ctx, b2BApplyCredit,
+		arg.BusinessID,
+		arg.RequestedLimitKobo,
+		arg.TermDays,
+		arg.ApplicationNote,
+		arg.AppliedBy,
+	)
+	var i B2bCreditAccount
+	err := row.Scan(
+		&i.ID,
+		&i.BusinessID,
+		&i.LimitKobo,
+		&i.Currency,
+		&i.TermDays,
+		&i.Status,
+		&i.ApprovedBy,
+		&i.ApprovedAt,
+		&i.CreatedAt,
+		&i.UpdatedAt,
+		&i.RequestedLimitKobo,
+		&i.ApplicationNote,
+		&i.AppliedBy,
+		&i.ProposedLimitKobo,
+		&i.ProposedTermDays,
+		&i.ProposedBy,
+		&i.ProposedAt,
+		&i.DecisionNote,
+		&i.HoldReason,
+		&i.AutoHold,
+	)
+	return i, err
+}
+
 const b2BApprovalForUpdate = `-- name: B2BApprovalForUpdate :one
 select a.order_id, a.business_id, a.requested_by, a.provider, a.limit_kobo, a.status, a.decided_by, a.decided_at, a.reason, a.created_at, o.order_number, o.total_kobo, o.status as order_status, o.payment_due_at
 from b2b.order_approvals a join sales.orders o on o.id = a.order_id
@@ -261,6 +315,47 @@ func (q *Queries) B2BApprovals(ctx context.Context, arg B2BApprovalsParams) ([]B
 		return nil, err
 	}
 	return items, nil
+}
+
+const b2BApproveCredit = `-- name: B2BApproveCredit :one
+update b2b.credit_accounts set limit_kobo = proposed_limit_kobo, term_days = proposed_term_days, approved_by = $2, approved_at = now(),
+  status = case when status in ('applied', 'proposed') then 'approved' else status end, decision_note = $3,
+  proposed_limit_kobo = null, proposed_term_days = null, proposed_at = null, updated_at = now()
+where business_id = $1 and proposed_limit_kobo is not null returning id, business_id, limit_kobo, currency, term_days, status, approved_by, approved_at, created_at, updated_at, requested_limit_kobo, application_note, applied_by, proposed_limit_kobo, proposed_term_days, proposed_by, proposed_at, decision_note, hold_reason, auto_hold
+`
+
+type B2BApproveCreditParams struct {
+	BusinessID   uuid.UUID  `json:"businessId"`
+	ApprovedBy   *uuid.UUID `json:"approvedBy"`
+	DecisionNote *string    `json:"decisionNote"`
+}
+
+func (q *Queries) B2BApproveCredit(ctx context.Context, arg B2BApproveCreditParams) (B2bCreditAccount, error) {
+	row := q.db.QueryRow(ctx, b2BApproveCredit, arg.BusinessID, arg.ApprovedBy, arg.DecisionNote)
+	var i B2bCreditAccount
+	err := row.Scan(
+		&i.ID,
+		&i.BusinessID,
+		&i.LimitKobo,
+		&i.Currency,
+		&i.TermDays,
+		&i.Status,
+		&i.ApprovedBy,
+		&i.ApprovedAt,
+		&i.CreatedAt,
+		&i.UpdatedAt,
+		&i.RequestedLimitKobo,
+		&i.ApplicationNote,
+		&i.AppliedBy,
+		&i.ProposedLimitKobo,
+		&i.ProposedTermDays,
+		&i.ProposedBy,
+		&i.ProposedAt,
+		&i.DecisionNote,
+		&i.HoldReason,
+		&i.AutoHold,
+	)
+	return i, err
 }
 
 const b2BBusinessesForUser = `-- name: B2BBusinessesForUser :many
@@ -600,6 +695,38 @@ func (q *Queries) B2BCreateQuote(ctx context.Context, arg B2BCreateQuoteParams) 
 	return i, err
 }
 
+const b2BCredit = `-- name: B2BCredit :one
+select id, business_id, limit_kobo, currency, term_days, status, approved_by, approved_at, created_at, updated_at, requested_limit_kobo, application_note, applied_by, proposed_limit_kobo, proposed_term_days, proposed_by, proposed_at, decision_note, hold_reason, auto_hold from b2b.credit_accounts where business_id = $1
+`
+
+func (q *Queries) B2BCredit(ctx context.Context, businessID uuid.UUID) (B2bCreditAccount, error) {
+	row := q.db.QueryRow(ctx, b2BCredit, businessID)
+	var i B2bCreditAccount
+	err := row.Scan(
+		&i.ID,
+		&i.BusinessID,
+		&i.LimitKobo,
+		&i.Currency,
+		&i.TermDays,
+		&i.Status,
+		&i.ApprovedBy,
+		&i.ApprovedAt,
+		&i.CreatedAt,
+		&i.UpdatedAt,
+		&i.RequestedLimitKobo,
+		&i.ApplicationNote,
+		&i.AppliedBy,
+		&i.ProposedLimitKobo,
+		&i.ProposedTermDays,
+		&i.ProposedBy,
+		&i.ProposedAt,
+		&i.DecisionNote,
+		&i.HoldReason,
+		&i.AutoHold,
+	)
+	return i, err
+}
+
 const b2BCreditForUpdate = `-- name: B2BCreditForUpdate :one
 
 select id, business_id, limit_kobo, currency, term_days, status, approved_by, approved_at, created_at, updated_at, requested_limit_kobo, application_note, applied_by, proposed_limit_kobo, proposed_term_days, proposed_by, proposed_at, decision_note, hold_reason, auto_hold from b2b.credit_accounts where business_id = $1 for update
@@ -712,6 +839,46 @@ func (q *Queries) B2BDecideQuote(ctx context.Context, arg B2BDecideQuoteParams) 
 		&i.DeclineReason,
 		&i.StaffNote,
 		&i.DeliveryFeeKobo,
+	)
+	return i, err
+}
+
+const b2BDeclineCredit = `-- name: B2BDeclineCredit :one
+update b2b.credit_accounts set status = case when status in ('applied', 'proposed') then 'declined' else status end, decision_note = $2,
+  proposed_limit_kobo = null, proposed_term_days = null, proposed_by = null, proposed_at = null, updated_at = now()
+where business_id = $1 returning id, business_id, limit_kobo, currency, term_days, status, approved_by, approved_at, created_at, updated_at, requested_limit_kobo, application_note, applied_by, proposed_limit_kobo, proposed_term_days, proposed_by, proposed_at, decision_note, hold_reason, auto_hold
+`
+
+type B2BDeclineCreditParams struct {
+	BusinessID   uuid.UUID `json:"businessId"`
+	DecisionNote *string   `json:"decisionNote"`
+}
+
+// Declining a first application closes it; declining a change keeps the current terms.
+func (q *Queries) B2BDeclineCredit(ctx context.Context, arg B2BDeclineCreditParams) (B2bCreditAccount, error) {
+	row := q.db.QueryRow(ctx, b2BDeclineCredit, arg.BusinessID, arg.DecisionNote)
+	var i B2bCreditAccount
+	err := row.Scan(
+		&i.ID,
+		&i.BusinessID,
+		&i.LimitKobo,
+		&i.Currency,
+		&i.TermDays,
+		&i.Status,
+		&i.ApprovedBy,
+		&i.ApprovedAt,
+		&i.CreatedAt,
+		&i.UpdatedAt,
+		&i.RequestedLimitKobo,
+		&i.ApplicationNote,
+		&i.AppliedBy,
+		&i.ProposedLimitKobo,
+		&i.ProposedTermDays,
+		&i.ProposedBy,
+		&i.ProposedAt,
+		&i.DecisionNote,
+		&i.HoldReason,
+		&i.AutoHold,
 	)
 	return i, err
 }
@@ -1214,6 +1381,55 @@ func (q *Queries) B2BPriceQuote(ctx context.Context, arg B2BPriceQuoteParams) (B
 	return i, err
 }
 
+const b2BProposeCredit = `-- name: B2BProposeCredit :one
+update b2b.credit_accounts set proposed_limit_kobo = $2, proposed_term_days = $3, proposed_by = $4, proposed_at = now(), decision_note = $5,
+  status = case when status = 'applied' then 'proposed' else status end, updated_at = now()
+where business_id = $1 returning id, business_id, limit_kobo, currency, term_days, status, approved_by, approved_at, created_at, updated_at, requested_limit_kobo, application_note, applied_by, proposed_limit_kobo, proposed_term_days, proposed_by, proposed_at, decision_note, hold_reason, auto_hold
+`
+
+type B2BProposeCreditParams struct {
+	BusinessID        uuid.UUID  `json:"businessId"`
+	ProposedLimitKobo *int64     `json:"proposedLimitKobo"`
+	ProposedTermDays  *int32     `json:"proposedTermDays"`
+	ProposedBy        *uuid.UUID `json:"proposedBy"`
+	DecisionNote      *string    `json:"decisionNote"`
+}
+
+// New accounts move to 'proposed'; a live account keeps its terms until the change is approved.
+func (q *Queries) B2BProposeCredit(ctx context.Context, arg B2BProposeCreditParams) (B2bCreditAccount, error) {
+	row := q.db.QueryRow(ctx, b2BProposeCredit,
+		arg.BusinessID,
+		arg.ProposedLimitKobo,
+		arg.ProposedTermDays,
+		arg.ProposedBy,
+		arg.DecisionNote,
+	)
+	var i B2bCreditAccount
+	err := row.Scan(
+		&i.ID,
+		&i.BusinessID,
+		&i.LimitKobo,
+		&i.Currency,
+		&i.TermDays,
+		&i.Status,
+		&i.ApprovedBy,
+		&i.ApprovedAt,
+		&i.CreatedAt,
+		&i.UpdatedAt,
+		&i.RequestedLimitKobo,
+		&i.ApplicationNote,
+		&i.AppliedBy,
+		&i.ProposedLimitKobo,
+		&i.ProposedTermDays,
+		&i.ProposedBy,
+		&i.ProposedAt,
+		&i.DecisionNote,
+		&i.HoldReason,
+		&i.AutoHold,
+	)
+	return i, err
+}
+
 const b2BQuoteByNumber = `-- name: B2BQuoteByNumber :one
 select id, quote_number, business_id, requested_by, contact_name, contact_email, contact_phone, company_name, assigned_to, status, delivery_state, needed_by, needs_vat_invoice, wants_credit, notes, total_kobo, currency, valid_until, created_at, updated_at, sent_by, sent_at, decided_at, decline_reason, staff_note, delivery_fee_kobo from b2b.quotes where quote_number = $1
 `
@@ -1625,6 +1841,50 @@ func (q *Queries) B2BSetAccountManager(ctx context.Context, arg B2BSetAccountMan
 	return i, err
 }
 
+const b2BSetCreditStatus = `-- name: B2BSetCreditStatus :one
+update b2b.credit_accounts set status = $2, hold_reason = $3, auto_hold = $4, updated_at = now() where business_id = $1 returning id, business_id, limit_kobo, currency, term_days, status, approved_by, approved_at, created_at, updated_at, requested_limit_kobo, application_note, applied_by, proposed_limit_kobo, proposed_term_days, proposed_by, proposed_at, decision_note, hold_reason, auto_hold
+`
+
+type B2BSetCreditStatusParams struct {
+	BusinessID uuid.UUID `json:"businessId"`
+	Status     string    `json:"status"`
+	HoldReason *string   `json:"holdReason"`
+	AutoHold   bool      `json:"autoHold"`
+}
+
+func (q *Queries) B2BSetCreditStatus(ctx context.Context, arg B2BSetCreditStatusParams) (B2bCreditAccount, error) {
+	row := q.db.QueryRow(ctx, b2BSetCreditStatus,
+		arg.BusinessID,
+		arg.Status,
+		arg.HoldReason,
+		arg.AutoHold,
+	)
+	var i B2bCreditAccount
+	err := row.Scan(
+		&i.ID,
+		&i.BusinessID,
+		&i.LimitKobo,
+		&i.Currency,
+		&i.TermDays,
+		&i.Status,
+		&i.ApprovedBy,
+		&i.ApprovedAt,
+		&i.CreatedAt,
+		&i.UpdatedAt,
+		&i.RequestedLimitKobo,
+		&i.ApplicationNote,
+		&i.AppliedBy,
+		&i.ProposedLimitKobo,
+		&i.ProposedTermDays,
+		&i.ProposedBy,
+		&i.ProposedAt,
+		&i.DecisionNote,
+		&i.HoldReason,
+		&i.AutoHold,
+	)
+	return i, err
+}
+
 const b2BSetMember = `-- name: B2BSetMember :execrows
 update b2b.business_members set role = $3, approval_limit_kobo = $4 where business_id = $1 and user_id = $2
 `
@@ -1693,6 +1953,83 @@ func (q *Queries) B2BSetStatus(ctx context.Context, arg B2BSetStatusParams) (B2b
 		&i.StatusReason,
 	)
 	return i, err
+}
+
+const b2BStaffCredit = `-- name: B2BStaffCredit :many
+select ca.id, ca.business_id, ca.limit_kobo, ca.currency, ca.term_days, ca.status, ca.approved_by, ca.approved_at, ca.created_at, ca.updated_at, ca.requested_limit_kobo, ca.application_note, ca.applied_by, ca.proposed_limit_kobo, ca.proposed_term_days, ca.proposed_by, ca.proposed_at, ca.decision_note, ca.hold_reason, ca.auto_hold, b.legal_name, coalesce(ca.proposed_limit_kobo, ca.requested_limit_kobo) as asked_kobo
+from b2b.credit_accounts ca join b2b.businesses b on b.id = ca.business_id
+where ($1::text is null
+       or ($1 = 'waiting' and (ca.status in ('applied', 'proposed') or ca.proposed_limit_kobo is not null))
+       or ca.status = $1)
+order by ca.updated_at desc limit 200
+`
+
+type B2BStaffCreditRow struct {
+	ID                 uuid.UUID  `json:"id"`
+	BusinessID         uuid.UUID  `json:"businessId"`
+	LimitKobo          int64      `json:"limitKobo"`
+	Currency           string     `json:"currency"`
+	TermDays           int32      `json:"termDays"`
+	Status             string     `json:"status"`
+	ApprovedBy         *uuid.UUID `json:"approvedBy"`
+	ApprovedAt         *time.Time `json:"approvedAt"`
+	CreatedAt          time.Time  `json:"createdAt"`
+	UpdatedAt          time.Time  `json:"updatedAt"`
+	RequestedLimitKobo *int64     `json:"requestedLimitKobo"`
+	ApplicationNote    *string    `json:"applicationNote"`
+	AppliedBy          *uuid.UUID `json:"appliedBy"`
+	ProposedLimitKobo  *int64     `json:"proposedLimitKobo"`
+	ProposedTermDays   *int32     `json:"proposedTermDays"`
+	ProposedBy         *uuid.UUID `json:"proposedBy"`
+	ProposedAt         *time.Time `json:"proposedAt"`
+	DecisionNote       *string    `json:"decisionNote"`
+	HoldReason         *string    `json:"holdReason"`
+	AutoHold           bool       `json:"autoHold"`
+	LegalName          string     `json:"legalName"`
+	AskedKobo          *int64     `json:"askedKobo"`
+}
+
+func (q *Queries) B2BStaffCredit(ctx context.Context, status *string) ([]B2BStaffCreditRow, error) {
+	rows, err := q.db.Query(ctx, b2BStaffCredit, status)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []B2BStaffCreditRow{}
+	for rows.Next() {
+		var i B2BStaffCreditRow
+		if err := rows.Scan(
+			&i.ID,
+			&i.BusinessID,
+			&i.LimitKobo,
+			&i.Currency,
+			&i.TermDays,
+			&i.Status,
+			&i.ApprovedBy,
+			&i.ApprovedAt,
+			&i.CreatedAt,
+			&i.UpdatedAt,
+			&i.RequestedLimitKobo,
+			&i.ApplicationNote,
+			&i.AppliedBy,
+			&i.ProposedLimitKobo,
+			&i.ProposedTermDays,
+			&i.ProposedBy,
+			&i.ProposedAt,
+			&i.DecisionNote,
+			&i.HoldReason,
+			&i.AutoHold,
+			&i.LegalName,
+			&i.AskedKobo,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
 }
 
 const b2BStaffList = `-- name: B2BStaffList :many

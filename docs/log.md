@@ -761,3 +761,14 @@ Format: `### YYYY-MM-DD` heading, then one bullet per action.
   - Templates: quote_sent, quote_closed, b2b_order_approval/approved/rejected.
 - **Flaky test fixed:** `TestSellerListingsAndModeration` cut the price to ₦400,000, the same price `payouts_test` lists that phone at in parallel. That pulled the median down, so the cut sometimes stopped counting as deep. `main` passed only because of timing. The cut is now ₦150,000.
 - **Verification (fresh stack):** backend e2e passes in full (197 s), including the new TestBusinessAccountAndTeam, TestTradePricesNeedVerifiedBusiness and TestQuotesAndApprovals; unit tests pass; golangci-lint 0 issues. `main` in a worktree also passed in full (242 s), to confirm the flaky test was pre-existing.
+
+## 2026-12-07 — M6 slice 3: credit terms
+
+- b2b: apply, propose, approve or decline, hold, suspend, close or reinstate. Business and staff endpoints. Templates credit_approved, credit_declined, credit_status.
+- rbac: `finance_manager` gains `business.view`.
+- **Fixed:** the dual-control check in migration 00038 used `approved_by is distinct from proposed_by`, which is false when both are empty, so every new application failed. It is now `approved_by is null or proposed_by is null or approved_by <> proposed_by`.
+- **Fixed:** the staff credit routes used `{id}`, which clashed with the existing `{businessId}` routes and stopped the router from starting.
+- **Verification (fresh stack):**
+  - TestCreditTerms passes, alongside TestQuotesAndApprovals, TestBusinessAccountAndTeam and TestTradePricesNeedVerifiedBusiness. It covers no credit, apply, dual control both ways, an on-account order paid at once, the credit limit, a hold, and closing while money is owed.
+  - The test database shows debit entries on `receivable:b2b:<business>` for the two on-account orders (₦600,000 and ₦200,000).
+  - Lint 0 issues; unit tests pass.

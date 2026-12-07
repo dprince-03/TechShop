@@ -60,7 +60,7 @@ alter table b2b.credit_accounts
   add column decision_note         text,
   add column hold_reason           text,
   add column auto_hold             boolean not null default false,
-  add constraint credit_accounts_sod_check check (approved_by is distinct from proposed_by);
+  add constraint credit_accounts_sod_check check (approved_by is null or proposed_by is null or approved_by <> proposed_by);
 comment on column b2b.credit_accounts.auto_hold is 'True when the hold was placed by the dunning job (lifts itself once nothing is 30+ days overdue).';
 create index credit_accounts_status_idx on b2b.credit_accounts (status);
 create index credit_accounts_proposed_by_idx on b2b.credit_accounts (proposed_by);

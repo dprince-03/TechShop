@@ -26,6 +26,7 @@ type bizPath struct {
 func (s *Service) Routes(r *kit.Routes) {
 	s.accountRoutes(r)
 	s.orderRoutes(r)
+	s.creditRoutes(r)
 	s.staffRoutes(r)
 	s.staffQuoteRoutes(r)
 }
