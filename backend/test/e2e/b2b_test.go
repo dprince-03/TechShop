@@ -539,3 +539,110 @@ func TestInvoicePayments(t *testing.T) {
 		t.Fatalf("a repeated webhook made a new receipt (%d → %d)", len(rc.List), n)
 	}
 }
+
+// invoiceForOrder waits for the invoice of a business order and returns it.
+func invoiceForOrder(t *testing.T, tok, biz, order string) map[string]any {
+	t.Helper()
+	var found map[string]any
+	waitFor(t, "invoice for "+order, 20*time.Second, func() bool {
+		for _, x := range get(t, "/api/v1/business/"+biz+"/invoices", tok).List {
+			if m := x.(map[string]any); m["orderNumber"] == order {
+				found = m
+				return true
+			}
+		}
+		return false
+	})
+	return found
+}
+
+// refundRequestFor waits for the requested refund of an order and returns its ID.
+func refundRequestFor(t *testing.T, tok, order string) string {
+	t.Helper()
+	var id string
+	waitFor(t, "refund request for "+order, 20*time.Second, func() bool {
+		for _, r := range get(t, "/api/v1/staff/finance/refunds?status=requested", tok).List {
+			if m := r.(map[string]any); m["orderNumber"] == order {
+				id = m["id"].(string)
+				return true
+			}
+		}
+		return false
+	})
+	return id
+}
+
+// TestCreditNotesAndOfflinePayments runs after TestInvoicePayments (₦10,000 held on account,
+// nothing owed): money on account pays a new invoice at once, a refund on an on-account order
+// becomes a credit note, finance records a cheque, and a cancelled on-account order is voided.
+func TestCreditNotesAndOfflinePayments(t *testing.T) {
+	listing, biz := seed.Extra["tierListingId"], seed.Extra["businessId"]
+	if listing == "" || biz == "" {
+		t.Skip("seed has no business or tier listing")
+	}
+	buyer, approver := businessLogin(t, "business_buyer"), businessLogin(t, "business_approver")
+	mgr, officer, manager := staffLogin(t, "b2b_manager"), staffLoginFresh(t, "finance_officer"), staffLoginFresh(t, "finance_manager")
+	base := "/api/v1/business/" + biz
+	addr := lagosAddress(t, approver)
+
+	// ₦200,000 on account; the ₦10,000 held pays part of it straight away.
+	placed := acceptQuote(t, approver, biz, sentQuote(t, buyer, mgr, biz, listing, 1, 20_000_000), addr, "credit")
+	expect(t, placed, 201, "order on account")
+	order := placed.str("orderNumber")
+	inv := invoiceForOrder(t, buyer, biz, order)
+	number := inv["number"].(string)
+	if inv["paidKobo"].(float64) != 1_000_000 || inv["status"] != "partially_paid" {
+		t.Fatalf("held money should pay the new invoice: %v", inv)
+	}
+
+	// Goodwill refund of ₦20,000: a credit note against the invoice, nothing sent anywhere.
+	r := call(t, req{method: "POST", path: "/api/v1/staff/finance/refunds", token: officer, headers: map[string]string{"Idempotency-Key": newKey()},
+		body: map[string]any{"orderNumber": order, "amountKobo": 2_000_000, "reason": "goodwill: late delivery"}})
+	expect(t, r, 201, "request refund on an on-account order")
+	expect(t, post(t, "/api/v1/staff/finance/refunds/"+r.str("id")+"/approve", manager, nil), 200, "approve refund")
+	waitFor(t, "credit note applied", 20*time.Second, func() bool {
+		return get(t, base+"/invoices/"+number, buyer).num("balanceKobo") == 17_000_000
+	})
+	if rc := get(t, base+"/receipts", buyer).List[0].(map[string]any); rc["source"] != "credit_note" || rc["amountKobo"].(float64) != 2_000_000 {
+		t.Fatalf("credit note receipt: %v", rc)
+	}
+
+	// Finance records a cleared cheque against the invoice.
+	rec := "/api/v1/staff/b2b/businesses/" + biz + "/receipts"
+	today := time.Now().In(lagosTZ).Format(time.DateOnly)
+	cheque := map[string]any{"method": "cheque", "reference": "chq 004512", "amountKobo": 7_000_000, "receivedOn": today, "invoiceNumber": number, "note": "Zenith cheque"}
+	expect(t, post(t, rec, mgr, cheque), 403, "account manager records a payment")
+	future := map[string]any{"method": "cheque", "reference": "CHQ-9", "amountKobo": 100_000, "receivedOn": time.Now().AddDate(0, 0, 3).Format(time.DateOnly)}
+	expectCode(t, post(t, rec, officer, future), 422, "invalid_date", "dated in the future")
+	got := post(t, rec, officer, cheque)
+	expect(t, got, 201, "record cheque")
+	if got.str("source") != "manual" || got.str("providerReference") != "CHQ 004512" || got.num("onAccountKobo") != 0 {
+		t.Fatalf("manual receipt: %s", got.Raw)
+	}
+	expectCode(t, post(t, rec, manager, cheque), 409, "duplicate_reference", "same cheque twice")
+	if v := get(t, base+"/invoices/"+number, buyer); v.num("balanceKobo") != 10_000_000 || v.str("status") != "partially_paid" {
+		t.Fatalf("after the cheque: %s", v.Raw)
+	}
+
+	// A cancelled on-account order: the unpaid invoice is voided and its refund needs no credit.
+	small := acceptQuote(t, approver, biz, sentQuote(t, buyer, mgr, biz, listing, 1, 5_000_000), addr, "credit")
+	expect(t, small, 201, "second order on account")
+	smallInv := invoiceForOrder(t, buyer, biz, small.str("orderNumber"))
+	expect(t, post(t, "/api/v1/staff/orders/"+small.str("orderNumber")+"/cancel", staffLogin(t, "ops_manager"), map[string]any{"reason": "customer changed the spec"}), 200, "cancel")
+	expect(t, post(t, "/api/v1/staff/finance/refunds/"+refundRequestFor(t, officer, small.str("orderNumber"))+"/approve", manager, nil), 200, "approve cancellation refund")
+	waitFor(t, "invoice voided and credit settled", 20*time.Second, func() bool {
+		return get(t, base+"/invoices/"+smallInv["number"].(string), buyer).str("status") == "void" &&
+			get(t, base+"/credit", buyer).num("usedKobo") == 10_000_000
+	})
+	if n := len(get(t, base+"/receipts", buyer).List); n != len(get(t, rec, mgr).List) {
+		t.Fatalf("business and staff see different receipts")
+	}
+	for _, x := range get(t, base+"/receipts", buyer).List {
+		if m := x.(map[string]any); m["source"] == "credit_note" && m["amountKobo"].(float64) == 5_000_000 {
+			t.Fatal("a voided invoice must not leave a credit on account")
+		}
+	}
+}
+
+// lagosTZ is West Africa Time (no daylight saving).
+var lagosTZ = time.FixedZone("WAT", 3600)

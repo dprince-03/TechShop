@@ -111,6 +111,7 @@ type Querier interface {
 	B2BQuoteLines(ctx context.Context, quoteID uuid.UUID) ([]B2BQuoteLinesRow, error)
 	B2BQuotesForBusiness(ctx context.Context, businessID *uuid.UUID) ([]B2BQuotesForBusinessRow, error)
 	B2BRCTaken(ctx context.Context, rcNumber *string) (bool, error)
+	B2BReceiptByReference(ctx context.Context, arg B2BReceiptByReferenceParams) (B2bReceipt, error)
 	B2BReceipts(ctx context.Context, businessID uuid.UUID) ([]B2BReceiptsRow, error)
 	// Open balances by business in ageing buckets (days past due).
 	B2BReceivablesAgeing(ctx context.Context) ([]B2BReceivablesAgeingRow, error)

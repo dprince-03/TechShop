@@ -835,3 +835,23 @@ Format: `### YYYY-MM-DD` heading, then one bullet per action.
 - **Gaps it flags:**
   - the modular monolith was never confirmed by the owner;
   - `recommendations.md` §4.2 still describes Python pushing results to Go, which the 2026-10-06 decision reversed.
+
+## 2026-12-07 — M6 slice 5b: credit notes and payments recorded by hand (actions)
+
+- **Migration 00039:** receipt sources `manual` and `credit_note`, with `refund_id`, `recorded_by` and `note`, and checks tying each source to its column.
+- **Ledger:** an on-account sale's receivable counts as its funding; new `RefundCredited` posting.
+- **Payments:** refunds of on-account orders become credit notes through `InvoicePort.CreditNote`; no provider call.
+- **B2B:**
+  - receipts handle four sources: payment, reserved account, manual, credit note;
+  - credit notes, and money held on account applied when an invoice is issued;
+  - `POST /api/v1/staff/b2b/businesses/{businessId}/receipts` records a cheque or bank transfer.
+- **Template:** credit_note_issued. **Permission:** business.payments_record.
+- **Spec and types:** `backend/api/openapi.yaml` and `shared/api-client` types regenerated (361 paths). Web typecheck 7/7, the API client tests and mobile typecheck pass.
+- **Verification:**
+  - TestCreditNotesAndOfflinePayments (e2e):
+    - held money pays a new invoice;
+    - a ₦20,000 goodwill refund becomes a credit note against the invoice;
+    - recording a cheque: the account manager is refused (403), a future date is refused, the cheque is recorded, and the same cheque twice gets 409;
+    - a cancelled on-account order's invoice is voided and its refund leaves no credit.
+  - Ledger checked in the local database: the receivable is ₦100,000, equal to the open invoice balance; `bank:operating` ₦70,000; refund liability 0; every journal balances.
+  - Lint 0 issues; unit tests pass; full backend e2e passed on a fresh stack (301 s).

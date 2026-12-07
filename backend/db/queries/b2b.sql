@@ -359,10 +359,14 @@ update finance.invoices set issued_at = issued_at - make_interval(days => @days:
 select * from finance.invoices where id = $1;
 
 -- name: B2BCreateReceipt :one
-insert into b2b.receipts (business_id, source, payment_id, provider, provider_reference, amount_kobo, unapplied_kobo, narration)
-values ($1, $2, $3, $4, $5, $6, $6, $7)
+insert into b2b.receipts (business_id, source, payment_id, provider, provider_reference, amount_kobo, unapplied_kobo, narration,
+  refund_id, recorded_by, note, received_at)
+values ($1, $2, $3, $4, $5, $6, $6, $7, $8, $9, $10, coalesce(sqlc.narg('received_at')::timestamptz, now()))
 on conflict (provider, provider_reference) do nothing
 returning *;
+
+-- name: B2BReceiptByReference :one
+select * from b2b.receipts where provider = $1 and provider_reference = $2;
 
 -- name: B2BOpenInvoicesForUpdate :many
 select * from finance.invoices where business_id = $1 and status in ('issued', 'partially_paid', 'overdue') order by issued_at, invoice_number for update;

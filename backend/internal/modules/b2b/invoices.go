@@ -95,6 +95,12 @@ func (s *Service) issueInvoice(ctx context.Context, tx *uow.Tx, orderID uuid.UUI
 	if err := s.tellAdmins(ctx, tx, b, template, "invoice:"+inv.ID.String()+":issued", data, true); err != nil {
 		return err
 	}
+	if onAccount {
+		// Money already held on the business's account pays the new invoice straight away.
+		if _, err := s.allocate(ctx, tx, b.ID, &inv.ID, ""); err != nil {
+			return err
+		}
+	}
 	return tx.Audit("invoice.issued", "invoice", inv.ID.String(), map[string]any{"order": o.OrderNumber, "onAccount": onAccount, "totalKobo": inv.TotalKobo})
 }
 

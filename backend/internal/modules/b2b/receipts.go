@@ -43,49 +43,91 @@ func (s *Service) InvoicePayer(ctx context.Context, q *store.Queries, invoiceID 
 
 // Receive implements payments.InvoicePort: record the receipt once, post it, allocate it.
 func (s *Service) Receive(ctx context.Context, tx *uow.Tx, r payments.Receipt) error {
-	source := "reserved_account"
-	if r.PaymentID != nil {
+	_, err := s.receive(ctx, tx, r)
+	return err
+}
+
+// receive records a receipt and returns it (zero value when it was already recorded).
+// Ledger: money in is Dr provider clearing (or the bank account for payments recorded by
+// hand), Cr the receivable. Credit notes are posted by payments with the refund.
+func (s *Service) receive(ctx context.Context, tx *uow.Tx, r payments.Receipt) (store.B2bReceipt, error) {
+	source, debit, template := "reserved_account", ledger.Clearing(r.Provider), "payment_received"
+	switch {
+	case r.RefundID != nil:
+		source, debit, template = "credit_note", "", "credit_note_issued"
+	case r.RecordedBy != nil:
+		source, debit = "manual", ledger.BankOperating
+	case r.PaymentID != nil:
 		source = "payment"
 	}
 	if r.InvoiceID != nil {
 		inv, err := tx.Q.B2BInvoiceGet(ctx, *r.InvoiceID)
 		if err != nil {
-			return err
+			return store.B2bReceipt{}, err
 		}
 		r.BusinessID = inv.BusinessID
 	}
 	rc, err := tx.Q.B2BCreateReceipt(ctx, store.B2BCreateReceiptParams{BusinessID: r.BusinessID, Source: source, PaymentID: r.PaymentID, Provider: r.Provider,
-		ProviderReference: r.ProviderReference, AmountKobo: r.AmountKobo, Narration: optional(r.Narration)})
+		ProviderReference: r.ProviderReference, AmountKobo: r.AmountKobo, Narration: optional(r.Narration), RefundID: r.RefundID, RecordedBy: r.RecordedBy,
+		Note: optional(r.Note), ReceivedAt: r.ReceivedAt})
 	if errors.Is(err, pgx.ErrNoRows) {
-		return nil // already received (event retried)
+		return store.B2bReceipt{}, nil // already received (event retried)
 	}
 	if err != nil {
-		return err
+		return store.B2bReceipt{}, err
 	}
-	if _, _, err := s.ledger.Post(ctx, tx, ledger.Journal{Key: "receipt:" + rc.ID.String(), Kind: "receipt", RefType: "receipt", RefID: rc.ID,
-		Memo:  "Payment from business (" + r.Provider + ")",
-		Lines: []ledger.Line{{Code: ledger.Clearing(r.Provider), Amount: r.AmountKobo}, {Code: ledger.Receivable(r.BusinessID), Amount: -r.AmountKobo}}}); err != nil {
-		return err
+	if debit != "" {
+		if _, _, err := s.ledger.Post(ctx, tx, ledger.Journal{Key: "receipt:" + rc.ID.String(), Kind: "receipt", RefType: "receipt", RefID: rc.ID, PostedBy: r.RecordedBy,
+			Memo:  "Payment from business (" + r.Provider + ")",
+			Lines: []ledger.Line{{Code: debit, Amount: r.AmountKobo}, {Code: ledger.Receivable(r.BusinessID), Amount: -r.AmountKobo}}}); err != nil {
+			return store.B2bReceipt{}, err
+		}
 	}
 	paid, err := s.allocate(ctx, tx, r.BusinessID, r.InvoiceID, r.Narration)
 	if err != nil {
-		return err
+		return store.B2bReceipt{}, err
 	}
 	b, err := tx.Q.B2BGetBusiness(ctx, r.BusinessID)
 	if err != nil {
-		return err
+		return store.B2bReceipt{}, err
 	}
 	data := map[string]any{"amount": money.Format(r.AmountKobo), "business": b.LegalName, "invoices": strings.Join(paid, ", ")}
 	if len(paid) == 0 {
 		data["invoices"] = "your account (it will pay your next invoice)"
 	}
-	if err := s.tellAdmins(ctx, tx, b, "payment_received", "receipt:"+rc.ID.String(), data, true); err != nil {
-		return err
+	if err := s.tellAdmins(ctx, tx, b, template, "receipt:"+rc.ID.String(), data, true); err != nil {
+		return store.B2bReceipt{}, err
 	}
 	if err := s.releaseHolds(ctx, tx); err != nil {
+		return store.B2bReceipt{}, err
+	}
+	return rc, tx.Audit("receipt.recorded", "business", r.BusinessID.String(), map[string]any{"receipt": rc.ID, "amountKobo": r.AmountKobo, "source": source})
+}
+
+// CreditNote implements payments.InvoicePort: the refund pays down the order's invoice first;
+// what it doesn't cover stays on the business's account. A voided invoice was never owed, so
+// there is nothing to credit (the ledger entry by payments already cancels the receivable).
+func (s *Service) CreditNote(ctx context.Context, tx *uow.Tx, orderID, refundID uuid.UUID, amount int64) error {
+	o, err := tx.Q.SalesGetOrder(ctx, orderID)
+	if err != nil {
 		return err
 	}
-	return tx.Audit("receipt.recorded", "business", r.BusinessID.String(), map[string]any{"receipt": rc.ID, "amountKobo": r.AmountKobo, "source": source})
+	if o.BusinessID == nil {
+		return errors.New("b2b: credit note for an order without a business")
+	}
+	r := payments.Receipt{BusinessID: *o.BusinessID, RefundID: &refundID, Provider: "credit_note", ProviderReference: refundID.String(), AmountKobo: amount,
+		Note: "Credit note for order " + o.OrderNumber}
+	inv, err := tx.Q.B2BInvoiceForOrder(ctx, orderID)
+	switch {
+	case err == nil && inv.Status == "void":
+		return tx.Audit("credit_note.void_invoice", "business", o.BusinessID.String(), map[string]any{"refund": refundID, "invoice": inv.InvoiceNumber})
+	case err == nil:
+		r.InvoiceID = &inv.ID
+	case !errors.Is(err, pgx.ErrNoRows):
+		return err
+	}
+	_, err = s.receive(ctx, tx, r)
+	return err
 }
 
 // allocate spends a business's unapplied receipts on its open invoices: the named invoice first
@@ -214,11 +256,12 @@ func (s *Service) PayInvoice(ctx context.Context, businessID uuid.UUID, number s
 // Receipts lists money received from the business.
 type ReceiptRow struct {
 	ID          uuid.UUID `json:"id"`
-	Source      string    `json:"source" enum:"payment,reserved_account"`
+	Source      string    `json:"source" enum:"payment,reserved_account,manual,credit_note" doc:"credit_note: a refund on an on-account order"`
 	Provider    string    `json:"provider"`
 	AmountKobo  int64     `json:"amountKobo"`
 	OnAccount   int64     `json:"onAccountKobo" doc:"Not yet applied to an invoice"`
 	Narration   *string   `json:"narration,omitempty"`
+	Note        *string   `json:"note,omitempty"`
 	Invoices    string    `json:"invoices,omitempty" doc:"Invoices it paid"`
 	ReceivedAt  time.Time `json:"receivedAt"`
 	ProviderRef string    `json:"providerReference"`
@@ -239,7 +282,7 @@ func receipts(ctx context.Context, q *store.Queries, businessID uuid.UUID) ([]Re
 	rows, err := q.B2BReceipts(ctx, businessID)
 	out := make([]ReceiptRow, len(rows))
 	for i, r := range rows {
-		out[i] = ReceiptRow{ID: r.ID, Source: r.Source, Provider: r.Provider, AmountKobo: r.AmountKobo, OnAccount: r.UnappliedKobo, Narration: r.Narration,
+		out[i] = ReceiptRow{ID: r.ID, Source: r.Source, Provider: r.Provider, AmountKobo: r.AmountKobo, OnAccount: r.UnappliedKobo, Narration: r.Narration, Note: r.Note,
 			Invoices: r.Invoices, ReceivedAt: r.ReceivedAt, ProviderRef: r.ProviderReference}
 	}
 	return out, err
@@ -321,4 +364,65 @@ func (s *Service) OpenReservedAccount(ctx context.Context, businessID uuid.UUID,
 		return nil, err
 	}
 	return s.ReservedAccount(ctx, businessID)
+}
+
+// ---- Payments finance records by hand
+
+// ManualPayment is a cheque or direct bank transfer finance has seen arrive in the bank.
+type ManualPayment struct {
+	Method        string `json:"method" enum:"bank_transfer,cheque"`
+	Reference     string `json:"reference" minLength:"3" maxLength:"60" doc:"Bank transaction reference or cheque number, as on the bank statement"`
+	AmountKobo    int64  `json:"amountKobo" minimum:"100"`
+	ReceivedOn    string `json:"receivedOn" format:"date" doc:"The date the money cleared (Lagos)"`
+	InvoiceNumber string `json:"invoiceNumber,omitempty" maxLength:"30" doc:"Pay this invoice first; otherwise oldest first"`
+	Note          string `json:"note,omitempty" maxLength:"300"`
+}
+
+// maxBackdate is how far back a cleared payment may be dated (older ones go through finance
+// adjustments instead).
+const maxBackdate = 90 * 24 * time.Hour
+
+// RecordPayment records a payment that reached TechShop's bank outside the payment providers.
+// Record it only once the money has cleared: a bounced cheque would otherwise lift a credit hold.
+func (s *Service) RecordPayment(ctx context.Context, businessID uuid.UUID, in ManualPayment) (ReceiptRow, error) {
+	p := httpx.MustPrincipal(ctx)
+	day, err := time.ParseInLocation(time.DateOnly, in.ReceivedOn, lagos)
+	if err != nil || day.After(time.Now()) || time.Since(day) > maxBackdate {
+		return ReceiptRow{}, httpx.Invalid("invalid_date", "Use the date the money cleared: today or within the last 90 days.")
+	}
+	ref := strings.ToUpper(strings.Join(strings.Fields(in.Reference), " "))
+	var out ReceiptRow
+	err = s.d.Runner.Run(ctx, func(tx *uow.Tx) error {
+		b, err := tx.Q.B2BGetBusiness(ctx, businessID)
+		if err != nil {
+			return httpx.NotFound("Business")
+		}
+		if b.Status != "active" && b.Status != "suspended" {
+			return httpx.Conflict("not_active", "Only verified businesses have invoices to pay.")
+		}
+		if _, err := tx.Q.B2BReceiptByReference(ctx, store.B2BReceiptByReferenceParams{Provider: in.Method, ProviderReference: ref}); err == nil {
+			return httpx.Conflict("duplicate_reference", "A payment with this reference is already recorded.")
+		}
+		r := payments.Receipt{BusinessID: businessID, Provider: in.Method, ProviderReference: ref, AmountKobo: in.AmountKobo, RecordedBy: &p.UserID,
+			ReceivedAt: &day, Note: in.Note}
+		if in.InvoiceNumber != "" {
+			inv, err := tx.Q.B2BInvoiceByNumber(ctx, strings.ToUpper(strings.TrimSpace(in.InvoiceNumber)))
+			if err != nil || inv.BusinessID != businessID {
+				return httpx.Invalid("unknown_invoice", "That invoice doesn't belong to this business.")
+			}
+			r.InvoiceID = &inv.ID
+		}
+		rc, err := s.receive(ctx, tx, r)
+		if err != nil {
+			return err
+		}
+		rows, err := receipts(ctx, tx.Q, businessID)
+		for _, x := range rows {
+			if x.ID == rc.ID {
+				out = x
+			}
+		}
+		return err
+	})
+	return out, err
 }

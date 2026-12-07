@@ -918,3 +918,26 @@ The owner approved bringing the SDK 57 packages up to the patch versions expo-do
    - **Advisories:** GHSA-g3hv-75wg-m249, GHSA-c859-jr93-m5j4.
 
 **Action:** upgrade both apps to Expo SDK 58 (`expo-router` 58.0.34 or later) as a separate task, tested on both apps. Re-check `npm audit` after every Expo patch update.
+
+## 2026-12-07 — M6 slice 5b: credit notes and payments recorded by hand (decisions)
+
+- **Bug found:** refunds on pay-on-account orders couldn't work.
+  - The ledger only accepted a provider or store credit as the money that funded a sale, so approving the refund failed.
+  - Paying it out then called a provider named `credit` that doesn't exist.
+- **Fix: credit notes.**
+  - An approved refund of an on-account order sends nothing back. It reduces what the business owes.
+  - **Ledger:** Dr refund liability, Cr the business's receivable.
+  - **Allocation:** the credit pays down the order's own invoice first; anything left stays on the business's account.
+  - **Voided invoice** (a cancelled order nobody paid): nothing is credited, because the receivable entry already cancels the sale.
+  - **Recorded as** a receipt of type `credit_note` linked to the refund. The admins get a `credit_note_issued` notice.
+  - The same approval rules as every refund apply: dual control, step-up, thresholds.
+- **Money held on account now pays a new invoice as soon as it is issued.** Before, it waited for the next payment.
+- **Cheques and direct bank transfers:** finance records them by hand.
+  - **Who:** the new sensitive permission `business.payments_record` (fresh MFA), given to finance officers and managers. Finance officers also get read-only `business.view` to find the business.
+  - **When:** only once the money has cleared. A bounced cheque would otherwise lift a credit hold.
+  - **Date:** today or within the last 90 days; older ones go through finance adjustments.
+  - **Duplicates:** the bank reference or cheque number must be unique per method; it is upper-cased and spaces are collapsed.
+  - **Ledger:** Dr `bank:operating`, Cr the receivable.
+  - **Why no second approver:** recording cash that arrived doesn't move money out. The bank reconciliation is the control. Dual control stays on money leaving (refunds, payouts).
+- **Later:** a printable credit-note PDF (the VAT adjustment document), and cash refunds of money held on account (today it only pays future invoices).
+- **The OpenAPI spec and TypeScript types** had not been regenerated during M6, so `main` lacked the 43 B2B endpoints. They are regenerated now. CI only compares the types with the committed spec, not the spec with the code; adding that check is worth doing.

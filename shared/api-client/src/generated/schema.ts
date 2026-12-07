@@ -242,6 +242,418 @@ export interface paths {
     patch?: never;
     trace?: never;
   };
+  "/api/v1/business": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    /** Register a business (you become its admin; staff verify it) */
+    post: operations["registerBusiness"];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/api/v1/business-invites/accept": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    /** Join the business (from the account the invite was sent to) */
+    post: operations["acceptBusinessInvite"];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/api/v1/business-invites/preview": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    /** See an invite before accepting */
+    post: operations["previewBusinessInvite"];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/api/v1/business/{businessId}": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /** One of your businesses */
+    get: operations["getBusiness"];
+    /** Change contact and tax details (admins) */
+    put: operations["updateBusiness"];
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/api/v1/business/{businessId}/approvals": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /** Orders waiting for (or decided by) an approver; buyers see their own */
+    get: operations["businessApprovals"];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/api/v1/business/{businessId}/approvals/{orderId}": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    /** Approve or reject an order above a buyer's limit (approvers and admins; not your own) */
+    post: operations["decideBusinessApproval"];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/api/v1/business/{businessId}/credit": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /** Credit line: limit, term, used and available */
+    get: operations["businessCredit"];
+    put?: never;
+    /** Apply for credit terms (admins with an authenticator) */
+    post: operations["applyForCredit"];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/api/v1/business/{businessId}/invoices": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /** Invoices (open = still owed) */
+    get: operations["businessInvoices"];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/api/v1/business/{businessId}/invoices/{number}": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /** One invoice with its lines */
+    get: operations["businessInvoice"];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/api/v1/business/{businessId}/invoices/{number}/payments": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    /** Pay (part of) an invoice by card or one-time transfer (idempotent) */
+    post: operations["payInvoice"];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/api/v1/business/{businessId}/invoices/{number}/pdf": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /** Invoice as PDF */
+    get: operations["businessInvoicePdf"];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/api/v1/business/{businessId}/orders": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    /** Place your wholesale cart as a business order (idempotent; may wait for an approver) */
+    post: operations["businessCheckout"];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/api/v1/business/{businessId}/orders/{number}/proforma": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /** Proforma invoice (PDF) for an order waiting for payment or approval */
+    get: operations["businessProforma"];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/api/v1/business/{businessId}/quotes": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /** The business's quotes */
+    get: operations["businessQuotes"];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/api/v1/business/{businessId}/quotes/{number}": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /** One quote (prices once sent) */
+    get: operations["businessQuote"];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/api/v1/business/{businessId}/quotes/{number}/accept": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    /** Accept a sent quote: places the order at the quoted prices (idempotent) */
+    post: operations["acceptQuote"];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/api/v1/business/{businessId}/quotes/{number}/decline": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    /** Decline a sent quote */
+    post: operations["declineQuote"];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/api/v1/business/{businessId}/receipts": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /** Payments received and the invoices they paid */
+    get: operations["businessReceipts"];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/api/v1/business/{businessId}/team": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /** Members and open invites (admins) */
+    get: operations["businessTeam"];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/api/v1/business/{businessId}/team/invites": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    /** Invite a colleague by phone or email (admins with an authenticator) */
+    post: operations["inviteBusinessMember"];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/api/v1/business/{businessId}/team/invites/{inviteId}": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    post?: never;
+    /** Cancel an open invite */
+    delete: operations["revokeBusinessInvite"];
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/api/v1/business/{businessId}/team/invites/{inviteId}/resend": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    /** Send a new invite link (the old one stops working) */
+    post: operations["resendBusinessInvite"];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/api/v1/business/{businessId}/team/members/{userId}": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    /** Change a member's role or approval limit */
+    put: operations["setBusinessMember"];
+    post?: never;
+    /** Remove a member, or leave the business yourself */
+    delete: operations["removeBusinessMember"];
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/api/v1/business/{businessId}/transfer-account": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /** The business's permanent transfer account (null until opened) */
+    get: operations["businessReservedAccount"];
+    put?: never;
+    /** Open a permanent transfer account (admins with an authenticator; the BVN/NIN is not stored) */
+    post: operations["openReservedAccount"];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
   "/api/v1/cart": {
     parameters: {
       query?: never;
@@ -935,6 +1347,23 @@ export interface paths {
     };
     /** Banks a trade-in can be paid to */
     get: operations["tradeInBanks"];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/api/v1/me/businesses": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /** Businesses you belong to, with your role */
+    get: operations["myBusinesses"];
     put?: never;
     post?: never;
     delete?: never;
@@ -1741,6 +2170,23 @@ export interface paths {
     put?: never;
     /** Review a product (one per product) */
     post: operations["createReview"];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/api/v1/quotes": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    /** Ask for a quote (business members give businessId; anyone else gives contact details) */
+    post: operations["requestQuote"];
     delete?: never;
     options?: never;
     head?: never;
@@ -2739,6 +3185,450 @@ export interface paths {
      * @description Requires permission `admin.users`.
      */
     get: operations["staffListUsers"];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/api/v1/staff/b2b/account-managers": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /**
+     * Staff who can look after business accounts
+     * @description Requires permission `business.view`.
+     */
+    get: operations["staffAccountManagers"];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/api/v1/staff/b2b/businesses": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /**
+     * Business accounts, waiting verification first
+     * @description Requires permission `business.view`.
+     */
+    get: operations["staffBusinesses"];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/api/v1/staff/b2b/businesses/{businessId}": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /**
+     * A business with its members
+     * @description Requires permission `business.view`.
+     */
+    get: operations["staffBusiness"];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/api/v1/staff/b2b/businesses/{businessId}/credit": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /**
+     * A business's credit line
+     * @description Requires permission `business.view`.
+     */
+    get: operations["staffBusinessCredit"];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/api/v1/staff/b2b/businesses/{businessId}/credit/decision": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    /**
+     * Approve or decline the proposal (step 2; not your own proposal)
+     * @description Requires permission `business.credit_approve`.
+     */
+    post: operations["staffDecideCredit"];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/api/v1/staff/b2b/businesses/{businessId}/credit/proposal": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    /**
+     * Propose a limit and term (step 1 of 2)
+     * @description Requires permission `business.credit_request`.
+     */
+    post: operations["staffProposeCredit"];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/api/v1/staff/b2b/businesses/{businessId}/credit/status": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    /**
+     * Hold, suspend, close or reinstate a credit line
+     * @description Requires permission `business.credit_approve`.
+     */
+    post: operations["staffSetCreditStatus"];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/api/v1/staff/b2b/businesses/{businessId}/manager": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    /**
+     * Assign the account manager (or nobody)
+     * @description Requires permission `business.quotes`.
+     */
+    post: operations["staffBusinessManager"];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/api/v1/staff/b2b/businesses/{businessId}/receipts": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /**
+     * Payments received from a business
+     * @description Requires permission `business.view`.
+     */
+    get: operations["staffBusinessReceipts"];
+    put?: never;
+    /**
+     * Record a cleared cheque or direct bank transfer (the reference must be unique)
+     * @description Requires permission `business.payments_record`.
+     */
+    post: operations["recordBusinessPayment"];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/api/v1/staff/b2b/businesses/{businessId}/status": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    /**
+     * Verify, reject, suspend or reactivate a business
+     * @description Requires permission `business.quotes`.
+     */
+    post: operations["staffBusinessStatus"];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/api/v1/staff/b2b/credit": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /**
+     * Credit lines; status=waiting lists applications and changes needing a step
+     * @description Requires permission `business.view`.
+     */
+    get: operations["staffCreditLines"];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/api/v1/staff/b2b/invoices": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /**
+     * Receivables: invoices, overdue first
+     * @description Requires permission `business.view`.
+     */
+    get: operations["staffInvoices"];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/api/v1/staff/b2b/invoices/{number}": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /**
+     * One invoice
+     * @description Requires permission `business.view`.
+     */
+    get: operations["staffInvoice"];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/api/v1/staff/b2b/invoices/{number}/pdf": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /**
+     * Invoice as PDF
+     * @description Requires permission `business.view`.
+     */
+    get: operations["staffInvoicePdf"];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/api/v1/staff/b2b/quotes": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /**
+     * Quote queue (new requests first)
+     * @description Requires permission `business.view`.
+     */
+    get: operations["staffQuotes"];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/api/v1/staff/b2b/quotes/{number}": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /**
+     * One quote with stock and list prices
+     * @description Requires permission `business.view`.
+     */
+    get: operations["staffQuote"];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/api/v1/staff/b2b/quotes/{number}/business": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    /**
+     * Attach a public request to the business that has since registered
+     * @description Requires permission `business.quotes`.
+     */
+    post: operations["staffLinkQuote"];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/api/v1/staff/b2b/quotes/{number}/claim": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    /**
+     * Take the quote
+     * @description Requires permission `business.quotes`.
+     */
+    post: operations["staffClaimQuote"];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/api/v1/staff/b2b/quotes/{number}/close": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    /**
+     * Turn down a request (reason sent)
+     * @description Requires permission `business.quotes`.
+     */
+    post: operations["staffCloseQuote"];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/api/v1/staff/b2b/quotes/{number}/pricing": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    /**
+     * Set the priced lines, delivery fee and validity (TechShop listings only)
+     * @description Requires permission `business.quotes`.
+     */
+    put: operations["staffPriceQuote"];
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/api/v1/staff/b2b/quotes/{number}/send": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    /**
+     * Send the priced quote
+     * @description Requires permission `business.quotes`.
+     */
+    post: operations["staffSendQuote"];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/api/v1/staff/b2b/receivables/ageing": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /**
+     * Open balances by days past due
+     * @description Requires permission `business.view`.
+     */
+    get: operations["staffReceivablesAgeing"];
     put?: never;
     post?: never;
     delete?: never;
@@ -5949,6 +6839,10 @@ export interface components {
       items: components["schemas"]["FinanceAccountLedgerRow"][] | null;
       page: components["schemas"]["Page"];
     };
+    AccountManager: {
+      id: string;
+      name: string;
+    };
     Action: {
       /** Format: float */
       accuracyM?: number;
@@ -6008,6 +6902,48 @@ export interface components {
       recipientName: string;
       /** @example LA */
       stateCode: string;
+    };
+    AgeingRow: {
+      businessId: string;
+      businessName: string;
+      /** Format: int64 */
+      currentKobo: number;
+      /** Format: int64 */
+      days1To30Kobo: number;
+      /** Format: int64 */
+      days31To60Kobo: number;
+      /** Format: int64 */
+      daysOver60Kobo: number;
+      /** Format: int64 */
+      outstandingKobo: number;
+    };
+    Approval: {
+      /** Format: date-time */
+      createdAt: string;
+      /** Format: date-time */
+      decidedAt?: string;
+      /** Format: date-time */
+      expiresAt?: string;
+      /**
+       * Format: int64
+       * @description The buyer's approval limit
+       */
+      limitKobo: number;
+      orderId: string;
+      orderNumber: string;
+      provider: string;
+      reason?: string;
+      requestedBy: string;
+      requestedByYou: boolean;
+      /** @enum {string} */
+      status: "pending" | "approved" | "rejected" | "expired";
+      /** Format: int64 */
+      totalKobo: number;
+    };
+    ApprovalDecision: {
+      approve: boolean;
+      /** @description Required to reject */
+      reason?: string;
     };
     ApproveCampaignRequest: {
       /**
@@ -6104,6 +7040,14 @@ export interface components {
        */
       legitStopped: number;
     };
+    BillTo: {
+      address?: string;
+      email?: string;
+      legalName: string;
+      phone?: string;
+      rcNumber?: string;
+      tin?: string;
+    };
     BlockDeviceInput: {
       imei: string;
       /** @enum {string} */
@@ -6166,6 +7110,170 @@ export interface components {
       zoneId: string;
       zoneName: string;
     };
+    Business: {
+      addressLine?: string;
+      /**
+       * Format: int64
+       * @description The caller's limit; above it an order waits for an approver
+       */
+      approvalLimitKobo?: number;
+      city?: string;
+      /** Format: date-time */
+      createdAt: string;
+      email?: string;
+      id: string;
+      legalName: string;
+      phone?: string;
+      rcNumber: string;
+      /**
+       * @description The caller's role
+       * @enum {string}
+       */
+      role: "admin" | "buyer" | "approver";
+      sizeBand?: string;
+      stateCode?: string;
+      /** @enum {string} */
+      status: "pending_verification" | "active" | "suspended" | "rejected";
+      statusReason?: string;
+      tin?: string;
+      type: string;
+    };
+    BusinessInvite: {
+      /** Format: int64 */
+      approvalLimitKobo?: number;
+      contact: string;
+      expired: boolean;
+      /** Format: date-time */
+      expiresAt: string;
+      id: string;
+      invitedBy: string;
+      /** @description Development only; otherwise the link is only sent to the invitee */
+      link?: string;
+      /** @enum {string} */
+      role: "admin" | "buyer" | "approver";
+    };
+    BusinessInviteInput: {
+      /**
+       * Format: int64
+       * @description Buyers only: orders above this wait for an approver
+       */
+      approvalLimitKobo?: number;
+      /** Format: email */
+      email?: string;
+      phone?: string;
+      /** @enum {string} */
+      role: "admin" | "buyer" | "approver";
+    };
+    BusinessInvitePreview: {
+      business: string;
+      /** Format: date-time */
+      expiresAt: string;
+      /** @enum {string} */
+      role: "admin" | "buyer" | "approver";
+      sentTo: string;
+    };
+    BusinessMember: {
+      /** Format: int64 */
+      approvalLimitKobo?: number;
+      /** @description Masked phone, or email */
+      contact: string;
+      firstName: string;
+      /** Format: date-time */
+      joinedAt: string;
+      lastName: string;
+      /** @enum {string} */
+      role: "admin" | "buyer" | "approver";
+      userId: string;
+    };
+    BusinessMemberInput: {
+      /** Format: int64 */
+      approvalLimitKobo?: number;
+      /** @enum {string} */
+      role: "admin" | "buyer" | "approver";
+    };
+    BusinessQuote: {
+      businessId?: string;
+      /** Format: date-time */
+      createdAt: string;
+      declineReason?: string;
+      /** Format: int64 */
+      deliveryFeeKobo?: number;
+      deliveryState?: string;
+      /** Format: int64 */
+      itemsKobo?: number;
+      lines: components["schemas"]["QuoteLine"][] | null;
+      /** Format: date-time */
+      neededBy?: string;
+      needsVatInvoice: boolean;
+      notes?: string;
+      number: string;
+      orderNumber?: string;
+      /** Format: date-time */
+      sentAt?: string;
+      staffNote?: string;
+      /** @enum {string} */
+      status:
+        "requested" | "drafting" | "sent" | "accepted" | "declined" | "expired";
+      /** Format: int64 */
+      totalKobo?: number;
+      /** Format: date-time */
+      validUntil?: string;
+      /**
+       * Format: int64
+       * @description VAT included in the total
+       */
+      vatKobo?: number;
+      wantsCredit: boolean;
+    };
+    BusinessRegistration: {
+      addressLine: string;
+      city: string;
+      /**
+       * Format: email
+       * @description Accounts email: invoices and reminders go here
+       */
+      email: string;
+      /** @description As registered with the CAC */
+      legalName: string;
+      phone: string;
+      /** @description CAC number: RC, BN or IT followed by digits */
+      rcNumber: string;
+      /** @enum {string} */
+      sizeBand?: "1-10" | "11-50" | "51-200" | "201-1000" | "1000+" | "";
+      stateCode: string;
+      /** @description Tax ID (needed for VAT invoices) */
+      tin?: string;
+      /** @enum {string} */
+      type:
+        | "office_sme"
+        | "school"
+        | "reseller"
+        | "government"
+        | "ngo"
+        | "healthcare"
+        | "other";
+    };
+    BusinessStatusInput: {
+      /** @description Shown to the business; required to reject or suspend */
+      reason?: string;
+      /** @enum {string} */
+      status: "active" | "suspended" | "rejected";
+    };
+    BusinessTeam: {
+      invites: components["schemas"]["BusinessInvite"][] | null;
+      members: components["schemas"]["BusinessMember"][] | null;
+    };
+    BusinessUpdate: {
+      addressLine: string;
+      city: string;
+      /** Format: email */
+      email: string;
+      phone: string;
+      /** @enum {string} */
+      sizeBand?: "1-10" | "11-50" | "51-200" | "201-1000" | "1000+" | "";
+      stateCode: string;
+      tin?: string;
+    };
     CampaignInput: {
       channels: string[] | null;
       exclusions: components["schemas"]["Exclusions"];
@@ -6214,6 +7322,16 @@ export interface components {
     };
     CarrierWebhookResponse: {
       status: string;
+    };
+    CartCheckout: {
+      addressId: string;
+      couponCode?: string;
+      priceHash: string;
+      /**
+       * @description credit = pay on account (approved credit only)
+       * @enum {string}
+       */
+      provider: "paystack" | "opay" | "moniepoint" | "credit";
     };
     CartView: {
       /** @description Guest cart token; send it back in X-Cart-Token */
@@ -6784,6 +7902,80 @@ export interface components {
       maxWeightGrams: number;
       /** Format: date */
       validFrom?: string;
+    };
+    Credit: {
+      /** Format: date-time */
+      approvedAt?: string;
+      /** Format: int64 */
+      availableKobo: number;
+      /** @description New terms are waiting for approval */
+      changePending: boolean;
+      decisionNote?: string;
+      holdReason?: string;
+      /** Format: int64 */
+      limitKobo: number;
+      /** Format: int64 */
+      requestedLimitKobo?: number;
+      /** @enum {string} */
+      status:
+        | "none"
+        | "applied"
+        | "proposed"
+        | "approved"
+        | "declined"
+        | "on_hold"
+        | "suspended"
+        | "closed";
+      /** Format: int32 */
+      termDays: number;
+      /**
+       * Format: int64
+       * @description Unpaid invoices plus on-account orders not yet invoiced
+       */
+      usedKobo: number;
+    };
+    CreditApplication: {
+      /**
+       * Format: int64
+       * @description Credit you'd like (at least ₦10,000)
+       */
+      limitKobo: number;
+      /** @description Expected monthly spend, references, anything that helps */
+      note?: string;
+      /**
+       * Format: int32
+       * @description Days to pay each invoice
+       * @enum {integer}
+       */
+      termDays: 7 | 14 | 30 | 60 | 90;
+    };
+    CreditDecision: {
+      approve: boolean;
+      /** @description Shown to the business; required to decline */
+      note?: string;
+    };
+    CreditProposal: {
+      /** Format: int64 */
+      limitKobo: number;
+      /** @description Why: trading history, references, checks done */
+      note: string;
+      /**
+       * Format: int32
+       * @enum {integer}
+       */
+      termDays: 7 | 14 | 30 | 60 | 90;
+    };
+    CreditStatusInput: {
+      /** @description Required unless reinstating */
+      reason?: string;
+      /**
+       * @description approved = lift a hold or suspension
+       * @enum {string}
+       */
+      status: "approved" | "on_hold" | "suspended" | "closed";
+    };
+    DeclineQuoteRequest: {
+      reason?: string;
     };
     DeliveryEstimateResponse: {
       /** @description False: no own-rider zone; a carrier or flat interstate fee applies */
@@ -7555,6 +8747,71 @@ export interface components {
       otpauthUrl: string;
       secret: string;
     };
+    Invoice: {
+      /** Format: int64 */
+      balanceKobo: number;
+      billTo: components["schemas"]["BillTo"];
+      businessId: string;
+      businessName?: string;
+      /** Format: int64 */
+      daysOverdue: number;
+      /** Format: int64 */
+      deliveryFeeKobo?: number;
+      /** Format: date-time */
+      dueAt: string;
+      /** @description NRS e-invoicing reference, once submitted */
+      irn?: string;
+      /** Format: date-time */
+      issuedAt: string;
+      /** @enum {string} */
+      kind: "tax" | "proforma";
+      lines?: components["schemas"]["InvoiceLine"][] | null;
+      number: string;
+      orderNumber: string;
+      /** Format: int64 */
+      paidKobo: number;
+      /** @enum {string} */
+      status:
+        | "issued"
+        | "partially_paid"
+        | "paid"
+        | "overdue"
+        | "void"
+        | "written_off";
+      /**
+       * Format: int64
+       * @description Before VAT
+       */
+      subtotalKobo: number;
+      /** Format: int64 */
+      totalKobo: number;
+      /** Format: int64 */
+      vatKobo: number;
+    };
+    InvoiceLine: {
+      description: string;
+      /** Format: int64 */
+      lineTotalKobo: number;
+      /** Format: int32 */
+      quantity: number;
+      sku: string;
+      /**
+       * Format: int64
+       * @description VAT-inclusive
+       */
+      unitPriceKobo: number;
+      /** Format: int64 */
+      vatKobo: number;
+    };
+    InvoicePayment: {
+      /**
+       * Format: int64
+       * @description Leave out to pay the balance
+       */
+      amountKobo?: number;
+      /** @enum {string} */
+      provider: "paystack" | "moniepoint" | "opay";
+    };
     Item: {
       /** @enum {string} */
       category: "orders" | "seller" | "deals" | "recommendations" | "reminders";
@@ -7754,7 +9011,7 @@ export interface components {
       listPriceKobo: number;
       listingId: string;
       /** @enum {string} */
-      priceSource: "list" | "tier" | "flash";
+      priceSource: "list" | "tier" | "flash" | "quote";
       /** @description Why this line can't be bought as is (unavailable, sold_out, min_quantity, …) */
       problem?: string;
       productId: string;
@@ -8124,6 +9381,22 @@ export interface components {
       signedAt: string | null;
       signedByName: string | null;
       warehouseId: string;
+    };
+    ManualPayment: {
+      /** Format: int64 */
+      amountKobo: number;
+      /** @description Pay this invoice first; otherwise oldest first */
+      invoiceNumber?: string;
+      /** @enum {string} */
+      method: "bank_transfer" | "cheque";
+      note?: string;
+      /**
+       * Format: date
+       * @description The date the money cleared (Lagos)
+       */
+      receivedOn: string;
+      /** @description Bank transaction reference or cheque number, as on the bank statement */
+      reference: string;
     };
     MarketingCampaign: {
       abTest: unknown;
@@ -8894,6 +10167,18 @@ export interface components {
       /** Format: int64 */
       count: number;
     };
+    PricedLine: {
+      description: string;
+      /** @description An active TechShop listing */
+      listingId: string;
+      /** Format: int32 */
+      quantity: number;
+      /**
+       * Format: int64
+       * @description VAT-inclusive
+       */
+      unitPriceKobo: number;
+    };
     Problem: {
       /** @description Stable machine-readable error code, e.g. out_of_stock */
       code: string;
@@ -9102,6 +10387,85 @@ export interface components {
        */
       vatKobo: number;
     };
+    QuoteAcceptance: {
+      /** @description One of your saved delivery addresses */
+      addressId: string;
+      /**
+       * @description credit = pay on account (approved credit only)
+       * @enum {string}
+       */
+      provider: "paystack" | "moniepoint" | "opay" | "credit";
+    };
+    QuoteLine: {
+      description: string;
+      id: string;
+      /** Format: int64 */
+      lineTotalKobo?: number;
+      listingId?: string;
+      productName?: string;
+      productSlug?: string;
+      /** Format: int32 */
+      quantity: number;
+      /** Format: int64 */
+      unitPriceKobo?: number;
+      variantName?: string;
+    };
+    QuotePricing: {
+      /** Format: int64 */
+      deliveryFeeKobo: number;
+      lines: components["schemas"]["PricedLine"][] | null;
+      /** @description Shown to the buyer */
+      staffNote?: string;
+      /**
+       * Format: date
+       * @description Last day the prices hold (at most 30 days ahead)
+       */
+      validUntil: string;
+    };
+    QuoteReceipt: {
+      quoteNumber?: string;
+      received: boolean;
+    };
+    QuoteRequest: {
+      /** @description Signed-in business members: the business asking */
+      businessId?: string;
+      companyName?: string;
+      contactEmail?: string;
+      contactName?: string;
+      contactPhone?: string;
+      deliveryState?: string;
+      lines: components["schemas"]["QuoteRequestLine"][] | null;
+      /** Format: date */
+      neededBy?: string;
+      needsVatInvoice?: boolean;
+      notes?: string;
+      wantsCredit?: boolean;
+      /** @description Leave empty: a hidden field that only bots fill in */
+      website?: string;
+    };
+    QuoteRequestLine: {
+      description: string;
+      listingId?: string;
+      /** Format: int32 */
+      quantity: number;
+    };
+    QuoteRow: {
+      assignedTo?: string;
+      businessName?: string;
+      /** Format: date-time */
+      createdAt: string;
+      /** Format: int32 */
+      lines: number;
+      number: string;
+      orderNumber?: string;
+      /** @description Company or contact name for public requests */
+      requester?: string;
+      status: string;
+      /** Format: int64 */
+      totalKobo?: number;
+      /** Format: date-time */
+      validUntil?: string;
+    };
     RateSellerRequest: {
       comment?: string;
       /** Format: int32 */
@@ -9109,6 +10473,29 @@ export interface components {
     };
     ReasonBody: {
       reason: string;
+    };
+    ReceiptRow: {
+      /** Format: int64 */
+      amountKobo: number;
+      id: string;
+      /** @description Invoices it paid */
+      invoices?: string;
+      narration?: string;
+      note?: string;
+      /**
+       * Format: int64
+       * @description Not yet applied to an invoice
+       */
+      onAccountKobo: number;
+      provider: string;
+      providerReference: string;
+      /** Format: date-time */
+      receivedAt: string;
+      /**
+       * @description credit_note: a refund on an on-account order
+       * @enum {string}
+       */
+      source: "payment" | "reserved_account" | "manual" | "credit_note";
     };
     ReceiveInput: {
       /** @description Required for phones and tablets */
@@ -9218,6 +10605,20 @@ export interface components {
        * @description Seconds before another code may be requested
        */
       resendAfter: number;
+    };
+    ReservedAccountRequest: {
+      /** @description A director's BVN (11 digits) */
+      bvn?: string;
+      /** @description Or a director's NIN (11 digits) */
+      nin?: string;
+    };
+    ReservedAccountView: {
+      accountName: string;
+      accountNumber: string;
+      bankName: string;
+      /** Format: date-time */
+      createdAt: string;
+      hint: string;
     };
     ResolveInput: {
       note?: string;
@@ -10038,6 +11439,63 @@ export interface components {
       resolvedAccountName: string | null;
       verified: boolean;
     };
+    StaffBusiness: {
+      accountManager?: string;
+      accountManagerId?: string;
+      addressLine?: string;
+      /**
+       * Format: int64
+       * @description The caller's limit; above it an order waits for an approver
+       */
+      approvalLimitKobo?: number;
+      city?: string;
+      /** Format: date-time */
+      createdAt: string;
+      email?: string;
+      id: string;
+      legalName: string;
+      members: components["schemas"]["BusinessMember"][] | null;
+      phone?: string;
+      rcNumber: string;
+      /**
+       * @description The caller's role
+       * @enum {string}
+       */
+      role: "admin" | "buyer" | "approver";
+      sizeBand?: string;
+      stateCode?: string;
+      /** @enum {string} */
+      status: "pending_verification" | "active" | "suspended" | "rejected";
+      statusReason?: string;
+      tin?: string;
+      type: string;
+      /** Format: date-time */
+      verifiedAt?: string;
+    };
+    StaffBusinessManagerRequest: {
+      managerId?: string;
+    };
+    StaffBusinessRow: {
+      accountManager?: string;
+      /** Format: date-time */
+      createdAt: string;
+      /** Format: int64 */
+      creditLimitKobo?: number;
+      creditStatus?: string;
+      id: string;
+      legalName: string;
+      /** Format: int32 */
+      members: number;
+      rcNumber: string;
+      stateCode?: string;
+      status: string;
+      type: string;
+      /** Format: date-time */
+      verifiedAt?: string;
+    };
+    StaffCloseQuoteRequest: {
+      reason: string;
+    };
     StaffCreateAttributeRequest: {
       /** @enum {string} */
       dataType: "text" | "number" | "boolean" | "enum";
@@ -10125,6 +11583,49 @@ export interface components {
       name: string;
       stateCode: string;
     };
+    StaffCredit: {
+      applicationNote?: string;
+      /** Format: date-time */
+      approvedAt?: string;
+      approvedBy?: string;
+      autoHold: boolean;
+      /** Format: int64 */
+      availableKobo: number;
+      businessId: string;
+      businessName: string;
+      /** @description New terms are waiting for approval */
+      changePending: boolean;
+      decisionNote?: string;
+      holdReason?: string;
+      /** Format: int64 */
+      limitKobo: number;
+      /** Format: date-time */
+      proposedAt?: string;
+      proposedBy?: string;
+      /** Format: int64 */
+      proposedLimitKobo?: number;
+      /** Format: int32 */
+      proposedTermDays?: number;
+      /** Format: int64 */
+      requestedLimitKobo?: number;
+      /** @enum {string} */
+      status:
+        | "none"
+        | "applied"
+        | "proposed"
+        | "approved"
+        | "declined"
+        | "on_hold"
+        | "suspended"
+        | "closed";
+      /** Format: int32 */
+      termDays: number;
+      /**
+       * Format: int64
+       * @description Unpaid invoices plus on-account orders not yet invoiced
+       */
+      usedKobo: number;
+    };
     StaffDecideReturnDisputeRequest: {
       /** @enum {string} */
       decision: "upheld" | "rejected";
@@ -10174,6 +11675,9 @@ export interface components {
        */
       until?: string;
     };
+    StaffLinkQuoteRequest: {
+      businessId: string;
+    };
     StaffMarkGapRequest: {
       note?: string;
       /** Format: int32 */
@@ -10195,6 +11699,67 @@ export interface components {
       available: string[] | null;
       fake: boolean;
       health: components["schemas"]["PaymentsProviderHealth"][] | null;
+    };
+    StaffQuote: {
+      assignedTo?: string;
+      businessId?: string;
+      businessName?: string;
+      companyName?: string;
+      contactEmail?: string;
+      contactName?: string;
+      contactPhone?: string;
+      /** Format: date-time */
+      createdAt: string;
+      declineReason?: string;
+      /** Format: int64 */
+      deliveryFeeKobo?: number;
+      deliveryState?: string;
+      /** Format: int64 */
+      itemsKobo?: number;
+      lines: components["schemas"]["StaffQuoteLine"][] | null;
+      /** Format: date-time */
+      neededBy?: string;
+      needsVatInvoice: boolean;
+      notes?: string;
+      number: string;
+      orderNumber?: string;
+      /** Format: date-time */
+      sentAt?: string;
+      staffNote?: string;
+      /** @enum {string} */
+      status:
+        "requested" | "drafting" | "sent" | "accepted" | "declined" | "expired";
+      /** Format: int64 */
+      totalKobo?: number;
+      /** Format: date-time */
+      validUntil?: string;
+      /**
+       * Format: int64
+       * @description VAT included in the total
+       */
+      vatKobo?: number;
+      wantsCredit: boolean;
+    };
+    StaffQuoteLine: {
+      /** Format: int32 */
+      available: number;
+      description: string;
+      id: string;
+      /** Format: int64 */
+      lineTotalKobo?: number;
+      /** Format: int64 */
+      listPriceKobo?: number;
+      listingId?: string;
+      productName?: string;
+      productSlug?: string;
+      /** Format: int32 */
+      quantity: number;
+      /** @description An active TechShop listing */
+      quotable: boolean;
+      sku?: string;
+      /** Format: int64 */
+      unitPriceKobo?: number;
+      variantName?: string;
     };
     StaffReceiveClaimRequest: {
       scannedSerial: string;
@@ -10527,6 +12092,9 @@ export interface components {
     };
     ToggleSavedResponse: {
       saved: boolean;
+    };
+    TokenBody: {
+      token: string;
     };
     TokenPair: {
       /** Format: date-time */
@@ -11412,6 +12980,954 @@ export interface operations {
         };
         content: {
           "application/json": components["schemas"]["CatalogBrand"][] | null;
+        };
+      };
+      /** @description Error */
+      default: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+    };
+  };
+  registerBusiness: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        "application/json": components["schemas"]["BusinessRegistration"];
+      };
+    };
+    responses: {
+      /** @description Created */
+      201: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["Business"];
+        };
+      };
+      /** @description Error */
+      default: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+    };
+  };
+  acceptBusinessInvite: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        "application/json": components["schemas"]["TokenBody"];
+      };
+    };
+    responses: {
+      /** @description OK */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["Business"];
+        };
+      };
+      /** @description Error */
+      default: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+    };
+  };
+  previewBusinessInvite: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        "application/json": components["schemas"]["TokenBody"];
+      };
+    };
+    responses: {
+      /** @description OK */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["BusinessInvitePreview"];
+        };
+      };
+      /** @description Error */
+      default: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+    };
+  };
+  getBusiness: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        businessId: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description OK */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["Business"];
+        };
+      };
+      /** @description Error */
+      default: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+    };
+  };
+  updateBusiness: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        businessId: string;
+      };
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        "application/json": components["schemas"]["BusinessUpdate"];
+      };
+    };
+    responses: {
+      /** @description OK */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["Business"];
+        };
+      };
+      /** @description Error */
+      default: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+    };
+  };
+  businessApprovals: {
+    parameters: {
+      query?: {
+        status?: "pending" | "approved" | "rejected" | "expired" | "";
+      };
+      header?: never;
+      path: {
+        businessId: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description OK */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["Approval"][] | null;
+        };
+      };
+      /** @description Error */
+      default: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+    };
+  };
+  decideBusinessApproval: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        businessId: string;
+        orderId: string;
+      };
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        "application/json": components["schemas"]["ApprovalDecision"];
+      };
+    };
+    responses: {
+      /** @description OK */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["PaymentAction"];
+        };
+      };
+      /** @description Error */
+      default: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+    };
+  };
+  businessCredit: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        businessId: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description OK */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["Credit"];
+        };
+      };
+      /** @description Error */
+      default: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+    };
+  };
+  applyForCredit: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        businessId: string;
+      };
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        "application/json": components["schemas"]["CreditApplication"];
+      };
+    };
+    responses: {
+      /** @description Created */
+      201: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["Credit"];
+        };
+      };
+      /** @description Error */
+      default: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+    };
+  };
+  businessInvoices: {
+    parameters: {
+      query?: {
+        status?:
+          | "open"
+          | "issued"
+          | "partially_paid"
+          | "paid"
+          | "overdue"
+          | "void"
+          | "";
+      };
+      header?: never;
+      path: {
+        businessId: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description OK */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["Invoice"][] | null;
+        };
+      };
+      /** @description Error */
+      default: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+    };
+  };
+  businessInvoice: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        businessId: string;
+        number: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description OK */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["Invoice"];
+        };
+      };
+      /** @description Error */
+      default: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+    };
+  };
+  payInvoice: {
+    parameters: {
+      query?: never;
+      header: {
+        "Idempotency-Key": string;
+      };
+      path: {
+        businessId: string;
+        number: string;
+      };
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        "application/json": components["schemas"]["InvoicePayment"];
+      };
+    };
+    responses: {
+      /** @description Created */
+      201: {
+        headers: {
+          "Idempotent-Replayed"?: boolean;
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["PaymentAction"];
+        };
+      };
+      /** @description Error */
+      default: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+    };
+  };
+  businessInvoicePdf: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        businessId: string;
+        number: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description OK */
+      200: {
+        headers: {
+          "Cache-Control"?: string;
+          "Content-Disposition"?: string;
+          "Content-Type"?: string;
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": string;
+        };
+      };
+      /** @description Error */
+      default: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+    };
+  };
+  businessCheckout: {
+    parameters: {
+      query?: never;
+      header: {
+        "Idempotency-Key": string;
+      };
+      path: {
+        businessId: string;
+      };
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        "application/json": components["schemas"]["CartCheckout"];
+      };
+    };
+    responses: {
+      /** @description Created */
+      201: {
+        headers: {
+          "Idempotent-Replayed"?: boolean;
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["Placed"];
+        };
+      };
+      /** @description Error */
+      default: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+    };
+  };
+  businessProforma: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        businessId: string;
+        number: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description OK */
+      200: {
+        headers: {
+          "Cache-Control"?: string;
+          "Content-Disposition"?: string;
+          "Content-Type"?: string;
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": string;
+        };
+      };
+      /** @description Error */
+      default: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+    };
+  };
+  businessQuotes: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        businessId: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description OK */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["QuoteRow"][] | null;
+        };
+      };
+      /** @description Error */
+      default: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+    };
+  };
+  businessQuote: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        businessId: string;
+        number: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description OK */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["BusinessQuote"];
+        };
+      };
+      /** @description Error */
+      default: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+    };
+  };
+  acceptQuote: {
+    parameters: {
+      query?: never;
+      header: {
+        "Idempotency-Key": string;
+      };
+      path: {
+        businessId: string;
+        number: string;
+      };
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        "application/json": components["schemas"]["QuoteAcceptance"];
+      };
+    };
+    responses: {
+      /** @description Created */
+      201: {
+        headers: {
+          "Idempotent-Replayed"?: boolean;
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["Placed"];
+        };
+      };
+      /** @description Error */
+      default: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+    };
+  };
+  declineQuote: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        businessId: string;
+        number: string;
+      };
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        "application/json": components["schemas"]["DeclineQuoteRequest"];
+      };
+    };
+    responses: {
+      /** @description OK */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["BusinessQuote"];
+        };
+      };
+      /** @description Error */
+      default: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+    };
+  };
+  businessReceipts: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        businessId: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description OK */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ReceiptRow"][] | null;
+        };
+      };
+      /** @description Error */
+      default: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+    };
+  };
+  businessTeam: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        businessId: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description OK */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["BusinessTeam"];
+        };
+      };
+      /** @description Error */
+      default: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+    };
+  };
+  inviteBusinessMember: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        businessId: string;
+      };
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        "application/json": components["schemas"]["BusinessInviteInput"];
+      };
+    };
+    responses: {
+      /** @description Created */
+      201: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["BusinessInvite"];
+        };
+      };
+      /** @description Error */
+      default: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+    };
+  };
+  revokeBusinessInvite: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        businessId: string;
+        inviteId: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description No Content */
+      204: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content?: never;
+      };
+      /** @description Error */
+      default: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+    };
+  };
+  resendBusinessInvite: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        businessId: string;
+        inviteId: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description OK */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["BusinessInvite"];
+        };
+      };
+      /** @description Error */
+      default: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+    };
+  };
+  setBusinessMember: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        businessId: string;
+        userId: string;
+      };
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        "application/json": components["schemas"]["BusinessMemberInput"];
+      };
+    };
+    responses: {
+      /** @description OK */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["BusinessTeam"];
+        };
+      };
+      /** @description Error */
+      default: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+    };
+  };
+  removeBusinessMember: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        businessId: string;
+        userId: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description No Content */
+      204: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content?: never;
+      };
+      /** @description Error */
+      default: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+    };
+  };
+  businessReservedAccount: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        businessId: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description OK */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ReservedAccountView"];
+        };
+      };
+      /** @description Error */
+      default: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+    };
+  };
+  openReservedAccount: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        businessId: string;
+      };
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        "application/json": components["schemas"]["ReservedAccountRequest"];
+      };
+    };
+    responses: {
+      /** @description Created */
+      201: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ReservedAccountView"];
         };
       };
       /** @description Error */
@@ -12898,6 +15414,35 @@ export interface operations {
         };
         content: {
           "application/json": components["schemas"]["Bank"][] | null;
+        };
+      };
+      /** @description Error */
+      default: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+    };
+  };
+  myBusinesses: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description OK */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["Business"][] | null;
         };
       };
       /** @description Error */
@@ -14529,6 +17074,39 @@ export interface operations {
         };
         content: {
           "application/json": components["schemas"]["MyReview"];
+        };
+      };
+      /** @description Error */
+      default: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+    };
+  };
+  requestQuote: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        "application/json": components["schemas"]["QuoteRequest"];
+      };
+    };
+    responses: {
+      /** @description Created */
+      201: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["QuoteReceipt"];
         };
       };
       /** @description Error */
@@ -16552,6 +19130,786 @@ export interface operations {
         };
         content: {
           "application/json": components["schemas"]["UserSummary"][] | null;
+        };
+      };
+      /** @description Error */
+      default: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+    };
+  };
+  staffAccountManagers: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description OK */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["AccountManager"][] | null;
+        };
+      };
+      /** @description Error */
+      default: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+    };
+  };
+  staffBusinesses: {
+    parameters: {
+      query?: {
+        status?:
+          "pending_verification" | "active" | "suspended" | "rejected" | "";
+        /** @description Name, CAC number or email */
+        q?: string;
+      };
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description OK */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json":
+            components["schemas"]["StaffBusinessRow"][] | null;
+        };
+      };
+      /** @description Error */
+      default: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+    };
+  };
+  staffBusiness: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        businessId: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description OK */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["StaffBusiness"];
+        };
+      };
+      /** @description Error */
+      default: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+    };
+  };
+  staffBusinessCredit: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        businessId: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description OK */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["StaffCredit"];
+        };
+      };
+      /** @description Error */
+      default: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+    };
+  };
+  staffDecideCredit: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        businessId: string;
+      };
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        "application/json": components["schemas"]["CreditDecision"];
+      };
+    };
+    responses: {
+      /** @description OK */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["StaffCredit"];
+        };
+      };
+      /** @description Error */
+      default: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+    };
+  };
+  staffProposeCredit: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        businessId: string;
+      };
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        "application/json": components["schemas"]["CreditProposal"];
+      };
+    };
+    responses: {
+      /** @description OK */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["StaffCredit"];
+        };
+      };
+      /** @description Error */
+      default: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+    };
+  };
+  staffSetCreditStatus: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        businessId: string;
+      };
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        "application/json": components["schemas"]["CreditStatusInput"];
+      };
+    };
+    responses: {
+      /** @description OK */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["StaffCredit"];
+        };
+      };
+      /** @description Error */
+      default: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+    };
+  };
+  staffBusinessManager: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        businessId: string;
+      };
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        "application/json": components["schemas"]["StaffBusinessManagerRequest"];
+      };
+    };
+    responses: {
+      /** @description OK */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["StaffBusiness"];
+        };
+      };
+      /** @description Error */
+      default: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+    };
+  };
+  staffBusinessReceipts: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        businessId: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description OK */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ReceiptRow"][] | null;
+        };
+      };
+      /** @description Error */
+      default: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+    };
+  };
+  recordBusinessPayment: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        businessId: string;
+      };
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        "application/json": components["schemas"]["ManualPayment"];
+      };
+    };
+    responses: {
+      /** @description Created */
+      201: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ReceiptRow"];
+        };
+      };
+      /** @description Error */
+      default: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+    };
+  };
+  staffBusinessStatus: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        businessId: string;
+      };
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        "application/json": components["schemas"]["BusinessStatusInput"];
+      };
+    };
+    responses: {
+      /** @description OK */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["StaffBusiness"];
+        };
+      };
+      /** @description Error */
+      default: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+    };
+  };
+  staffCreditLines: {
+    parameters: {
+      query?: {
+        status?:
+          | "waiting"
+          | "applied"
+          | "proposed"
+          | "approved"
+          | "declined"
+          | "on_hold"
+          | "suspended"
+          | "closed"
+          | "";
+      };
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description OK */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["StaffCredit"][] | null;
+        };
+      };
+      /** @description Error */
+      default: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+    };
+  };
+  staffInvoices: {
+    parameters: {
+      query?: {
+        status?:
+          | "open"
+          | "issued"
+          | "partially_paid"
+          | "paid"
+          | "overdue"
+          | "void"
+          | "written_off"
+          | "";
+        businessId?: string;
+      };
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description OK */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["Invoice"][] | null;
+        };
+      };
+      /** @description Error */
+      default: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+    };
+  };
+  staffInvoice: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        number: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description OK */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["Invoice"];
+        };
+      };
+      /** @description Error */
+      default: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+    };
+  };
+  staffInvoicePdf: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        number: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description OK */
+      200: {
+        headers: {
+          "Cache-Control"?: string;
+          "Content-Disposition"?: string;
+          "Content-Type"?: string;
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": string;
+        };
+      };
+      /** @description Error */
+      default: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+    };
+  };
+  staffQuotes: {
+    parameters: {
+      query?: {
+        status?:
+          | "open"
+          | "requested"
+          | "drafting"
+          | "sent"
+          | "accepted"
+          | "declined"
+          | "expired"
+          | "";
+        mine?: boolean;
+        q?: string;
+      };
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description OK */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["QuoteRow"][] | null;
+        };
+      };
+      /** @description Error */
+      default: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+    };
+  };
+  staffQuote: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        number: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description OK */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["StaffQuote"];
+        };
+      };
+      /** @description Error */
+      default: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+    };
+  };
+  staffLinkQuote: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        number: string;
+      };
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        "application/json": components["schemas"]["StaffLinkQuoteRequest"];
+      };
+    };
+    responses: {
+      /** @description OK */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["StaffQuote"];
+        };
+      };
+      /** @description Error */
+      default: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+    };
+  };
+  staffClaimQuote: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        number: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description OK */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["StaffQuote"];
+        };
+      };
+      /** @description Error */
+      default: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+    };
+  };
+  staffCloseQuote: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        number: string;
+      };
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        "application/json": components["schemas"]["StaffCloseQuoteRequest"];
+      };
+    };
+    responses: {
+      /** @description OK */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["StaffQuote"];
+        };
+      };
+      /** @description Error */
+      default: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+    };
+  };
+  staffPriceQuote: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        number: string;
+      };
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        "application/json": components["schemas"]["QuotePricing"];
+      };
+    };
+    responses: {
+      /** @description OK */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["StaffQuote"];
+        };
+      };
+      /** @description Error */
+      default: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+    };
+  };
+  staffSendQuote: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        number: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description OK */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["StaffQuote"];
+        };
+      };
+      /** @description Error */
+      default: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+    };
+  };
+  staffReceivablesAgeing: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description OK */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["AgeingRow"][] | null;
         };
       };
       /** @description Error */

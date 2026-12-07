@@ -749,6 +749,9 @@ func (s *Service) Execute(ctx context.Context, refundID uuid.UUID) error {
 	var res RefundResult
 	var storeCreditFor *uuid.UUID
 	switch {
+	case pay.Provider == OnAccount:
+		// Paid on account: nothing to send back; a credit note reduces what the business owes.
+		res = RefundResult{Status: "processed", Reference: "credit-note"}
 	case (r.Method == "store_credit" || pay.Provider == StoreCredit) && o.CustomerUserID != nil:
 		// Asked for store credit, or the order was paid with it: the money goes back there.
 		storeCreditFor = o.CustomerUserID
@@ -833,7 +836,11 @@ func (s *Service) completeRefund(ctx context.Context, tx *uow.Tx, r store.Paymen
 	if _, err := tx.Q.PaymentsSetRefundStatus(ctx, store.PaymentsSetRefundStatusParams{ID: r.ID, Status: "succeeded", ProviderReference: &ref}); err != nil {
 		return err
 	}
-	if err := s.ledger.RefundPaid(ctx, tx, r.ID, pay.Provider, r.AmountKobo, storeCreditFor); err != nil {
+	if pay.Provider == OnAccount {
+		if err := s.creditNote(ctx, tx, r); err != nil {
+			return err
+		}
+	} else if err := s.ledger.RefundPaid(ctx, tx, r.ID, pay.Provider, r.AmountKobo, storeCreditFor); err != nil {
 		return err
 	}
 	refunds, err := tx.Q.PaymentsOrderRefunds(ctx, r.OrderID)

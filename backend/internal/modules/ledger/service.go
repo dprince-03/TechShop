@@ -270,8 +270,9 @@ func (s *Service) RefundApprove(ctx context.Context, tx *uow.Tx, refundID, order
 	var promo int64
 	for _, e := range entries {
 		switch {
-		case strings.HasPrefix(e.AccountCode, "clearing:"), strings.HasPrefix(e.AccountCode, "liability:store_credit:") && e.AmountKobo > 0:
-			paid += e.AmountKobo // what funded the sale: a provider, or the customer's store credit
+		case strings.HasPrefix(e.AccountCode, "clearing:"), strings.HasPrefix(e.AccountCode, "liability:store_credit:") && e.AmountKobo > 0,
+			strings.HasPrefix(e.AccountCode, "receivable:") && e.AmountKobo > 0:
+			paid += e.AmountKobo // what funded the sale: a provider, store credit, or a business on account
 		case e.AccountCode == ExpensePromotions:
 			promo += e.AmountKobo
 		case e.AmountKobo < 0 && e.AccountCode != LiabilityRefunds:
@@ -318,6 +319,14 @@ func (s *Service) RefundPaid(ctx context.Context, tx *uow.Tx, refundID uuid.UUID
 	}
 	_, _, err := s.Post(ctx, tx, Journal{Key: "refund:" + refundID.String() + ":paid", Kind: "refund", RefType: "refund", RefID: refundID,
 		Lines: []Line{{LiabilityRefunds, amount}, {target, -amount}}})
+	return err
+}
+
+// RefundCredited clears the refund liability of a pay-on-account order by reducing what the
+// business owes (a credit note) instead of sending money back.
+func (s *Service) RefundCredited(ctx context.Context, tx *uow.Tx, refundID, businessID uuid.UUID, amount int64) error {
+	_, _, err := s.Post(ctx, tx, Journal{Key: "refund:" + refundID.String() + ":paid", Kind: "refund", RefType: "refund", RefID: refundID,
+		Memo: "Credit note", Lines: []Line{{LiabilityRefunds, amount}, {Receivable(businessID), -amount}}})
 	return err
 }
 

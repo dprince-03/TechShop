@@ -345,6 +345,11 @@ type B2bReceipt struct {
 	UnappliedKobo     int64      `json:"unappliedKobo"`
 	Narration         *string    `json:"narration"`
 	ReceivedAt        time.Time  `json:"receivedAt"`
+	// The refund a credit note comes from.
+	RefundID *uuid.UUID `json:"refundId"`
+	// Finance staff who recorded a manual (cheque or direct transfer) payment.
+	RecordedBy *uuid.UUID `json:"recordedBy"`
+	Note       *string    `json:"note"`
 }
 
 // [cars] Ownership and import documents, verified by staff. A listing goes active only with verified documents.
