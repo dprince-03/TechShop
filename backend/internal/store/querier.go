@@ -711,6 +711,27 @@ type Querier interface {
 	PlatformPing(ctx context.Context) (int32, error)
 	PlatformReleaseIdempotencyKey(ctx context.Context, arg PlatformReleaseIdempotencyKeyParams) error
 	PlatformSetFeatureFlag(ctx context.Context, arg PlatformSetFeatureFlagParams) (PlatformFeatureFlag, error)
+	PurchasingAddLine(ctx context.Context, arg PurchasingAddLineParams) (PurchasingPurchaseOrderLine, error)
+	PurchasingAddReceiptLine(ctx context.Context, arg PurchasingAddReceiptLineParams) error
+	PurchasingApprove(ctx context.Context, arg PurchasingApproveParams) (PurchasingPurchaseOrder, error)
+	PurchasingCancel(ctx context.Context, arg PurchasingCancelParams) (PurchasingPurchaseOrder, error)
+	PurchasingCreateOrder(ctx context.Context, arg PurchasingCreateOrderParams) (PurchasingPurchaseOrder, error)
+	PurchasingCreateReceipt(ctx context.Context, arg PurchasingCreateReceiptParams) (PurchasingGoodsReceipt, error)
+	// Purchasing: suppliers, purchase orders, goods receipts.
+	PurchasingCreateSupplier(ctx context.Context, arg PurchasingCreateSupplierParams) (PurchasingSupplier, error)
+	PurchasingGetSupplier(ctx context.Context, id uuid.UUID) (PurchasingSupplier, error)
+	PurchasingOrderByNumber(ctx context.Context, poNumber string) (PurchasingPurchaseOrder, error)
+	PurchasingOrderForUpdate(ctx context.Context, poNumber string) (PurchasingPurchaseOrder, error)
+	PurchasingOrderLines(ctx context.Context, purchaseOrderID uuid.UUID) ([]PurchasingOrderLinesRow, error)
+	PurchasingOrders(ctx context.Context, arg PurchasingOrdersParams) ([]PurchasingOrdersRow, error)
+	PurchasingReceipts(ctx context.Context, purchaseOrderID uuid.UUID) ([]PurchasingReceiptsRow, error)
+	PurchasingReceiveLine(ctx context.Context, arg PurchasingReceiveLineParams) (PurchasingPurchaseOrderLine, error)
+	PurchasingReject(ctx context.Context, id uuid.UUID) (PurchasingPurchaseOrder, error)
+	PurchasingSetReceivedStatus(ctx context.Context, id uuid.UUID) (PurchasingPurchaseOrder, error)
+	PurchasingSetSupplierStatus(ctx context.Context, arg PurchasingSetSupplierStatusParams) (PurchasingSupplier, error)
+	PurchasingSetTotal(ctx context.Context, id uuid.UUID) (PurchasingPurchaseOrder, error)
+	PurchasingSubmit(ctx context.Context, arg PurchasingSubmitParams) (PurchasingPurchaseOrder, error)
+	PurchasingSuppliers(ctx context.Context, status *string) ([]PurchasingSupplier, error)
 	// A delivered fulfilment of the caller's own order (the only thing a customer may rate).
 	RatingsDeliveredFulfilment(ctx context.Context, arg RatingsDeliveredFulfilmentParams) (RatingsDeliveredFulfilmentRow, error)
 	RatingsInsert(ctx context.Context, arg RatingsInsertParams) (CatalogSellerRating, error)

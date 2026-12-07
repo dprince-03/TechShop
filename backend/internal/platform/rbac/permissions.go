@@ -117,7 +117,7 @@ var RoleTemplates = map[string]struct {
 	"warehouse_lead":    {"Warehouse lead", []string{"inventory.view", "inventory.adjust", "fulfilment.pick", "fulfilment.manage", "purchasing.view", "purchasing.manage", "returns.manage"}},
 	"dispatcher":        {"Dispatcher", []string{"dispatch.view", "dispatch.assign", "riders.manage_devices", "orders.view", "logistics.manage"}},
 	"finance_officer":   {"Finance officer", []string{"finance.view", "refunds.request", "refunds.approve_small", "payouts.prepare", "reconciliation.resolve", "orders.view", "business.view", "business.payments_record"}},
-	"finance_manager":   {"Finance manager", []string{"finance.view", "refunds.request", "refunds.approve_small", "refunds.approve", "payouts.approve", "ledger.adjust", "finance.period_close", "reconciliation.resolve", "disputes.decide", "business.view", "business.credit_approve", "business.payments_record", "purchasing.approve", "orders.view"}},
+	"finance_manager":   {"Finance manager", []string{"finance.view", "refunds.request", "refunds.approve_small", "refunds.approve", "payouts.approve", "ledger.adjust", "finance.period_close", "reconciliation.resolve", "disputes.decide", "business.view", "business.credit_approve", "business.payments_record", "purchasing.view", "purchasing.approve", "orders.view"}},
 	"risk_analyst":      {"Risk analyst", []string{"risk.view", "risk.resolve", "devices.block", "orders.view"}},
 	"kyc_reviewer":      {"KYC reviewer", []string{"vendors.view", "vendors.kyc_review", "vendors.reveal_id", "vendors.enforce"}},
 	"marketing_exec":    {"Marketing executive", []string{"marketing.view", "marketing.edit", "marketing.segments", "notify.templates"}},

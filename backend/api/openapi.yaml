@@ -4031,6 +4031,77 @@ components:
       required:
         - balanceKobo
       type: object
+    GoodsDelivery:
+      additionalProperties: false
+      properties:
+        lines:
+          items:
+            $ref: "#/components/schemas/GoodsDeliveryLine"
+          maxItems: 100
+          minItems: 1
+          type:
+            - array
+            - "null"
+        notes:
+          description: GoodsDelivery note number, damage seen, and so on
+          maxLength: 500
+          type: string
+      required:
+        - lines
+      type: object
+    GoodsDeliveryLine:
+      additionalProperties: false
+      properties:
+        lineId:
+          type: string
+        quantity:
+          format: int32
+          maximum: 100000
+          minimum: 1
+          type: integer
+        units:
+          description: One per unit for serialised products (IMEI or serial number)
+          items:
+            $ref: "#/components/schemas/GoodsDeliveryUnit"
+          maxItems: 500
+          type:
+            - array
+            - "null"
+      required:
+        - lineId
+        - quantity
+      type: object
+    GoodsDeliveryUnit:
+      additionalProperties: false
+      properties:
+        imei:
+          pattern: ^([0-9]{15})?$
+          type: string
+        serial:
+          maxLength: 60
+          type: string
+      type: object
+    GoodsInRow:
+      additionalProperties: false
+      properties:
+        id:
+          type: string
+        notes:
+          type: string
+        receivedAt:
+          format: date-time
+          type: string
+        receivedBy:
+          type: string
+        units:
+          format: int32
+          type: integer
+      required:
+        - id
+        - receivedAt
+        - receivedBy
+        - units
+      type: object
     Group:
       additionalProperties: false
       properties:
@@ -7275,6 +7346,61 @@ components:
         - price
         - sellerStock
       type: object
+    NewPurchaseLine:
+      additionalProperties: false
+      properties:
+        condition:
+          default: new
+          enum:
+            - new
+            - uk_used
+            - refurbished
+            - open_box
+          type: string
+        quantity:
+          format: int32
+          maximum: 100000
+          minimum: 1
+          type: integer
+        unitCostKobo:
+          description: Agreed cost per unit, VAT inclusive
+          format: int64
+          minimum: 1
+          type: integer
+        variantId:
+          type: string
+      required:
+        - variantId
+        - quantity
+        - unitCostKobo
+      type: object
+    NewPurchaseOrder:
+      additionalProperties: false
+      properties:
+        expectedOn:
+          format: date
+          type: string
+        lines:
+          items:
+            $ref: "#/components/schemas/NewPurchaseLine"
+          maxItems: 100
+          minItems: 1
+          type:
+            - array
+            - "null"
+        notes:
+          maxLength: 500
+          type: string
+        supplierId:
+          type: string
+        warehouseId:
+          description: Where the supplier delivers
+          type: string
+      required:
+        - supplierId
+        - warehouseId
+        - lines
+      type: object
     NewStaffInput:
       additionalProperties: false
       properties:
@@ -7318,6 +7444,30 @@ components:
           type: string
       required:
         - userId
+      type: object
+    NewSupplier:
+      additionalProperties: false
+      properties:
+        contactName:
+          maxLength: 120
+          type: string
+        email:
+          format: email
+          maxLength: 254
+          type: string
+        name:
+          maxLength: 120
+          minLength: 2
+          type: string
+        phone:
+          maxLength: 20
+          type: string
+        rcNumber:
+          description: CAC registration number
+          maxLength: 20
+          type: string
+      required:
+        - name
       type: object
     NewTicket:
       additionalProperties: false
@@ -8963,6 +9113,134 @@ components:
         - imageFileIds
         - sellerResponse
         - sellerResponseAt
+        - createdAt
+      type: object
+    PurchaseOrder:
+      additionalProperties: false
+      properties:
+        approvedBy:
+          type: string
+        cancelReason:
+          type: string
+        createdAt:
+          format: date-time
+          type: string
+        createdBy:
+          type: string
+        expectedOn:
+          format: date-time
+          type: string
+        lines:
+          items:
+            $ref: "#/components/schemas/PurchaseOrderLine"
+          type:
+            - array
+            - "null"
+        needsApproval:
+          description: At or above the approval threshold
+          type: boolean
+        notes:
+          type: string
+        number:
+          type: string
+        receipts:
+          items:
+            $ref: "#/components/schemas/GoodsInRow"
+          type:
+            - array
+            - "null"
+        sentAt:
+          format: date-time
+          type: string
+        status:
+          enum:
+            - draft
+            - awaiting_approval
+            - sent
+            - partially_received
+            - received
+            - cancelled
+          type: string
+        supplierId:
+          type: string
+        supplierName:
+          type: string
+        totalKobo:
+          format: int64
+          type: integer
+        warehouseId:
+          type: string
+      required:
+        - number
+        - status
+        - supplierId
+        - supplierName
+        - warehouseId
+        - totalKobo
+        - needsApproval
+        - createdBy
+        - createdAt
+        - lines
+        - receipts
+      type: object
+    PurchaseOrderLine:
+      additionalProperties: false
+      properties:
+        condition:
+          type: string
+        id:
+          type: string
+        name:
+          type: string
+        quantityOrdered:
+          format: int32
+          type: integer
+        quantityReceived:
+          format: int32
+          type: integer
+        serialised:
+          type: boolean
+        sku:
+          type: string
+        unitCostKobo:
+          format: int64
+          type: integer
+        variantId:
+          type: string
+      required:
+        - id
+        - variantId
+        - sku
+        - name
+        - condition
+        - serialised
+        - quantityOrdered
+        - quantityReceived
+        - unitCostKobo
+      type: object
+    PurchaseOrderRow:
+      additionalProperties: false
+      properties:
+        createdAt:
+          format: date-time
+          type: string
+        number:
+          type: string
+        status:
+          type: string
+        supplierName:
+          type: string
+        totalKobo:
+          format: int64
+          type: integer
+        warehouseName:
+          type: string
+      required:
+        - number
+        - status
+        - supplierName
+        - warehouseName
+        - totalKobo
         - createdAt
       type: object
     QueueItem:
@@ -11777,6 +12055,16 @@ components:
         - members
         - createdAt
       type: object
+    StaffCancelPurchaseOrderRequest:
+      additionalProperties: false
+      properties:
+        reason:
+          maxLength: 300
+          minLength: 3
+          type: string
+      required:
+        - reason
+      type: object
     StaffCloseQuoteRequest:
       additionalProperties: false
       properties:
@@ -12115,6 +12403,18 @@ components:
         - usedKobo
         - availableKobo
         - changePending
+      type: object
+    StaffDecidePurchaseOrderRequest:
+      additionalProperties: false
+      properties:
+        approve:
+          type: boolean
+        reason:
+          description: Required to reject
+          maxLength: 300
+          type: string
+      required:
+        - approve
       type: object
     StaffDecideReturnDisputeRequest:
       additionalProperties: false
@@ -12745,6 +13045,23 @@ components:
         - name
         - permissions
       type: object
+    StaffSetSupplierStatusRequest:
+      additionalProperties: false
+      properties:
+        reason:
+          maxLength: 300
+          minLength: 3
+          type: string
+        status:
+          enum:
+            - active
+            - on_hold
+            - inactive
+          type: string
+      required:
+        - status
+        - reason
+      type: object
     StaffTicket:
       additionalProperties: false
       properties:
@@ -13044,6 +13361,36 @@ components:
         - total
         - verified
         - stars
+      type: object
+    Supplier:
+      additionalProperties: false
+      properties:
+        contactName:
+          type: string
+        createdAt:
+          format: date-time
+          type: string
+        email:
+          type: string
+        id:
+          type: string
+        name:
+          type: string
+        phone:
+          type: string
+        rcNumber:
+          type: string
+        status:
+          enum:
+            - active
+            - on_hold
+            - inactive
+          type: string
+      required:
+        - id
+        - name
+        - status
+        - createdAt
       type: object
     SupportAgent:
       additionalProperties: false
@@ -24083,6 +24430,339 @@ paths:
       summary: Cancel one line (e.g. seller out of stock)
       tags:
         - Staff · Orders
+  /api/v1/staff/purchasing/orders:
+    get:
+      description: Requires permission `purchasing.view`.
+      operationId: staffPurchaseOrders
+      parameters:
+        - explode: false
+          in: query
+          name: status
+          schema:
+            enum:
+              - draft
+              - awaiting_approval
+              - sent
+              - partially_received
+              - received
+              - cancelled
+              - ""
+            type: string
+        - explode: false
+          in: query
+          name: supplierId
+          schema:
+            type: string
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                items:
+                  $ref: "#/components/schemas/PurchaseOrderRow"
+                type:
+                  - array
+                  - "null"
+          description: OK
+        default:
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problem"
+          description: Error
+      security:
+        - bearer: []
+      summary: Purchase orders (newest first)
+      tags:
+        - Staff · Purchasing
+    post:
+      description: Requires permission `purchasing.manage`.
+      operationId: staffCreatePurchaseOrder
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/NewPurchaseOrder"
+        required: true
+      responses:
+        "201":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/PurchaseOrder"
+          description: Created
+        default:
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problem"
+          description: Error
+      security:
+        - bearer: []
+      summary: Save a draft purchase order
+      tags:
+        - Staff · Purchasing
+  /api/v1/staff/purchasing/orders/{number}:
+    get:
+      description: Requires permission `purchasing.view`.
+      operationId: staffPurchaseOrder
+      parameters:
+        - in: path
+          name: number
+          required: true
+          schema:
+            maxLength: 20
+            type: string
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/PurchaseOrder"
+          description: OK
+        default:
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problem"
+          description: Error
+      security:
+        - bearer: []
+      summary: A purchase order
+      tags:
+        - Staff · Purchasing
+  /api/v1/staff/purchasing/orders/{number}/cancel:
+    post:
+      description: Requires permission `purchasing.manage`.
+      operationId: staffCancelPurchaseOrder
+      parameters:
+        - in: path
+          name: number
+          required: true
+          schema:
+            maxLength: 20
+            type: string
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/StaffCancelPurchaseOrderRequest"
+        required: true
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/PurchaseOrder"
+          description: OK
+        default:
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problem"
+          description: Error
+      security:
+        - bearer: []
+      summary: Cancel a purchase order nothing has been received on
+      tags:
+        - Staff · Purchasing
+  /api/v1/staff/purchasing/orders/{number}/decision:
+    post:
+      description: Requires permission `purchasing.approve`.
+      operationId: staffDecidePurchaseOrder
+      parameters:
+        - in: path
+          name: number
+          required: true
+          schema:
+            maxLength: 20
+            type: string
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/StaffDecidePurchaseOrderRequest"
+        required: true
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/PurchaseOrder"
+          description: OK
+        default:
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problem"
+          description: Error
+      security:
+        - bearer: []
+      summary: Approve or reject a large purchase order (not your own)
+      tags:
+        - Staff · Purchasing
+  /api/v1/staff/purchasing/orders/{number}/receipts:
+    post:
+      description: Requires permission `purchasing.manage`.
+      operationId: staffReceiveGoods
+      parameters:
+        - in: path
+          name: number
+          required: true
+          schema:
+            maxLength: 20
+            type: string
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/GoodsDelivery"
+        required: true
+      responses:
+        "201":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/PurchaseOrder"
+          description: Created
+        default:
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problem"
+          description: Error
+      security:
+        - bearer: []
+      summary: "Book a delivery: stock in, IMEIs checked against the blocklist"
+      tags:
+        - Staff · Purchasing
+  /api/v1/staff/purchasing/orders/{number}/submit:
+    post:
+      description: Requires permission `purchasing.manage`.
+      operationId: staffSubmitPurchaseOrder
+      parameters:
+        - in: path
+          name: number
+          required: true
+          schema:
+            maxLength: 20
+            type: string
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/PurchaseOrder"
+          description: OK
+        default:
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problem"
+          description: Error
+      security:
+        - bearer: []
+      summary: Send to the supplier, or to finance for approval at or above the threshold
+      tags:
+        - Staff · Purchasing
+  /api/v1/staff/purchasing/suppliers:
+    get:
+      description: Requires permission `purchasing.view`.
+      operationId: staffSuppliers
+      parameters:
+        - explode: false
+          in: query
+          name: status
+          schema:
+            enum:
+              - active
+              - on_hold
+              - inactive
+              - ""
+            type: string
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                items:
+                  $ref: "#/components/schemas/Supplier"
+                type:
+                  - array
+                  - "null"
+          description: OK
+        default:
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problem"
+          description: Error
+      security:
+        - bearer: []
+      summary: Suppliers
+      tags:
+        - Staff · Purchasing
+    post:
+      description: Requires permission `purchasing.manage`.
+      operationId: staffCreateSupplier
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/NewSupplier"
+        required: true
+      responses:
+        "201":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Supplier"
+          description: Created
+        default:
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problem"
+          description: Error
+      security:
+        - bearer: []
+      summary: Add a supplier
+      tags:
+        - Staff · Purchasing
+  /api/v1/staff/purchasing/suppliers/{id}/status:
+    post:
+      description: Requires permission `purchasing.manage`.
+      operationId: staffSetSupplierStatus
+      parameters:
+        - in: path
+          name: id
+          required: true
+          schema:
+            type: string
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/StaffSetSupplierStatusRequest"
+        required: true
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Supplier"
+          description: OK
+        default:
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problem"
+          description: Error
+      security:
+        - bearer: []
+      summary: Put a supplier on hold, retire or reactivate it
+      tags:
+        - Staff · Purchasing
   /api/v1/staff/returns:
     get:
       description: Requires permission `returns.manage`.

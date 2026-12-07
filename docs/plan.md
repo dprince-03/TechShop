@@ -941,3 +941,32 @@ The owner approved bringing the SDK 57 packages up to the patch versions expo-do
   - **Why no second approver:** recording cash that arrived doesn't move money out. The bank reconciliation is the control. Dual control stays on money leaving (refunds, payouts).
 - **Later:** a printable credit-note PDF (the VAT adjustment document), and cash refunds of money held on account (today it only pays future invoices).
 - **The OpenAPI spec and TypeScript types** had not been regenerated during M6, so `main` lacked the 43 B2B endpoints. They are regenerated now. CI only compares the types with the committed spec, not the spec with the code; adding that check is worth doing.
+
+## 2026-12-07 — M6 slice 6: purchasing (decisions)
+
+- **New `purchasing` module:** suppliers, purchase orders and goods receipts. Stock goes in through `inventory`, the only way stock changes.
+- **Suppliers:**
+  - Names are unique (ignoring case), and so are RC numbers.
+  - Phones must be Nigerian numbers, stored in E.164.
+  - A supplier `on_hold` or `inactive` takes no new purchase orders, and its drafts can't be submitted.
+- **Purchase orders:**
+  - draft → submit → `sent` when the total is below `PURCHASE_APPROVAL_THRESHOLD_KOBO` (₦5,000,000), otherwise `awaiting_approval`;
+  - finance approves with `purchasing.approve` (sensitive), never the author (an app check plus the existing database check);
+  - a rejection needs a reason and returns the order to draft;
+  - one line per product and condition;
+  - cancelling is allowed only while nothing has been received.
+- **Finance managers** also get `purchasing.view`, so they can see what they approve.
+- **Goods receipts:**
+  - Each delivery records lines (new table `goods_receipt_lines`) and moves stock with the receipt as reference.
+  - **Over-receipt:** more than 5 % over the ordered quantity is refused, with the advice to raise a new PO. The rule is in the app and the existing database check.
+  - **Serialised products:** one IMEI or serial per unit, each keeping the PO unit cost.
+  - **Other stock:** updates the weighted average cost (`inventory_costs`).
+  - **Status:** `partially_received` or `received`.
+- **Blocklisted IMEI in a delivery:**
+  - Every IMEI is checked before anything is booked. One blocked unit refuses the whole delivery, so staff re-count and set the device aside.
+  - A risk case (kind `device`, 24-hour SLA) is opened in its own transaction, so it survives the refusal.
+  - **Gap found:** other intakes (trade-ins, the ad-hoc device-units endpoint) emit their "blocked at intake" event inside the transaction that then rolls back. So no case is opened there, and nothing consumes that event. To fix later the same way.
+- **Not done yet:**
+  - Inventory and accounts-payable journals (Dr inventory, Cr accounts payable) wait for finance's costing decision (orders-fulfilment.md §9).
+  - Editing a draft's lines: for now a rejected PO is cancelled and raised again.
+  - Supplier invoices and 3-way matching.

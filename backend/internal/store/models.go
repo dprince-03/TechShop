@@ -2267,20 +2267,34 @@ type PurchasingGoodsReceipt struct {
 	Notes           *string   `json:"notes"`
 }
 
+// [purchasing] What one delivery brought in, per PO line (serialised units are in inventory.stock_movements with the receipt as reference).
+type PurchasingGoodsReceiptLine struct {
+	ID                  uuid.UUID `json:"id"`
+	GoodsReceiptID      uuid.UUID `json:"goodsReceiptId"`
+	PurchaseOrderLineID uuid.UUID `json:"purchaseOrderLineId"`
+	Quantity            int32     `json:"quantity"`
+}
+
 // [purchasing] Orders placed with suppliers, delivered to a warehouse. Large POs need finance approval.
 type PurchasingPurchaseOrder struct {
-	ID          uuid.UUID  `json:"id"`
-	PoNumber    string     `json:"poNumber"`
-	SupplierID  uuid.UUID  `json:"supplierId"`
-	WarehouseID uuid.UUID  `json:"warehouseId"`
-	Status      string     `json:"status"`
-	ExpectedOn  *time.Time `json:"expectedOn"`
-	TotalKobo   int64      `json:"totalKobo"`
-	Currency    string     `json:"currency"`
-	CreatedBy   uuid.UUID  `json:"createdBy"`
-	ApprovedBy  *uuid.UUID `json:"approvedBy"`
-	CreatedAt   time.Time  `json:"createdAt"`
-	UpdatedAt   time.Time  `json:"updatedAt"`
+	ID           uuid.UUID  `json:"id"`
+	PoNumber     string     `json:"poNumber"`
+	SupplierID   uuid.UUID  `json:"supplierId"`
+	WarehouseID  uuid.UUID  `json:"warehouseId"`
+	Status       string     `json:"status"`
+	ExpectedOn   *time.Time `json:"expectedOn"`
+	TotalKobo    int64      `json:"totalKobo"`
+	Currency     string     `json:"currency"`
+	CreatedBy    uuid.UUID  `json:"createdBy"`
+	ApprovedBy   *uuid.UUID `json:"approvedBy"`
+	CreatedAt    time.Time  `json:"createdAt"`
+	UpdatedAt    time.Time  `json:"updatedAt"`
+	Notes        *string    `json:"notes"`
+	SubmittedAt  *time.Time `json:"submittedAt"`
+	ApprovedAt   *time.Time `json:"approvedAt"`
+	SentAt       *time.Time `json:"sentAt"`
+	CancelledAt  *time.Time `json:"cancelledAt"`
+	CancelReason *string    `json:"cancelReason"`
 }
 
 // [purchasing] Items, quantities and costs on a purchase order (over-receipt above 5% needs approval).

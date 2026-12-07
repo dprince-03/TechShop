@@ -855,3 +855,31 @@ Format: `### YYYY-MM-DD` heading, then one bullet per action.
     - a cancelled on-account order's invoice is voided and its refund leaves no credit.
   - Ledger checked in the local database: the receivable is ₦100,000, equal to the open invoice balance; `bank:operating` ₦70,000; refund liability 0; every journal balances.
   - Lint 0 issues; unit tests pass; full backend e2e passed on a fresh stack (301 s).
+
+## 2026-12-07 — M6 slice 6: purchasing (actions)
+
+- **Migration 00040:**
+  - PO timestamps (submitted, approved, sent, cancelled), notes and cancel reason, with consistency checks;
+  - unique PO lines per product and condition;
+  - unique supplier name and RC number;
+  - new table `purchasing.goods_receipt_lines`.
+- **Queries** in `db/queries/purchasing.sql`.
+- **Module** `internal/modules/purchasing` (service.go, routes.go), wired in `app/modules.go` with inventory and risk.
+- **Endpoints** under `/api/v1/staff/purchasing/`:
+  - suppliers: list, add, set status;
+  - orders: list, create, view, submit, decision, cancel, receipts.
+- **Permissions:** finance_manager gains purchasing.view.
+- **Spec and types:** regenerated (369 paths).
+- **Fixed during the work:**
+  - Huma's duplicate type name `OrderLine` crashed startup. Purchasing types now use Purchase and Goods prefixes.
+  - An ambiguous `id` in the cancel query.
+- **Verification:**
+  - TestPurchasing (e2e):
+    - supplier: duplicate name gets 409;
+    - small PO: sent straight away; 22 of 20 refused; 12 then 9 received (21, within 5 %); stock +21; cancelling a received PO refused;
+    - large PO: waits for approval; the warehouse lead is refused (403); a reject without a reason is refused; finance approves;
+    - serialised delivery: fewer IMEIs than units refused; a blocklisted IMEI refuses the whole delivery, books nothing, and opens a risk case; a clean delivery is booked at the PO cost;
+    - cancel works on a draft; a supplier on hold takes no new order.
+  - Local database checked: risk cases name the IMEIs; 8 goods-receipt movements; weighted cost ₦15,000 over 42 units.
+  - Lint 0; unit tests pass; full backend e2e passed on a fresh stack (302 s).
+  - Web typecheck 7/7; API client tests 5/5; mobile typecheck clean.

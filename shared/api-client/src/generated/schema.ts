@@ -5197,6 +5197,174 @@ export interface paths {
     patch?: never;
     trace?: never;
   };
+  "/api/v1/staff/purchasing/orders": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /**
+     * Purchase orders (newest first)
+     * @description Requires permission `purchasing.view`.
+     */
+    get: operations["staffPurchaseOrders"];
+    put?: never;
+    /**
+     * Save a draft purchase order
+     * @description Requires permission `purchasing.manage`.
+     */
+    post: operations["staffCreatePurchaseOrder"];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/api/v1/staff/purchasing/orders/{number}": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /**
+     * A purchase order
+     * @description Requires permission `purchasing.view`.
+     */
+    get: operations["staffPurchaseOrder"];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/api/v1/staff/purchasing/orders/{number}/cancel": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    /**
+     * Cancel a purchase order nothing has been received on
+     * @description Requires permission `purchasing.manage`.
+     */
+    post: operations["staffCancelPurchaseOrder"];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/api/v1/staff/purchasing/orders/{number}/decision": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    /**
+     * Approve or reject a large purchase order (not your own)
+     * @description Requires permission `purchasing.approve`.
+     */
+    post: operations["staffDecidePurchaseOrder"];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/api/v1/staff/purchasing/orders/{number}/receipts": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    /**
+     * Book a delivery: stock in, IMEIs checked against the blocklist
+     * @description Requires permission `purchasing.manage`.
+     */
+    post: operations["staffReceiveGoods"];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/api/v1/staff/purchasing/orders/{number}/submit": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    /**
+     * Send to the supplier, or to finance for approval at or above the threshold
+     * @description Requires permission `purchasing.manage`.
+     */
+    post: operations["staffSubmitPurchaseOrder"];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/api/v1/staff/purchasing/suppliers": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /**
+     * Suppliers
+     * @description Requires permission `purchasing.view`.
+     */
+    get: operations["staffSuppliers"];
+    put?: never;
+    /**
+     * Add a supplier
+     * @description Requires permission `purchasing.manage`.
+     */
+    post: operations["staffCreateSupplier"];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/api/v1/staff/purchasing/suppliers/{id}/status": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    /**
+     * Put a supplier on hold, retire or reactivate it
+     * @description Requires permission `purchasing.manage`.
+     */
+    post: operations["staffSetSupplierStatus"];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
   "/api/v1/staff/returns": {
     parameters: {
       query?: never;
@@ -8421,6 +8589,31 @@ export interface components {
       /** Format: int64 */
       balanceKobo: number;
     };
+    GoodsDelivery: {
+      lines: components["schemas"]["GoodsDeliveryLine"][] | null;
+      /** @description GoodsDelivery note number, damage seen, and so on */
+      notes?: string;
+    };
+    GoodsDeliveryLine: {
+      lineId: string;
+      /** Format: int32 */
+      quantity: number;
+      /** @description One per unit for serialised products (IMEI or serial number) */
+      units?: components["schemas"]["GoodsDeliveryUnit"][] | null;
+    };
+    GoodsDeliveryUnit: {
+      imei?: string;
+      serial?: string;
+    };
+    GoodsInRow: {
+      id: string;
+      notes?: string;
+      /** Format: date-time */
+      receivedAt: string;
+      receivedBy: string;
+      /** Format: int32 */
+      units: number;
+    };
     Group: {
       /** Format: int64 */
       deliveryFeeKobo: number;
@@ -9660,6 +9853,30 @@ export interface components {
       /** @enum {string} */
       warrantyProvider?: "manufacturer" | "techshop" | "seller" | "none" | "";
     };
+    NewPurchaseLine: {
+      /**
+       * @default new
+       * @enum {string}
+       */
+      condition: "new" | "uk_used" | "refurbished" | "open_box";
+      /** Format: int32 */
+      quantity: number;
+      /**
+       * Format: int64
+       * @description Agreed cost per unit, VAT inclusive
+       */
+      unitCostKobo: number;
+      variantId: string;
+    };
+    NewPurchaseOrder: {
+      /** Format: date */
+      expectedOn?: string;
+      lines: components["schemas"]["NewPurchaseLine"][] | null;
+      notes?: string;
+      supplierId: string;
+      /** @description Where the supplier delivers */
+      warehouseId: string;
+    };
     NewStaffInput: {
       department: string;
       /** Format: email */
@@ -9672,6 +9889,15 @@ export interface components {
     NewStaffResult: {
       inviteUrl?: string;
       userId: string;
+    };
+    NewSupplier: {
+      contactName?: string;
+      /** Format: email */
+      email?: string;
+      name: string;
+      phone?: string;
+      /** @description CAC registration number */
+      rcNumber?: string;
     };
     NewTicket: {
       message: string;
@@ -10337,6 +10563,60 @@ export interface components {
       sellerResponseAt: string | null;
       title: string | null;
       verified: boolean;
+    };
+    PurchaseOrder: {
+      approvedBy?: string;
+      cancelReason?: string;
+      /** Format: date-time */
+      createdAt: string;
+      createdBy: string;
+      /** Format: date-time */
+      expectedOn?: string;
+      lines: components["schemas"]["PurchaseOrderLine"][] | null;
+      /** @description At or above the approval threshold */
+      needsApproval: boolean;
+      notes?: string;
+      number: string;
+      receipts: components["schemas"]["GoodsInRow"][] | null;
+      /** Format: date-time */
+      sentAt?: string;
+      /** @enum {string} */
+      status:
+        | "draft"
+        | "awaiting_approval"
+        | "sent"
+        | "partially_received"
+        | "received"
+        | "cancelled";
+      supplierId: string;
+      supplierName: string;
+      /** Format: int64 */
+      totalKobo: number;
+      warehouseId: string;
+    };
+    PurchaseOrderLine: {
+      condition: string;
+      id: string;
+      name: string;
+      /** Format: int32 */
+      quantityOrdered: number;
+      /** Format: int32 */
+      quantityReceived: number;
+      serialised: boolean;
+      sku: string;
+      /** Format: int64 */
+      unitCostKobo: number;
+      variantId: string;
+    };
+    PurchaseOrderRow: {
+      /** Format: date-time */
+      createdAt: string;
+      number: string;
+      status: string;
+      supplierName: string;
+      /** Format: int64 */
+      totalKobo: number;
+      warehouseName: string;
     };
     QueueItem: {
       body: string | null;
@@ -11493,6 +11773,9 @@ export interface components {
       /** Format: date-time */
       verifiedAt?: string;
     };
+    StaffCancelPurchaseOrderRequest: {
+      reason: string;
+    };
     StaffCloseQuoteRequest: {
       reason: string;
     };
@@ -11625,6 +11908,11 @@ export interface components {
        * @description Unpaid invoices plus on-account orders not yet invoiced
        */
       usedKobo: number;
+    };
+    StaffDecidePurchaseOrderRequest: {
+      approve: boolean;
+      /** @description Required to reject */
+      reason?: string;
     };
     StaffDecideReturnDisputeRequest: {
       /** @enum {string} */
@@ -11870,6 +12158,11 @@ export interface components {
       name: string;
       permissions: string[] | null;
     };
+    StaffSetSupplierStatusRequest: {
+      reason: string;
+      /** @enum {string} */
+      status: "active" | "on_hold" | "inactive";
+    };
     StaffTicket: {
       assignee: string | null;
       assigneeId: string;
@@ -11979,6 +12272,18 @@ export interface components {
       total: number;
       /** Format: int32 */
       verified: number;
+    };
+    Supplier: {
+      contactName?: string;
+      /** Format: date-time */
+      createdAt: string;
+      email?: string;
+      id: string;
+      name: string;
+      phone?: string;
+      rcNumber?: string;
+      /** @enum {string} */
+      status: "active" | "on_hold" | "inactive";
     };
     SupportAgent: {
       id: string;
@@ -22717,6 +23022,345 @@ export interface operations {
         };
         content: {
           "application/json": components["schemas"]["OrderDetail"];
+        };
+      };
+      /** @description Error */
+      default: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+    };
+  };
+  staffPurchaseOrders: {
+    parameters: {
+      query?: {
+        status?:
+          | "draft"
+          | "awaiting_approval"
+          | "sent"
+          | "partially_received"
+          | "received"
+          | "cancelled"
+          | "";
+        supplierId?: string;
+      };
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description OK */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json":
+            components["schemas"]["PurchaseOrderRow"][] | null;
+        };
+      };
+      /** @description Error */
+      default: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+    };
+  };
+  staffCreatePurchaseOrder: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        "application/json": components["schemas"]["NewPurchaseOrder"];
+      };
+    };
+    responses: {
+      /** @description Created */
+      201: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["PurchaseOrder"];
+        };
+      };
+      /** @description Error */
+      default: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+    };
+  };
+  staffPurchaseOrder: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        number: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description OK */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["PurchaseOrder"];
+        };
+      };
+      /** @description Error */
+      default: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+    };
+  };
+  staffCancelPurchaseOrder: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        number: string;
+      };
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        "application/json": components["schemas"]["StaffCancelPurchaseOrderRequest"];
+      };
+    };
+    responses: {
+      /** @description OK */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["PurchaseOrder"];
+        };
+      };
+      /** @description Error */
+      default: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+    };
+  };
+  staffDecidePurchaseOrder: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        number: string;
+      };
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        "application/json": components["schemas"]["StaffDecidePurchaseOrderRequest"];
+      };
+    };
+    responses: {
+      /** @description OK */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["PurchaseOrder"];
+        };
+      };
+      /** @description Error */
+      default: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+    };
+  };
+  staffReceiveGoods: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        number: string;
+      };
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        "application/json": components["schemas"]["GoodsDelivery"];
+      };
+    };
+    responses: {
+      /** @description Created */
+      201: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["PurchaseOrder"];
+        };
+      };
+      /** @description Error */
+      default: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+    };
+  };
+  staffSubmitPurchaseOrder: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        number: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description OK */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["PurchaseOrder"];
+        };
+      };
+      /** @description Error */
+      default: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+    };
+  };
+  staffSuppliers: {
+    parameters: {
+      query?: {
+        status?: "active" | "on_hold" | "inactive" | "";
+      };
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description OK */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["Supplier"][] | null;
+        };
+      };
+      /** @description Error */
+      default: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+    };
+  };
+  staffCreateSupplier: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        "application/json": components["schemas"]["NewSupplier"];
+      };
+    };
+    responses: {
+      /** @description Created */
+      201: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["Supplier"];
+        };
+      };
+      /** @description Error */
+      default: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+    };
+  };
+  staffSetSupplierStatus: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        id: string;
+      };
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        "application/json": components["schemas"]["StaffSetSupplierStatusRequest"];
+      };
+    };
+    responses: {
+      /** @description OK */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["Supplier"];
         };
       };
       /** @description Error */
