@@ -983,3 +983,42 @@ The owner approved bringing the SDK 57 packages up to the patch versions expo-do
 - **Gaps, not done in M6:**
   - The wholesale catalogue (retail and trade-price pages, product pages) still shows fixture data, so there is no cart and no direct "order on account" checkout (`POST /business/{id}/orders`). Wiring the catalogue to the API is the next wholesale step.
   - Editing the business's details after registration (`PUT /business/{id}`) has no screen yet.
+
+## 2026-12-07 — M7 started: POS, cars, analytics, recommendations, IT tools (plan)
+
+Branch `feat/m7-cars-pos-analytics-recs`, from `main` after PR #12. The tables for POS (`00009`), cars (`00020`) and recommendations (`00021`) and the permissions (`pos.*`, `cars.*`, `analytics.view`, `it.flags`) already exist from the design phase.
+
+**Slices, in this order** (each ships with backend tests, screens, e2e tests and a log entry):
+
+1. **POS:** tills, shifts, till sales, receipts, shift close with cash variance. Staff POS screens.
+2. **Cars:** staff car listings (documents, inspection, photos), public car pages on the market site, viewing bookings and financing enquiries, staff car sales queue.
+3. **Analytics:** read-only reporting views (sales by channel and day, top products, stock cover, funnel from events) for `analytics.view`. Staff analytics screen.
+4. **Recommendations:** the Go job pulls results from the recommender's authenticated API into `personalisation.rec_*`, with rule-based fallbacks; recommendation shelves on the market site. Fix `recommendations.md` §4.2 first: it still says Python pushes to Go, but the owner decided Go pulls.
+5. **IT tools:** feature flags (stored, audited, read server-side), integration status (which providers are configured, without showing secrets), API and job health. Staff IT screen.
+
+**POS decisions** (researched; undocumented until now):
+- **One price everywhere.** The till charges the listing's current price: TechShop's own listing for that variant and condition. No manual discounts at the till in v1, because price overrides are the most common till fraud. Store promotions can come later through the marketing module.
+- **Stock** comes from the till's store warehouse only: one stock move per unit, through `inventory`. Serialised items need the IMEI or serial scanned, and it must belong to that store and be in stock. Warranty starts on the sale date.
+- **Tenders in v1:**
+  - **cash**, with the amount handed over and the change shown;
+  - **card on the store's terminal**, recorded with the terminal slip reference and reconciled later against the acquirer's statement. The terminal APIs need merchant onboarding and keys, which is an owner task.
+- **Bank transfer at the till is not in v1.** Accepting a transfer because the customer shows a screen or an alert is a well-known fraud in Nigeria (fake credit alerts). When it is added, it will use a one-time account confirmed by the provider's webhook, like online orders.
+- **Shifts:**
+  - A cashier opens a shift on a till with the opening float; one open shift per till (database rule).
+  - At close, the counted cash is entered without first showing the expected amount (a blind count). The difference posts a variance journal.
+  - Closing needs `pos.close_shift` and someone other than the cashier (separation of duties).
+- **Ledger:** cash sales debit `cash:store:<code>`; terminal sales debit a terminal clearing account; revenue and VAT as for online first-party sales.
+- **Receipts:** a printable receipt page; optional SMS with the order number when the customer gives a phone. A walk-in customer's details are optional.
+- **Not in slice 1:** refunds at the till (`pos.refund`, sensitive), paid out-of-warranty repairs at the till, split tenders, and limiting staff to their own store (staff accounts aren't linked to stores yet).
+
+## 2026-12-07 — M7 slice 1: POS backend decisions
+
+- **Cash differences account:** a new expense account, `expense:cash_over_short`, takes till differences found at shift close. A shortage debits it; an overage credits it. The counterpart is the store's till account, `cash:store:<code>`. This adds one account to the payments-finance.md §4.1 chart. The journal key `pos_shift:<id>:variance` makes posting it once safe.
+- **Blind count:** while a shift is open, the API hides the cash sales and the expected cash. Card sales on the terminal stay visible, because the terminal prints its own total. Once the shift closes, every figure is shown.
+- **Separation of duties:** the person who closes a shift must hold `pos.close_shift` and must not be its cashier. A database check enforces this too (`closed_by <> cashier_id`).
+- **One open shift per till and per cashier**, enforced by unique partial indexes.
+- **Opening float cap:** ₦500,000, to catch typing slips. It can be raised later if a store needs more.
+- **Card slips:** one slip reference pays one sale. A unique index enforces this, on top of the payments `(provider, provider_reference)` constraint.
+- **Cash payment reference:** a cash payment's reference is `CASH-<order number>`.
+- **Receipt line order:** by product name, then SKU, then IMEI. All lines share one transaction time, so creation order isn't stable.
+- **Dev seed:** the Victoria Island store gets two tills, three IMEI-tracked phones and ten units of a plain product.

@@ -917,3 +917,37 @@ Format: `### YYYY-MM-DD` heading, then one bullet per action.
   - wholesale e2e 6/6; staff e2e 25/25 (all files);
   - TestPurchasing with the variant search passed (31 s);
   - web format check, lint 7/7, typecheck 7/7, build 5/5.
+
+## 2026-12-07 — M7 slice 1: POS backend
+
+- **Migration `00041_pos_sales.sql`:**
+  - adds `pos.pos_sales`, holding the tender, cash handed over and change, the slip reference and an optional customer phone;
+  - adds shift close fields and checks;
+  - adds one-open-shift indexes.
+- **Queries:** `db/queries/pos.sql`.
+- **`sales.RecordTillSale`:** writes the order (channel `pos`) inside the caller's transaction, then the collected fulfilment, the lines (one per scanned unit), the stock taken out of the store, a succeeded payment, and the sale journal.
+- **Module `internal/modules/pos`:** stores, tills (add, retire), shifts (open, current, list, detail, close with the variance journal), scan lookup (IMEI, serial, SKU, GTIN), idempotent sale and receipt. All types are prefixed `Pos` because Huma needs unique schema names.
+- **Helpers:** `httpx.IsUnique` and `httpx.IsForeignKey`, which give specific messages for known constraints.
+- **Seed hook:** `internal/seed/pos.go`.
+- **Regenerated:** `backend/api/openapi.yaml` (10 POS paths) and `shared/api-client` types.
+- **Fixes found while testing:**
+  - type name clash with `aftersales.Store` (seed panic);
+  - nullable names scanned into strings (500 on opening a shift);
+  - receipt line order.
+- **Verification (fresh local stack):**
+  - `TestPOS` passed. It covers:
+    - no-shift refusals;
+    - a cashier can't add a till;
+    - one shift per till and per cashier;
+    - IMEI and SKU lookup;
+    - not-enough-cash refusal;
+    - a cash sale with change;
+    - an idempotent replay;
+    - a unit sold twice, a phone without an IMEI, and more than the shelf holds;
+    - a card sale without a slip, and a reused slip;
+    - the blind-count view;
+    - the cashier can't close, and the manager closes with a ₦500 shortage;
+    - closing twice;
+    - a manager can't close their own shift;
+    - the trial balance stays balanced.
+  - The full backend e2e suite passed apart from a second run of `TestPOS` on the same database, which is expected because the seeded units were already sold. Go unit tests all passed.

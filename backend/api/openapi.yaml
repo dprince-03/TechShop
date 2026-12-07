@@ -8645,6 +8645,426 @@ components:
         - longitude
         - recordedAt
       type: object
+    PosCloseShiftInput:
+      additionalProperties: false
+      properties:
+        countedCashKobo:
+          format: int64
+          minimum: 0
+          type: integer
+        note:
+          maxLength: 500
+          type: string
+      required:
+        - countedCashKobo
+      type: object
+    PosItem:
+      additionalProperties: false
+      properties:
+        condition:
+          enum:
+            - new
+            - uk_used
+            - refurbished
+            - open_box
+          type: string
+        inStore:
+          description: Free stock in this store
+          format: int32
+          type: integer
+        listingId:
+          type: string
+        priceKobo:
+          format: int64
+          type: integer
+        productName:
+          type: string
+        serialised:
+          type: boolean
+        sku:
+          type: string
+        unit:
+          description: The scanned IMEI or serial, when the code was a device
+          type: string
+        variantName:
+          type: string
+        warranty:
+          type: string
+      required:
+        - listingId
+        - productName
+        - variantName
+        - sku
+        - condition
+        - priceKobo
+        - serialised
+        - inStore
+        - warranty
+      type: object
+    PosNewTill:
+      additionalProperties: false
+      properties:
+        label:
+          description: What staff call it, e.g. PosTill 1
+          maxLength: 40
+          minLength: 1
+          type: string
+        storeId:
+          type: string
+      required:
+        - storeId
+        - label
+      type: object
+    PosOpenShiftInput:
+      additionalProperties: false
+      properties:
+        openingFloatKobo:
+          description: Cash in the drawer at the start
+          format: int64
+          minimum: 0
+          type: integer
+        tillId:
+          type: string
+      required:
+        - tillId
+        - openingFloatKobo
+      type: object
+    PosReceipt:
+      additionalProperties: false
+      properties:
+        lines:
+          format: int32
+          type: integer
+        number:
+          type: string
+        soldAt:
+          format: date-time
+          type: string
+        tender:
+          enum:
+            - cash
+            - card_terminal
+          type: string
+        totalKobo:
+          format: int64
+          type: integer
+      required:
+        - number
+        - totalKobo
+        - tender
+        - lines
+        - soldAt
+      type: object
+    PosReceiptLine:
+      additionalProperties: false
+      properties:
+        condition:
+          type: string
+        description:
+          type: string
+        lineTotalKobo:
+          format: int64
+          type: integer
+        quantity:
+          format: int32
+          type: integer
+        sku:
+          type: string
+        unit:
+          description: IMEI or serial
+          type: string
+        unitPriceKobo:
+          format: int64
+          type: integer
+        warranty:
+          type: string
+      required:
+        - description
+        - sku
+        - condition
+        - quantity
+        - unitPriceKobo
+        - lineTotalKobo
+        - warranty
+      type: object
+    PosSale:
+      additionalProperties: false
+      properties:
+        changeKobo:
+          format: int64
+          type: integer
+        lines:
+          items:
+            $ref: "#/components/schemas/PosReceiptLine"
+          type:
+            - array
+            - "null"
+        number:
+          type: string
+        soldAt:
+          format: date-time
+          type: string
+        soldBy:
+          type: string
+        storeAddress:
+          type: string
+        storeName:
+          type: string
+        tender:
+          enum:
+            - cash
+            - card_terminal
+          type: string
+        tenderedKobo:
+          format: int64
+          type: integer
+        terminalReference:
+          type: string
+        tillLabel:
+          type: string
+        totalKobo:
+          format: int64
+          type: integer
+        vatKobo:
+          format: int64
+          type: integer
+      required:
+        - number
+        - storeName
+        - storeAddress
+        - tillLabel
+        - soldBy
+        - soldAt
+        - tender
+        - totalKobo
+        - vatKobo
+        - lines
+      type: object
+    PosSaleInput:
+      additionalProperties: false
+      properties:
+        customerPhone:
+          description: "Optional: for the receipt text and warranty"
+          maxLength: 20
+          type: string
+        lines:
+          items:
+            $ref: "#/components/schemas/PosSaleLine"
+          maxItems: 50
+          minItems: 1
+          type:
+            - array
+            - "null"
+        tender:
+          enum:
+            - cash
+            - card_terminal
+          type: string
+        tenderedKobo:
+          description: Cash handed over (cash only)
+          format: int64
+          minimum: 0
+          type: integer
+        terminalReference:
+          description: The slip's reference (RRN) for a card payment
+          maxLength: 40
+          type: string
+      required:
+        - lines
+        - tender
+      type: object
+    PosSaleLine:
+      additionalProperties: false
+      properties:
+        listingId:
+          type: string
+        quantity:
+          format: int32
+          maximum: 100
+          minimum: 0
+          type: integer
+        units:
+          description: IMEIs or serials, one per unit
+          items:
+            type: string
+          maxItems: 100
+          type:
+            - array
+            - "null"
+      required:
+        - listingId
+      type: object
+    PosSetTillStatusRequest:
+      additionalProperties: false
+      properties:
+        status:
+          enum:
+            - active
+            - retired
+          type: string
+      required:
+        - status
+      type: object
+    PosShift:
+      additionalProperties: false
+      properties:
+        cardKobo:
+          description: Card sales on the store terminal
+          format: int64
+          type: integer
+        cashSalesKobo:
+          description: Shown once the shift is closed
+          format: int64
+          type: integer
+        cashierId:
+          type: string
+        cashierName:
+          type: string
+        closeNote:
+          type: string
+        closedAt:
+          format: date-time
+          type: string
+        closedByName:
+          type: string
+        countedCashKobo:
+          format: int64
+          type: integer
+        expectedCashKobo:
+          description: Float plus cash sales; shown once closed
+          format: int64
+          type: integer
+        id:
+          type: string
+        openedAt:
+          format: date-time
+          type: string
+        openingFloatKobo:
+          format: int64
+          type: integer
+        receipts:
+          items:
+            $ref: "#/components/schemas/PosReceipt"
+          type:
+            - array
+            - "null"
+        sales:
+          format: int32
+          type: integer
+        storeId:
+          type: string
+        storeName:
+          type: string
+        tillId:
+          type: string
+        tillLabel:
+          type: string
+        varianceKobo:
+          description: "Counted minus expected: negative is a shortage"
+          format: int64
+          type: integer
+      required:
+        - id
+        - tillId
+        - tillLabel
+        - storeId
+        - storeName
+        - cashierId
+        - cashierName
+        - openedAt
+        - openingFloatKobo
+        - sales
+        - cardKobo
+        - receipts
+      type: object
+    PosShiftRow:
+      additionalProperties: false
+      properties:
+        cashierName:
+          type: string
+        closedAt:
+          format: date-time
+          type: string
+        id:
+          type: string
+        openedAt:
+          format: date-time
+          type: string
+        sales:
+          format: int32
+          type: integer
+        storeName:
+          type: string
+        tillLabel:
+          type: string
+        totalKobo:
+          format: int64
+          type: integer
+        varianceKobo:
+          format: int64
+          type: integer
+      required:
+        - id
+        - storeName
+        - tillLabel
+        - cashierName
+        - openedAt
+        - sales
+        - totalKobo
+      type: object
+    PosStore:
+      additionalProperties: false
+      properties:
+        city:
+          type: string
+        code:
+          type: string
+        id:
+          type: string
+        name:
+          type: string
+        stateCode:
+          type: string
+      required:
+        - id
+        - code
+        - name
+        - city
+        - stateCode
+      type: object
+    PosTill:
+      additionalProperties: false
+      properties:
+        cashierName:
+          type: string
+        id:
+          type: string
+        label:
+          type: string
+        openedAt:
+          format: date-time
+          type: string
+        shiftId:
+          type: string
+        status:
+          enum:
+            - active
+            - retired
+          type: string
+        storeCode:
+          type: string
+        storeId:
+          type: string
+        storeName:
+          type: string
+      required:
+        - id
+        - label
+        - status
+        - storeId
+        - storeCode
+        - storeName
+      type: object
     PrefsBody:
       additionalProperties: false
       properties:
@@ -24447,6 +24867,374 @@ paths:
       summary: Cancel one line (e.g. seller out of stock)
       tags:
         - Staff · Orders
+  /api/v1/staff/pos/items:
+    get:
+      description: Requires permission `pos.sell`.
+      operationId: posLookup
+      parameters:
+        - explode: false
+          in: query
+          name: code
+          required: true
+          schema:
+            maxLength: 60
+            type: string
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                items:
+                  $ref: "#/components/schemas/PosItem"
+                type:
+                  - array
+                  - "null"
+          description: OK
+        default:
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problem"
+          description: Error
+      security:
+        - bearer: []
+      summary: What a scanned code (IMEI, serial, SKU or barcode) sells as at your till
+      tags:
+        - Staff · POS
+  /api/v1/staff/pos/sales:
+    post:
+      description: Requires permission `pos.sell`.
+      operationId: posSell
+      parameters:
+        - in: header
+          name: Idempotency-Key
+          required: true
+          schema:
+            type: string
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/PosSaleInput"
+        required: true
+      responses:
+        "201":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/PosSale"
+          description: Created
+          headers:
+            Idempotent-Replayed:
+              schema:
+                type: boolean
+        default:
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problem"
+          description: Error
+      security:
+        - bearer: []
+      summary: Record a sale on your open shift (idempotent); prices come from the listings
+      tags:
+        - Staff · POS
+  /api/v1/staff/pos/sales/{number}:
+    get:
+      description: Requires permission `pos.sell`.
+      operationId: posReceipt
+      parameters:
+        - in: path
+          name: number
+          required: true
+          schema:
+            maxLength: 20
+            type: string
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/PosSale"
+          description: OK
+        default:
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problem"
+          description: Error
+      security:
+        - bearer: []
+      summary: A till receipt
+      tags:
+        - Staff · POS
+  /api/v1/staff/pos/shifts:
+    get:
+      description: Requires permission `pos.close_shift`.
+      operationId: posShifts
+      parameters:
+        - explode: false
+          in: query
+          name: status
+          schema:
+            enum:
+              - open
+              - closed
+              - ""
+            type: string
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                items:
+                  $ref: "#/components/schemas/PosShiftRow"
+                type:
+                  - array
+                  - "null"
+          description: OK
+        default:
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problem"
+          description: Error
+      security:
+        - bearer: []
+      summary: Recent shifts, newest first
+      tags:
+        - Staff · POS
+    post:
+      description: Requires permission `pos.sell`.
+      operationId: posOpenShift
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/PosOpenShiftInput"
+        required: true
+      responses:
+        "201":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/PosShift"
+          description: Created
+        default:
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problem"
+          description: Error
+      security:
+        - bearer: []
+      summary: Open a shift on a till with the opening float
+      tags:
+        - Staff · POS
+  /api/v1/staff/pos/shifts/current:
+    get:
+      description: Requires permission `pos.sell`.
+      operationId: posCurrentShift
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/PosShift"
+          description: OK
+        default:
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problem"
+          description: Error
+      security:
+        - bearer: []
+      summary: Your open shift (404 when none)
+      tags:
+        - Staff · POS
+  /api/v1/staff/pos/shifts/{id}:
+    get:
+      description: Requires permission `pos.sell`.
+      operationId: posShift
+      parameters:
+        - in: path
+          name: id
+          required: true
+          schema:
+            type: string
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/PosShift"
+          description: OK
+        default:
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problem"
+          description: Error
+      security:
+        - bearer: []
+      summary: A shift and its receipts (its cashier, or anyone who closes shifts); cash figures once closed
+      tags:
+        - Staff · POS
+  /api/v1/staff/pos/shifts/{id}/close:
+    post:
+      description: Requires permission `pos.close_shift`.
+      operationId: posCloseShift
+      parameters:
+        - in: path
+          name: id
+          required: true
+          schema:
+            type: string
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/PosCloseShiftInput"
+        required: true
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/PosShift"
+          description: OK
+        default:
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problem"
+          description: Error
+      security:
+        - bearer: []
+      summary: Close a shift with the counted cash (not your own); the difference is posted
+      tags:
+        - Staff · POS
+  /api/v1/staff/pos/stores:
+    get:
+      description: Requires permission `pos.sell`.
+      operationId: posStores
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                items:
+                  $ref: "#/components/schemas/PosStore"
+                type:
+                  - array
+                  - "null"
+          description: OK
+        default:
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problem"
+          description: Error
+      security:
+        - bearer: []
+      summary: Stores with tills
+      tags:
+        - Staff · POS
+  /api/v1/staff/pos/tills:
+    get:
+      description: Requires permission `pos.sell`.
+      operationId: posTills
+      parameters:
+        - explode: false
+          in: query
+          name: storeId
+          schema:
+            format: uuid
+            type: string
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                items:
+                  $ref: "#/components/schemas/PosTill"
+                type:
+                  - array
+                  - "null"
+          description: OK
+        default:
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problem"
+          description: Error
+      security:
+        - bearer: []
+      summary: Tills, and who has a shift open on each
+      tags:
+        - Staff · POS
+    post:
+      description: Requires permission `pos.close_shift`.
+      operationId: posAddTill
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/PosNewTill"
+        required: true
+      responses:
+        "201":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/PosTill"
+          description: Created
+        default:
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problem"
+          description: Error
+      security:
+        - bearer: []
+      summary: Add a till to a store
+      tags:
+        - Staff · POS
+  /api/v1/staff/pos/tills/{id}/status:
+    post:
+      description: Requires permission `pos.close_shift`.
+      operationId: posSetTillStatus
+      parameters:
+        - in: path
+          name: id
+          required: true
+          schema:
+            type: string
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/PosSetTillStatusRequest"
+        required: true
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/PosTill"
+          description: OK
+        default:
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problem"
+          description: Error
+      security:
+        - bearer: []
+      summary: Retire a till, or bring it back
+      tags:
+        - Staff · POS
   /api/v1/staff/purchasing/orders:
     get:
       description: Requires permission `purchasing.view`.

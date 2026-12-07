@@ -5197,6 +5197,214 @@ export interface paths {
     patch?: never;
     trace?: never;
   };
+  "/api/v1/staff/pos/items": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /**
+     * What a scanned code (IMEI, serial, SKU or barcode) sells as at your till
+     * @description Requires permission `pos.sell`.
+     */
+    get: operations["posLookup"];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/api/v1/staff/pos/sales": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    /**
+     * Record a sale on your open shift (idempotent); prices come from the listings
+     * @description Requires permission `pos.sell`.
+     */
+    post: operations["posSell"];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/api/v1/staff/pos/sales/{number}": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /**
+     * A till receipt
+     * @description Requires permission `pos.sell`.
+     */
+    get: operations["posReceipt"];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/api/v1/staff/pos/shifts": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /**
+     * Recent shifts, newest first
+     * @description Requires permission `pos.close_shift`.
+     */
+    get: operations["posShifts"];
+    put?: never;
+    /**
+     * Open a shift on a till with the opening float
+     * @description Requires permission `pos.sell`.
+     */
+    post: operations["posOpenShift"];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/api/v1/staff/pos/shifts/current": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /**
+     * Your open shift (404 when none)
+     * @description Requires permission `pos.sell`.
+     */
+    get: operations["posCurrentShift"];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/api/v1/staff/pos/shifts/{id}": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /**
+     * A shift and its receipts (its cashier, or anyone who closes shifts); cash figures once closed
+     * @description Requires permission `pos.sell`.
+     */
+    get: operations["posShift"];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/api/v1/staff/pos/shifts/{id}/close": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    /**
+     * Close a shift with the counted cash (not your own); the difference is posted
+     * @description Requires permission `pos.close_shift`.
+     */
+    post: operations["posCloseShift"];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/api/v1/staff/pos/stores": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /**
+     * Stores with tills
+     * @description Requires permission `pos.sell`.
+     */
+    get: operations["posStores"];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/api/v1/staff/pos/tills": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /**
+     * Tills, and who has a shift open on each
+     * @description Requires permission `pos.sell`.
+     */
+    get: operations["posTills"];
+    put?: never;
+    /**
+     * Add a till to a store
+     * @description Requires permission `pos.close_shift`.
+     */
+    post: operations["posAddTill"];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/api/v1/staff/pos/tills/{id}/status": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    /**
+     * Retire a till, or bring it back
+     * @description Requires permission `pos.close_shift`.
+     */
+    post: operations["posSetTillStatus"];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
   "/api/v1/staff/purchasing/orders": {
     parameters: {
       query?: never;
@@ -10397,6 +10605,192 @@ export interface components {
       recordedAt: string;
       /** Format: float */
       speed?: number;
+    };
+    PosCloseShiftInput: {
+      /** Format: int64 */
+      countedCashKobo: number;
+      note?: string;
+    };
+    PosItem: {
+      /** @enum {string} */
+      condition: "new" | "uk_used" | "refurbished" | "open_box";
+      /**
+       * Format: int32
+       * @description Free stock in this store
+       */
+      inStore: number;
+      listingId: string;
+      /** Format: int64 */
+      priceKobo: number;
+      productName: string;
+      serialised: boolean;
+      sku: string;
+      /** @description The scanned IMEI or serial, when the code was a device */
+      unit?: string;
+      variantName: string;
+      warranty: string;
+    };
+    PosNewTill: {
+      /** @description What staff call it, e.g. PosTill 1 */
+      label: string;
+      storeId: string;
+    };
+    PosOpenShiftInput: {
+      /**
+       * Format: int64
+       * @description Cash in the drawer at the start
+       */
+      openingFloatKobo: number;
+      tillId: string;
+    };
+    PosReceipt: {
+      /** Format: int32 */
+      lines: number;
+      number: string;
+      /** Format: date-time */
+      soldAt: string;
+      /** @enum {string} */
+      tender: "cash" | "card_terminal";
+      /** Format: int64 */
+      totalKobo: number;
+    };
+    PosReceiptLine: {
+      condition: string;
+      description: string;
+      /** Format: int64 */
+      lineTotalKobo: number;
+      /** Format: int32 */
+      quantity: number;
+      sku: string;
+      /** @description IMEI or serial */
+      unit?: string;
+      /** Format: int64 */
+      unitPriceKobo: number;
+      warranty: string;
+    };
+    PosSale: {
+      /** Format: int64 */
+      changeKobo?: number;
+      lines: components["schemas"]["PosReceiptLine"][] | null;
+      number: string;
+      /** Format: date-time */
+      soldAt: string;
+      soldBy: string;
+      storeAddress: string;
+      storeName: string;
+      /** @enum {string} */
+      tender: "cash" | "card_terminal";
+      /** Format: int64 */
+      tenderedKobo?: number;
+      terminalReference?: string;
+      tillLabel: string;
+      /** Format: int64 */
+      totalKobo: number;
+      /** Format: int64 */
+      vatKobo: number;
+    };
+    PosSaleInput: {
+      /** @description Optional: for the receipt text and warranty */
+      customerPhone?: string;
+      lines: components["schemas"]["PosSaleLine"][] | null;
+      /** @enum {string} */
+      tender: "cash" | "card_terminal";
+      /**
+       * Format: int64
+       * @description Cash handed over (cash only)
+       */
+      tenderedKobo?: number;
+      /** @description The slip's reference (RRN) for a card payment */
+      terminalReference?: string;
+    };
+    PosSaleLine: {
+      listingId: string;
+      /** Format: int32 */
+      quantity?: number;
+      /** @description IMEIs or serials, one per unit */
+      units?: string[] | null;
+    };
+    PosSetTillStatusRequest: {
+      /** @enum {string} */
+      status: "active" | "retired";
+    };
+    PosShift: {
+      /**
+       * Format: int64
+       * @description Card sales on the store terminal
+       */
+      cardKobo: number;
+      /**
+       * Format: int64
+       * @description Shown once the shift is closed
+       */
+      cashSalesKobo?: number;
+      cashierId: string;
+      cashierName: string;
+      closeNote?: string;
+      /** Format: date-time */
+      closedAt?: string;
+      closedByName?: string;
+      /** Format: int64 */
+      countedCashKobo?: number;
+      /**
+       * Format: int64
+       * @description Float plus cash sales; shown once closed
+       */
+      expectedCashKobo?: number;
+      id: string;
+      /** Format: date-time */
+      openedAt: string;
+      /** Format: int64 */
+      openingFloatKobo: number;
+      receipts: components["schemas"]["PosReceipt"][] | null;
+      /** Format: int32 */
+      sales: number;
+      storeId: string;
+      storeName: string;
+      tillId: string;
+      tillLabel: string;
+      /**
+       * Format: int64
+       * @description Counted minus expected: negative is a shortage
+       */
+      varianceKobo?: number;
+    };
+    PosShiftRow: {
+      cashierName: string;
+      /** Format: date-time */
+      closedAt?: string;
+      id: string;
+      /** Format: date-time */
+      openedAt: string;
+      /** Format: int32 */
+      sales: number;
+      storeName: string;
+      tillLabel: string;
+      /** Format: int64 */
+      totalKobo: number;
+      /** Format: int64 */
+      varianceKobo?: number;
+    };
+    PosStore: {
+      city: string;
+      code: string;
+      id: string;
+      name: string;
+      stateCode: string;
+    };
+    PosTill: {
+      cashierName?: string;
+      id: string;
+      label: string;
+      /** Format: date-time */
+      openedAt?: string;
+      shiftId?: string;
+      /** @enum {string} */
+      status: "active" | "retired";
+      storeCode: string;
+      storeId: string;
+      storeName: string;
     };
     PrefsBody: {
       preferences: components["schemas"]["Item"][] | null;
@@ -23048,6 +23442,391 @@ export interface operations {
         };
         content: {
           "application/json": components["schemas"]["OrderDetail"];
+        };
+      };
+      /** @description Error */
+      default: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+    };
+  };
+  posLookup: {
+    parameters: {
+      query: {
+        code: string;
+      };
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description OK */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["PosItem"][] | null;
+        };
+      };
+      /** @description Error */
+      default: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+    };
+  };
+  posSell: {
+    parameters: {
+      query?: never;
+      header: {
+        "Idempotency-Key": string;
+      };
+      path?: never;
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        "application/json": components["schemas"]["PosSaleInput"];
+      };
+    };
+    responses: {
+      /** @description Created */
+      201: {
+        headers: {
+          "Idempotent-Replayed"?: boolean;
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["PosSale"];
+        };
+      };
+      /** @description Error */
+      default: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+    };
+  };
+  posReceipt: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        number: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description OK */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["PosSale"];
+        };
+      };
+      /** @description Error */
+      default: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+    };
+  };
+  posShifts: {
+    parameters: {
+      query?: {
+        status?: "open" | "closed" | "";
+      };
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description OK */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["PosShiftRow"][] | null;
+        };
+      };
+      /** @description Error */
+      default: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+    };
+  };
+  posOpenShift: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        "application/json": components["schemas"]["PosOpenShiftInput"];
+      };
+    };
+    responses: {
+      /** @description Created */
+      201: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["PosShift"];
+        };
+      };
+      /** @description Error */
+      default: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+    };
+  };
+  posCurrentShift: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description OK */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["PosShift"];
+        };
+      };
+      /** @description Error */
+      default: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+    };
+  };
+  posShift: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        id: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description OK */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["PosShift"];
+        };
+      };
+      /** @description Error */
+      default: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+    };
+  };
+  posCloseShift: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        id: string;
+      };
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        "application/json": components["schemas"]["PosCloseShiftInput"];
+      };
+    };
+    responses: {
+      /** @description OK */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["PosShift"];
+        };
+      };
+      /** @description Error */
+      default: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+    };
+  };
+  posStores: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description OK */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["PosStore"][] | null;
+        };
+      };
+      /** @description Error */
+      default: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+    };
+  };
+  posTills: {
+    parameters: {
+      query?: {
+        storeId?: string;
+      };
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description OK */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["PosTill"][] | null;
+        };
+      };
+      /** @description Error */
+      default: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+    };
+  };
+  posAddTill: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        "application/json": components["schemas"]["PosNewTill"];
+      };
+    };
+    responses: {
+      /** @description Created */
+      201: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["PosTill"];
+        };
+      };
+      /** @description Error */
+      default: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+    };
+  };
+  posSetTillStatus: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        id: string;
+      };
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        "application/json": components["schemas"]["PosSetTillStatusRequest"];
+      };
+    };
+    responses: {
+      /** @description OK */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["PosTill"];
         };
       };
       /** @description Error */

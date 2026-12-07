@@ -711,6 +711,35 @@ type Querier interface {
 	PlatformPing(ctx context.Context) (int32, error)
 	PlatformReleaseIdempotencyKey(ctx context.Context, arg PlatformReleaseIdempotencyKeyParams) error
 	PlatformSetFeatureFlag(ctx context.Context, arg PlatformSetFeatureFlagParams) (PlatformFeatureFlag, error)
+	PosCloseShift(ctx context.Context, arg PosCloseShiftParams) (PosPosShift, error)
+	PosCreateSale(ctx context.Context, arg PosCreateSaleParams) error
+	PosCreateTerminal(ctx context.Context, arg PosCreateTerminalParams) (PosPosTerminal, error)
+	// What the till can sell for a variant: TechShop's active listing per condition, with the
+	// store's free stock of it.
+	PosItem(ctx context.Context, arg PosItemParams) ([]PosItemRow, error)
+	// The cashier's open shift (at most one per person: pos_shifts_one_open_per_cashier).
+	PosMyOpenShift(ctx context.Context, cashierID uuid.UUID) (uuid.UUID, error)
+	PosOpenShift(ctx context.Context, arg PosOpenShiftParams) (PosPosShift, error)
+	PosSaleByNumber(ctx context.Context, orderNumber string) (PosSaleByNumberRow, error)
+	PosSaleLines(ctx context.Context, orderID uuid.UUID) ([]PosSaleLinesRow, error)
+	PosSetTerminalStatus(ctx context.Context, arg PosSetTerminalStatusParams) (PosPosTerminal, error)
+	PosSetUnitSold(ctx context.Context, arg PosSetUnitSoldParams) (int64, error)
+	PosShift(ctx context.Context, id uuid.UUID) (PosShiftRow, error)
+	PosShiftForUpdate(ctx context.Context, id uuid.UUID) (PosPosShift, error)
+	PosShiftSales(ctx context.Context, shiftID uuid.UUID) ([]PosShiftSalesRow, error)
+	// What a shift took, by tender. Expected cash = opening float + cash sales.
+	PosShiftTotals(ctx context.Context, shiftID uuid.UUID) (PosShiftTotalsRow, error)
+	// Recent shifts, newest first, with their sales figures.
+	PosShifts(ctx context.Context, arg PosShiftsParams) ([]PosShiftsRow, error)
+	PosStore(ctx context.Context, id uuid.UUID) (PosStoreRow, error)
+	// Point of sale: stores, tills, shifts and till sales (M7 slice 1).
+	PosStores(ctx context.Context) ([]PosStoresRow, error)
+	PosTerminal(ctx context.Context, id uuid.UUID) (PosTerminalRow, error)
+	// Every till with its store and, when a shift is open, who is on it.
+	PosTerminals(ctx context.Context, warehouseID *uuid.UUID) ([]PosTerminalsRow, error)
+	// A serialised unit scanned at the till: it must be TechShop's, in stock, in this store.
+	PosUnitInStore(ctx context.Context, arg PosUnitInStoreParams) (PosUnitInStoreRow, error)
+	PosVariantBySKU(ctx context.Context, sku string) (uuid.UUID, error)
 	PurchasingAddLine(ctx context.Context, arg PurchasingAddLineParams) (PurchasingPurchaseOrderLine, error)
 	PurchasingAddReceiptLine(ctx context.Context, arg PurchasingAddReceiptLineParams) error
 	PurchasingApprove(ctx context.Context, arg PurchasingApproveParams) (PurchasingPurchaseOrder, error)

@@ -2236,6 +2236,19 @@ type PlatformPublicHoliday struct {
 	Name string    `json:"name"`
 }
 
+// [pos] Till details of a POS order: tender, cash and change, card slip reference, seller.
+type PosPosSale struct {
+	OrderID           uuid.UUID `json:"orderId"`
+	ShiftID           uuid.UUID `json:"shiftId"`
+	Tender            string    `json:"tender"`
+	TenderedKobo      *int64    `json:"tenderedKobo"`
+	ChangeKobo        *int64    `json:"changeKobo"`
+	TerminalReference *string   `json:"terminalReference"`
+	CustomerPhone     *string   `json:"customerPhone"`
+	SoldBy            uuid.UUID `json:"soldBy"`
+	CreatedAt         time.Time `json:"createdAt"`
+}
+
 // [pos] A cashier's shift on a till, with cash reconciliation (variance flagged).
 type PosPosShift struct {
 	ID               uuid.UUID  `json:"id"`
@@ -2247,6 +2260,8 @@ type PosPosShift struct {
 	ExpectedCashKobo *int64     `json:"expectedCashKobo"`
 	CountedCashKobo  *int64     `json:"countedCashKobo"`
 	VarianceKobo     *int64     `json:"varianceKobo"`
+	ClosedBy         *uuid.UUID `json:"closedBy"`
+	CloseNote        *string    `json:"closeNote"`
 }
 
 // [pos] Tills in physical stores (warehouses of kind store).
