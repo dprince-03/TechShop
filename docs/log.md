@@ -748,3 +748,16 @@ Format: `### YYYY-MM-DD` heading, then one bullet per action.
   - Market 17/17, staff 20/20, seller 3/3.
   - Contract 46/46 on the second run. The first run failed one test: the staff suite had just used the same 30-second authenticator code.
   - All five web apps lint, typecheck and build. Mobile typechecks, lints and its tests pass. Shared package tests pass (api-client 5, bff 7).
+
+## 2026-12-07 — M6 slices 1–3 (branch feat/m6-b2b)
+
+- **Docker:** Docker Desktop's API returned 500 on every call, so the throwaway test stack ran on the system Docker engine (`DOCKER_CONTEXT=default`).
+- **Slice 1, business accounts:** migration 00038, b2b queries, `internal/modules/b2b` (register, verify, team, invites), seed business with admin, buyer and approver, trade prices only for verified businesses.
+  - Fixes found while testing: migration 00038 recreated indexes that 00005/00010/00014/00008 already had (removed); seeded business phones clashed with the rider's (moved to …4590–4592); B2B API type names clashed with sellers' in the OpenAPI schema (renamed with a `Business` prefix); an embedded path struct hid `businessId` from Huma (replaced by an explicit field).
+- **Slices 2–3, quotes and business orders:**
+  - b2b: quote request (member or public), staff queue, claim, price, send, close, link; accept (idempotent) and decline; order approvals; business cart checkout; hourly job (lapse approvals and quotes, reopen quotes).
+  - sales: checkout takes agreed lines (`FixedOrder`), the business, a hook run inside the transaction, and a hold window; new `CancelUnpaid`, `PayApproved`, `OpenPayment`.
+  - payments: `credit` (on account) settles at once; the sale posts against the business receivable.
+  - Templates: quote_sent, quote_closed, b2b_order_approval/approved/rejected.
+- **Flaky test fixed:** `TestSellerListingsAndModeration` cut the price to ₦400,000, the same price `payouts_test` lists that phone at in parallel. That pulled the median down, so the cut sometimes stopped counting as deep. `main` passed only because of timing. The cut is now ₦150,000.
+- **Verification (fresh stack):** backend e2e passes in full (197 s), including the new TestBusinessAccountAndTeam, TestTradePricesNeedVerifiedBusiness and TestQuotesAndApprovals; unit tests pass; golangci-lint 0 issues. `main` in a worktree also passed in full (242 s), to confirm the flaky test was pre-existing.

@@ -25,7 +25,9 @@ type bizPath struct {
 // Routes implements kit.Module.
 func (s *Service) Routes(r *kit.Routes) {
 	s.accountRoutes(r)
+	s.orderRoutes(r)
 	s.staffRoutes(r)
+	s.staffQuoteRoutes(r)
 }
 
 func (s *Service) accountRoutes(r *kit.Routes) {

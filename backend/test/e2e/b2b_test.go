@@ -196,3 +196,111 @@ func TestTradePricesNeedVerifiedBusiness(t *testing.T) {
 		t.Fatalf("verified business should get the tier price: stranger %v, business %v", a, b)
 	}
 }
+
+// sentQuote has the buyer ask for a quote and a B2B manager price and send it.
+func sentQuote(t *testing.T, buyer, mgr, biz, listing string, qty int, unitKobo int64) string {
+	t.Helper()
+	r := post(t, "/api/v1/quotes", buyer, map[string]any{"businessId": biz, "deliveryState": "LA",
+		"lines": []any{map[string]any{"listingId": listing, "description": "Office laptops", "quantity": qty}}})
+	expect(t, r, 201, "request quote")
+	number := r.str("quoteNumber")
+	until := time.Now().Add(7 * 24 * time.Hour).Format(time.DateOnly)
+	expect(t, call(t, req{method: "PUT", path: "/api/v1/staff/b2b/quotes/" + number + "/pricing", token: mgr, body: map[string]any{
+		"lines":           []any{map[string]any{"listingId": listing, "description": "Office laptops", "quantity": qty, "unitPriceKobo": unitKobo}},
+		"deliveryFeeKobo": 0, "validUntil": until, "staffNote": "Bulk price"}}), 200, "price quote")
+	expect(t, post(t, "/api/v1/staff/b2b/quotes/"+number+"/send", mgr, nil), 200, "send quote")
+	return number
+}
+
+func acceptQuote(t *testing.T, tok, biz, number, address, provider string) resp {
+	t.Helper()
+	return call(t, req{method: "POST", path: "/api/v1/business/" + biz + "/quotes/" + number + "/accept", token: tok,
+		headers: map[string]string{"Idempotency-Key": newKey()}, body: map[string]any{"addressId": address, "provider": provider}})
+}
+
+func TestQuotesAndApprovals(t *testing.T) {
+	listing, biz := seed.Extra["tierListingId"], seed.Extra["businessId"]
+	if listing == "" || biz == "" {
+		t.Skip("seed has no business or tier listing")
+	}
+	buyer, approver := businessLogin(t, "business_buyer"), businessLogin(t, "business_approver")
+	mgr := staffLogin(t, "b2b_manager")
+	addr := func(tok string) string {
+		a := post(t, "/api/v1/me/addresses", tok, map[string]any{"recipientName": "Stores Officer", "phone": "0803 123 4590", "line1": "3 Allen Avenue", "city": "Ikeja", "stateCode": "LA"})
+		expect(t, a, 201, "address")
+		return a.str("id")
+	}
+	buyerAddr, approverAddr := addr(buyer), addr(approver)
+
+	// Public form: contact details required; the honeypot looks successful but stores nothing.
+	pub := map[string]any{"contactName": "Ngozi Eze", "companyName": "Bright Minds School", "contactEmail": "bursar@example.com",
+		"lines": []any{map[string]any{"description": "40 Chromebooks", "quantity": 40}}}
+	r := post(t, "/api/v1/quotes", "", pub)
+	expect(t, r, 201, "public quote")
+	public := r.str("quoteNumber")
+	pub["website"] = "http://spam.example"
+	if r = post(t, "/api/v1/quotes", "", pub); r.Status != 201 || r.str("quoteNumber") != "" {
+		t.Fatalf("honeypot: %d %s", r.Status, r.Raw)
+	}
+	expectCode(t, post(t, "/api/v1/quotes", "", map[string]any{"lines": pub["lines"]}), 422, "contact_required", "public quote without contact")
+
+	// Staff queue; free-text lines can't be sent until matched to TechShop listings.
+	q := get(t, "/api/v1/staff/b2b/quotes?status=open&q="+public, mgr)
+	expect(t, q, 200, "staff queue")
+	if q.str("0", "number") != public {
+		t.Fatalf("public request not in the queue: %s", q.Raw)
+	}
+	expect(t, post(t, "/api/v1/staff/b2b/quotes/"+public+"/claim", staffLogin(t, "support_agent"), nil), 403, "support can't claim")
+	expect(t, post(t, "/api/v1/staff/b2b/quotes/"+public+"/claim", mgr, nil), 200, "claim")
+	expectCode(t, post(t, "/api/v1/staff/b2b/quotes/"+public+"/send", mgr, nil), 409, "quote_not_priced", "send unpriced")
+	expect(t, post(t, "/api/v1/staff/b2b/quotes/"+public+"/close", mgr, map[string]any{"reason": "We don't stock Chromebooks"}), 200, "close")
+
+	// ₦300,000 × 2 is above the buyer's ₦500,000 limit: the order waits for an approver.
+	number := sentQuote(t, buyer, mgr, biz, listing, 2, 30_000_000)
+	v := get(t, "/api/v1/business/"+biz+"/quotes/"+number, buyer)
+	expect(t, v, 200, "buyer quote")
+	if v.str("status") != "sent" || v.num("totalKobo") != 60_000_000 || v.num("vatKobo") <= 0 {
+		t.Fatalf("sent quote: %s", v.Raw)
+	}
+	expect(t, get(t, "/api/v1/business/"+biz+"/quotes/"+number, customerLogin(t, "customer")), 401, "retail token on wholesale route")
+	expectCode(t, acceptQuote(t, approver, biz, number, approverAddr, "credit"), 409, "no_credit", "on account without credit")
+
+	placed := acceptQuote(t, buyer, biz, number, buyerAddr, "paystack")
+	expect(t, placed, 201, "accept quote")
+	if placed.str("payment", "status") != "awaiting_approval" {
+		t.Fatalf("order above the limit should wait: %s", placed.Raw)
+	}
+	order := placed.str("orderId")
+	expectCode(t, acceptQuote(t, buyer, biz, number, buyerAddr, "paystack"), 409, "quote_not_open", "accept twice")
+	expect(t, post(t, "/api/v1/business/"+biz+"/approvals/"+order, buyer, map[string]any{"approve": true}), 403, "buyer can't approve")
+
+	list := get(t, "/api/v1/business/"+biz+"/approvals?status=pending", approver)
+	expect(t, list, 200, "approvals")
+	if !strings.Contains(string(list.Raw), order) {
+		t.Fatalf("pending approval missing: %s", list.Raw)
+	}
+	ok := post(t, "/api/v1/business/"+biz+"/approvals/"+order, approver, map[string]any{"approve": true})
+	expect(t, ok, 200, "approve")
+	if ok.str("provider") != "paystack" || ok.str("paymentId") == "" {
+		t.Fatalf("approval should open the payment: %s", ok.Raw)
+	}
+	expectCode(t, post(t, "/api/v1/business/"+biz+"/approvals/"+order, approver, map[string]any{"approve": true}), 409, "approval_closed", "approve twice")
+	if v = get(t, "/api/v1/business/"+biz+"/quotes/"+number, buyer); v.str("status") != "accepted" || v.str("orderNumber") != placed.str("orderNumber") {
+		t.Fatalf("accepted quote: %s", v.Raw)
+	}
+
+	// Rejected: the order is cancelled and its stock released.
+	second := sentQuote(t, buyer, mgr, biz, listing, 2, 30_000_000)
+	placed = acceptQuote(t, buyer, biz, second, buyerAddr, "paystack")
+	expect(t, placed, 201, "accept second")
+	expectCode(t, post(t, "/api/v1/business/"+biz+"/approvals/"+placed.str("orderId"), approver, map[string]any{"approve": false}), 422, "reason_required", "reject without reason")
+	expect(t, post(t, "/api/v1/business/"+biz+"/approvals/"+placed.str("orderId"), approver, map[string]any{"approve": false, "reason": "Over budget"}), 200, "reject")
+	if o := get(t, "/api/v1/me/orders/"+placed.str("orderNumber"), buyer); o.str("status") != "cancelled" {
+		t.Fatalf("rejected order should be cancelled: %s", o.Raw)
+	}
+
+	// Declined by the business.
+	third := sentQuote(t, buyer, mgr, biz, listing, 1, 25_000_000)
+	expect(t, post(t, "/api/v1/business/"+biz+"/quotes/"+third+"/decline", buyer, map[string]any{"reason": "Found it cheaper"}), 200, "decline")
+	expectCode(t, acceptQuote(t, buyer, biz, third, buyerAddr, "paystack"), 409, "quote_not_open", "accept declined")
+}

@@ -8,11 +8,14 @@ import (
 	"errors"
 	"slices"
 	"strings"
+	"time"
 
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
+	"github.com/riverqueue/river"
 
 	"github.com/dprince-03/techshop/backend/internal/modules/notify"
+	"github.com/dprince-03/techshop/backend/internal/modules/sales"
 	"github.com/dprince-03/techshop/backend/internal/platform/httpx"
 	"github.com/dprince-03/techshop/backend/internal/platform/jobs"
 	"github.com/dprince-03/techshop/backend/internal/platform/kit"
@@ -26,16 +29,37 @@ import (
 type Service struct {
 	d      *kit.Deps
 	notify *notify.Service
+	sales  *sales.Service
 }
 
-// New builds the module.
-func New(d *kit.Deps, n *notify.Service) *Service { return &Service{d: d, notify: n} }
+// New builds the module. Orders from quotes and approvals go through sales checkout.
+func New(d *kit.Deps, n *notify.Service, sl *sales.Service) *Service {
+	return &Service{d: d, notify: n, sales: sl}
+}
 
 // Name implements kit.Module.
 func (s *Service) Name() string { return "b2b" }
 
-// Jobs implements kit.Module.
-func (s *Service) Jobs(*jobs.Registry) {}
+// Jobs implements kit.Module: hourly, close lapsed approval requests and reopen their quotes;
+// daily (the hourly run is cheap), lapse quotes past their validity date.
+func (s *Service) Jobs(reg *jobs.Registry) {
+	river.AddWorker(reg.Workers, &housekeepWorker{s: s})
+	reg.Every(time.Hour, func() (river.JobArgs, *river.InsertOpts) { return housekeepArgs{}, nil })
+}
+
+type housekeepArgs struct{}
+
+// Kind identifies the job.
+func (housekeepArgs) Kind() string { return "b2b.housekeep" }
+
+type housekeepWorker struct {
+	river.WorkerDefaults[housekeepArgs]
+	s *Service
+}
+
+func (w *housekeepWorker) Work(ctx context.Context, _ *river.Job[housekeepArgs]) error {
+	return errors.Join(w.s.ExpireApprovals(ctx), w.s.ExpireQuotes(ctx))
+}
 
 // Events implements kit.Module.
 func (s *Service) Events(*outbox.Relay) {}
@@ -271,4 +295,9 @@ func deref(p *string) string {
 		return ""
 	}
 	return *p
+}
+
+// notifyMsg builds a B2B notification to one user.
+func notifyMsg(userID *uuid.UUID, channel, template string, data map[string]any, key string) notify.Msg {
+	return notify.Msg{UserID: userID, Channel: channel, Category: notify.CatB2B, Template: template, Data: data, Key: key}
 }

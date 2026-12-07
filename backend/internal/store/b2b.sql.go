@@ -89,6 +89,38 @@ func (q *Queries) B2BAddMember(ctx context.Context, arg B2BAddMemberParams) erro
 	return err
 }
 
+const b2BAddQuoteLine = `-- name: B2BAddQuoteLine :one
+insert into b2b.quote_lines (quote_id, listing_id, description, quantity, unit_price_kobo) values ($1, $2, $3, $4, $5) returning id, quote_id, listing_id, description, quantity, unit_price_kobo
+`
+
+type B2BAddQuoteLineParams struct {
+	QuoteID       uuid.UUID  `json:"quoteId"`
+	ListingID     *uuid.UUID `json:"listingId"`
+	Description   string     `json:"description"`
+	Quantity      int32      `json:"quantity"`
+	UnitPriceKobo *int64     `json:"unitPriceKobo"`
+}
+
+func (q *Queries) B2BAddQuoteLine(ctx context.Context, arg B2BAddQuoteLineParams) (B2bQuoteLine, error) {
+	row := q.db.QueryRow(ctx, b2BAddQuoteLine,
+		arg.QuoteID,
+		arg.ListingID,
+		arg.Description,
+		arg.Quantity,
+		arg.UnitPriceKobo,
+	)
+	var i B2bQuoteLine
+	err := row.Scan(
+		&i.ID,
+		&i.QuoteID,
+		&i.ListingID,
+		&i.Description,
+		&i.Quantity,
+		&i.UnitPriceKobo,
+	)
+	return i, err
+}
+
 const b2BAdmins = `-- name: B2BAdmins :many
 select m.user_id from b2b.business_members m where m.business_id = $1 and m.role = 'admin'
 `
@@ -106,6 +138,124 @@ func (q *Queries) B2BAdmins(ctx context.Context, businessID uuid.UUID) ([]uuid.U
 			return nil, err
 		}
 		items = append(items, user_id)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const b2BApprovalForUpdate = `-- name: B2BApprovalForUpdate :one
+select a.order_id, a.business_id, a.requested_by, a.provider, a.limit_kobo, a.status, a.decided_by, a.decided_at, a.reason, a.created_at, o.order_number, o.total_kobo, o.status as order_status, o.payment_due_at
+from b2b.order_approvals a join sales.orders o on o.id = a.order_id
+where a.order_id = $1 and a.business_id = $2 for update of a
+`
+
+type B2BApprovalForUpdateParams struct {
+	OrderID    uuid.UUID `json:"orderId"`
+	BusinessID uuid.UUID `json:"businessId"`
+}
+
+type B2BApprovalForUpdateRow struct {
+	OrderID      uuid.UUID  `json:"orderId"`
+	BusinessID   uuid.UUID  `json:"businessId"`
+	RequestedBy  uuid.UUID  `json:"requestedBy"`
+	Provider     string     `json:"provider"`
+	LimitKobo    int64      `json:"limitKobo"`
+	Status       string     `json:"status"`
+	DecidedBy    *uuid.UUID `json:"decidedBy"`
+	DecidedAt    *time.Time `json:"decidedAt"`
+	Reason       *string    `json:"reason"`
+	CreatedAt    time.Time  `json:"createdAt"`
+	OrderNumber  string     `json:"orderNumber"`
+	TotalKobo    int64      `json:"totalKobo"`
+	OrderStatus  string     `json:"orderStatus"`
+	PaymentDueAt *time.Time `json:"paymentDueAt"`
+}
+
+func (q *Queries) B2BApprovalForUpdate(ctx context.Context, arg B2BApprovalForUpdateParams) (B2BApprovalForUpdateRow, error) {
+	row := q.db.QueryRow(ctx, b2BApprovalForUpdate, arg.OrderID, arg.BusinessID)
+	var i B2BApprovalForUpdateRow
+	err := row.Scan(
+		&i.OrderID,
+		&i.BusinessID,
+		&i.RequestedBy,
+		&i.Provider,
+		&i.LimitKobo,
+		&i.Status,
+		&i.DecidedBy,
+		&i.DecidedAt,
+		&i.Reason,
+		&i.CreatedAt,
+		&i.OrderNumber,
+		&i.TotalKobo,
+		&i.OrderStatus,
+		&i.PaymentDueAt,
+	)
+	return i, err
+}
+
+const b2BApprovals = `-- name: B2BApprovals :many
+select a.order_id, a.business_id, a.requested_by, a.provider, a.limit_kobo, a.status, a.decided_by, a.decided_at, a.reason, a.created_at, o.order_number, o.total_kobo, o.payment_due_at, u.first_name, u.last_name
+from b2b.order_approvals a
+join sales.orders o on o.id = a.order_id
+join identity.users u on u.id = a.requested_by
+where a.business_id = $1 and ($2::text is null or a.status = $2)
+order by a.created_at desc limit 100
+`
+
+type B2BApprovalsParams struct {
+	BusinessID uuid.UUID `json:"businessId"`
+	Status     *string   `json:"status"`
+}
+
+type B2BApprovalsRow struct {
+	OrderID      uuid.UUID  `json:"orderId"`
+	BusinessID   uuid.UUID  `json:"businessId"`
+	RequestedBy  uuid.UUID  `json:"requestedBy"`
+	Provider     string     `json:"provider"`
+	LimitKobo    int64      `json:"limitKobo"`
+	Status       string     `json:"status"`
+	DecidedBy    *uuid.UUID `json:"decidedBy"`
+	DecidedAt    *time.Time `json:"decidedAt"`
+	Reason       *string    `json:"reason"`
+	CreatedAt    time.Time  `json:"createdAt"`
+	OrderNumber  string     `json:"orderNumber"`
+	TotalKobo    int64      `json:"totalKobo"`
+	PaymentDueAt *time.Time `json:"paymentDueAt"`
+	FirstName    string     `json:"firstName"`
+	LastName     string     `json:"lastName"`
+}
+
+func (q *Queries) B2BApprovals(ctx context.Context, arg B2BApprovalsParams) ([]B2BApprovalsRow, error) {
+	rows, err := q.db.Query(ctx, b2BApprovals, arg.BusinessID, arg.Status)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []B2BApprovalsRow{}
+	for rows.Next() {
+		var i B2BApprovalsRow
+		if err := rows.Scan(
+			&i.OrderID,
+			&i.BusinessID,
+			&i.RequestedBy,
+			&i.Provider,
+			&i.LimitKobo,
+			&i.Status,
+			&i.DecidedBy,
+			&i.DecidedAt,
+			&i.Reason,
+			&i.CreatedAt,
+			&i.OrderNumber,
+			&i.TotalKobo,
+			&i.PaymentDueAt,
+			&i.FirstName,
+			&i.LastName,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
 	}
 	if err := rows.Err(); err != nil {
 		return nil, err
@@ -185,6 +335,50 @@ func (q *Queries) B2BBusinessesForUser(ctx context.Context, userID uuid.UUID) ([
 	return items, nil
 }
 
+const b2BClaimQuote = `-- name: B2BClaimQuote :one
+update b2b.quotes set assigned_to = $2, status = case when status = 'requested' then 'drafting' else status end
+where id = $1 returning id, quote_number, business_id, requested_by, contact_name, contact_email, contact_phone, company_name, assigned_to, status, delivery_state, needed_by, needs_vat_invoice, wants_credit, notes, total_kobo, currency, valid_until, created_at, updated_at, sent_by, sent_at, decided_at, decline_reason, staff_note, delivery_fee_kobo
+`
+
+type B2BClaimQuoteParams struct {
+	ID         uuid.UUID  `json:"id"`
+	AssignedTo *uuid.UUID `json:"assignedTo"`
+}
+
+func (q *Queries) B2BClaimQuote(ctx context.Context, arg B2BClaimQuoteParams) (B2bQuote, error) {
+	row := q.db.QueryRow(ctx, b2BClaimQuote, arg.ID, arg.AssignedTo)
+	var i B2bQuote
+	err := row.Scan(
+		&i.ID,
+		&i.QuoteNumber,
+		&i.BusinessID,
+		&i.RequestedBy,
+		&i.ContactName,
+		&i.ContactEmail,
+		&i.ContactPhone,
+		&i.CompanyName,
+		&i.AssignedTo,
+		&i.Status,
+		&i.DeliveryState,
+		&i.NeededBy,
+		&i.NeedsVatInvoice,
+		&i.WantsCredit,
+		&i.Notes,
+		&i.TotalKobo,
+		&i.Currency,
+		&i.ValidUntil,
+		&i.CreatedAt,
+		&i.UpdatedAt,
+		&i.SentBy,
+		&i.SentAt,
+		&i.DecidedAt,
+		&i.DeclineReason,
+		&i.StaffNote,
+		&i.DeliveryFeeKobo,
+	)
+	return i, err
+}
+
 const b2BCountAdmins = `-- name: B2BCountAdmins :one
 select count(*) from b2b.business_members where business_id = $1 and role = 'admin'
 `
@@ -205,6 +399,29 @@ func (q *Queries) B2BCountCreatedBy(ctx context.Context, createdBy *uuid.UUID) (
 	var count int64
 	err := row.Scan(&count)
 	return count, err
+}
+
+const b2BCreateApproval = `-- name: B2BCreateApproval :exec
+insert into b2b.order_approvals (order_id, business_id, requested_by, provider, limit_kobo) values ($1, $2, $3, $4, $5)
+`
+
+type B2BCreateApprovalParams struct {
+	OrderID     uuid.UUID `json:"orderId"`
+	BusinessID  uuid.UUID `json:"businessId"`
+	RequestedBy uuid.UUID `json:"requestedBy"`
+	Provider    string    `json:"provider"`
+	LimitKobo   int64     `json:"limitKobo"`
+}
+
+func (q *Queries) B2BCreateApproval(ctx context.Context, arg B2BCreateApprovalParams) error {
+	_, err := q.db.Exec(ctx, b2BCreateApproval,
+		arg.OrderID,
+		arg.BusinessID,
+		arg.RequestedBy,
+		arg.Provider,
+		arg.LimitKobo,
+	)
+	return err
 }
 
 const b2BCreateBusiness = `-- name: B2BCreateBusiness :one
@@ -313,6 +530,285 @@ func (q *Queries) B2BCreateInvite(ctx context.Context, arg B2BCreateInviteParams
 		&i.CreatedAt,
 	)
 	return i, err
+}
+
+const b2BCreateQuote = `-- name: B2BCreateQuote :one
+
+insert into b2b.quotes (business_id, requested_by, contact_name, contact_email, contact_phone, company_name, delivery_state, needed_by,
+  needs_vat_invoice, wants_credit, notes)
+values ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11) returning id, quote_number, business_id, requested_by, contact_name, contact_email, contact_phone, company_name, assigned_to, status, delivery_state, needed_by, needs_vat_invoice, wants_credit, notes, total_kobo, currency, valid_until, created_at, updated_at, sent_by, sent_at, decided_at, decline_reason, staff_note, delivery_fee_kobo
+`
+
+type B2BCreateQuoteParams struct {
+	BusinessID      *uuid.UUID `json:"businessId"`
+	RequestedBy     *uuid.UUID `json:"requestedBy"`
+	ContactName     *string    `json:"contactName"`
+	ContactEmail    *string    `json:"contactEmail"`
+	ContactPhone    *string    `json:"contactPhone"`
+	CompanyName     *string    `json:"companyName"`
+	DeliveryState   *string    `json:"deliveryState"`
+	NeededBy        *time.Time `json:"neededBy"`
+	NeedsVatInvoice bool       `json:"needsVatInvoice"`
+	WantsCredit     bool       `json:"wantsCredit"`
+	Notes           *string    `json:"notes"`
+}
+
+// ---- Quotes
+func (q *Queries) B2BCreateQuote(ctx context.Context, arg B2BCreateQuoteParams) (B2bQuote, error) {
+	row := q.db.QueryRow(ctx, b2BCreateQuote,
+		arg.BusinessID,
+		arg.RequestedBy,
+		arg.ContactName,
+		arg.ContactEmail,
+		arg.ContactPhone,
+		arg.CompanyName,
+		arg.DeliveryState,
+		arg.NeededBy,
+		arg.NeedsVatInvoice,
+		arg.WantsCredit,
+		arg.Notes,
+	)
+	var i B2bQuote
+	err := row.Scan(
+		&i.ID,
+		&i.QuoteNumber,
+		&i.BusinessID,
+		&i.RequestedBy,
+		&i.ContactName,
+		&i.ContactEmail,
+		&i.ContactPhone,
+		&i.CompanyName,
+		&i.AssignedTo,
+		&i.Status,
+		&i.DeliveryState,
+		&i.NeededBy,
+		&i.NeedsVatInvoice,
+		&i.WantsCredit,
+		&i.Notes,
+		&i.TotalKobo,
+		&i.Currency,
+		&i.ValidUntil,
+		&i.CreatedAt,
+		&i.UpdatedAt,
+		&i.SentBy,
+		&i.SentAt,
+		&i.DecidedAt,
+		&i.DeclineReason,
+		&i.StaffNote,
+		&i.DeliveryFeeKobo,
+	)
+	return i, err
+}
+
+const b2BCreditForUpdate = `-- name: B2BCreditForUpdate :one
+
+select id, business_id, limit_kobo, currency, term_days, status, approved_by, approved_at, created_at, updated_at, requested_limit_kobo, application_note, applied_by, proposed_limit_kobo, proposed_term_days, proposed_by, proposed_at, decision_note, hold_reason, auto_hold from b2b.credit_accounts where business_id = $1 for update
+`
+
+// ---- Credit and order approvals
+func (q *Queries) B2BCreditForUpdate(ctx context.Context, businessID uuid.UUID) (B2bCreditAccount, error) {
+	row := q.db.QueryRow(ctx, b2BCreditForUpdate, businessID)
+	var i B2bCreditAccount
+	err := row.Scan(
+		&i.ID,
+		&i.BusinessID,
+		&i.LimitKobo,
+		&i.Currency,
+		&i.TermDays,
+		&i.Status,
+		&i.ApprovedBy,
+		&i.ApprovedAt,
+		&i.CreatedAt,
+		&i.UpdatedAt,
+		&i.RequestedLimitKobo,
+		&i.ApplicationNote,
+		&i.AppliedBy,
+		&i.ProposedLimitKobo,
+		&i.ProposedTermDays,
+		&i.ProposedBy,
+		&i.ProposedAt,
+		&i.DecisionNote,
+		&i.HoldReason,
+		&i.AutoHold,
+	)
+	return i, err
+}
+
+const b2BCreditUsed = `-- name: B2BCreditUsed :one
+select (coalesce((select sum(i.total_kobo - i.amount_paid_kobo) from finance.invoices i
+                  where i.business_id = $1 and i.status in ('issued', 'partially_paid', 'overdue')), 0)
+      + coalesce((select sum(o.total_kobo) from sales.orders o
+                  join payments.payments p on p.order_id = o.id and p.provider = 'credit' and p.status = 'succeeded'
+                  where o.business_id = $1 and o.status not in ('cancelled', 'refunded')
+                    and not exists (select 1 from finance.invoices i where i.order_id = o.id)), 0))::bigint as used_kobo
+`
+
+// Credit in use: unpaid invoice balances plus on-account orders not yet invoiced.
+func (q *Queries) B2BCreditUsed(ctx context.Context, businessID uuid.UUID) (int64, error) {
+	row := q.db.QueryRow(ctx, b2BCreditUsed, businessID)
+	var used_kobo int64
+	err := row.Scan(&used_kobo)
+	return used_kobo, err
+}
+
+const b2BDecideApproval = `-- name: B2BDecideApproval :exec
+update b2b.order_approvals set status = $2, decided_by = $3, decided_at = now(), reason = $4 where order_id = $1 and status = 'pending'
+`
+
+type B2BDecideApprovalParams struct {
+	OrderID   uuid.UUID  `json:"orderId"`
+	Status    string     `json:"status"`
+	DecidedBy *uuid.UUID `json:"decidedBy"`
+	Reason    *string    `json:"reason"`
+}
+
+func (q *Queries) B2BDecideApproval(ctx context.Context, arg B2BDecideApprovalParams) error {
+	_, err := q.db.Exec(ctx, b2BDecideApproval,
+		arg.OrderID,
+		arg.Status,
+		arg.DecidedBy,
+		arg.Reason,
+	)
+	return err
+}
+
+const b2BDecideQuote = `-- name: B2BDecideQuote :one
+update b2b.quotes set status = $2, decided_at = now(), decline_reason = $3 where id = $1 returning id, quote_number, business_id, requested_by, contact_name, contact_email, contact_phone, company_name, assigned_to, status, delivery_state, needed_by, needs_vat_invoice, wants_credit, notes, total_kobo, currency, valid_until, created_at, updated_at, sent_by, sent_at, decided_at, decline_reason, staff_note, delivery_fee_kobo
+`
+
+type B2BDecideQuoteParams struct {
+	ID            uuid.UUID `json:"id"`
+	Status        string    `json:"status"`
+	DeclineReason *string   `json:"declineReason"`
+}
+
+func (q *Queries) B2BDecideQuote(ctx context.Context, arg B2BDecideQuoteParams) (B2bQuote, error) {
+	row := q.db.QueryRow(ctx, b2BDecideQuote, arg.ID, arg.Status, arg.DeclineReason)
+	var i B2bQuote
+	err := row.Scan(
+		&i.ID,
+		&i.QuoteNumber,
+		&i.BusinessID,
+		&i.RequestedBy,
+		&i.ContactName,
+		&i.ContactEmail,
+		&i.ContactPhone,
+		&i.CompanyName,
+		&i.AssignedTo,
+		&i.Status,
+		&i.DeliveryState,
+		&i.NeededBy,
+		&i.NeedsVatInvoice,
+		&i.WantsCredit,
+		&i.Notes,
+		&i.TotalKobo,
+		&i.Currency,
+		&i.ValidUntil,
+		&i.CreatedAt,
+		&i.UpdatedAt,
+		&i.SentBy,
+		&i.SentAt,
+		&i.DecidedAt,
+		&i.DeclineReason,
+		&i.StaffNote,
+		&i.DeliveryFeeKobo,
+	)
+	return i, err
+}
+
+const b2BDeleteQuoteLines = `-- name: B2BDeleteQuoteLines :exec
+delete from b2b.quote_lines where quote_id = $1
+`
+
+func (q *Queries) B2BDeleteQuoteLines(ctx context.Context, quoteID uuid.UUID) error {
+	_, err := q.db.Exec(ctx, b2BDeleteQuoteLines, quoteID)
+	return err
+}
+
+const b2BExpireApprovals = `-- name: B2BExpireApprovals :many
+update b2b.order_approvals a set status = 'expired', decided_at = now()
+from sales.orders o
+where o.id = a.order_id and a.status = 'pending' and (o.status <> 'pending_payment' or o.payment_due_at < now())
+returning a.order_id, a.business_id, a.requested_by
+`
+
+type B2BExpireApprovalsRow struct {
+	OrderID     uuid.UUID `json:"orderId"`
+	BusinessID  uuid.UUID `json:"businessId"`
+	RequestedBy uuid.UUID `json:"requestedBy"`
+}
+
+func (q *Queries) B2BExpireApprovals(ctx context.Context) ([]B2BExpireApprovalsRow, error) {
+	rows, err := q.db.Query(ctx, b2BExpireApprovals)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []B2BExpireApprovalsRow{}
+	for rows.Next() {
+		var i B2BExpireApprovalsRow
+		if err := rows.Scan(&i.OrderID, &i.BusinessID, &i.RequestedBy); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const b2BExpireQuotes = `-- name: B2BExpireQuotes :many
+update b2b.quotes set status = 'expired', decided_at = now()
+where status = 'sent' and valid_until < (now() at time zone 'Africa/Lagos')::date
+returning id, quote_number, business_id, requested_by, contact_name, contact_email, contact_phone, company_name, assigned_to, status, delivery_state, needed_by, needs_vat_invoice, wants_credit, notes, total_kobo, currency, valid_until, created_at, updated_at, sent_by, sent_at, decided_at, decline_reason, staff_note, delivery_fee_kobo
+`
+
+func (q *Queries) B2BExpireQuotes(ctx context.Context) ([]B2bQuote, error) {
+	rows, err := q.db.Query(ctx, b2BExpireQuotes)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []B2bQuote{}
+	for rows.Next() {
+		var i B2bQuote
+		if err := rows.Scan(
+			&i.ID,
+			&i.QuoteNumber,
+			&i.BusinessID,
+			&i.RequestedBy,
+			&i.ContactName,
+			&i.ContactEmail,
+			&i.ContactPhone,
+			&i.CompanyName,
+			&i.AssignedTo,
+			&i.Status,
+			&i.DeliveryState,
+			&i.NeededBy,
+			&i.NeedsVatInvoice,
+			&i.WantsCredit,
+			&i.Notes,
+			&i.TotalKobo,
+			&i.Currency,
+			&i.ValidUntil,
+			&i.CreatedAt,
+			&i.UpdatedAt,
+			&i.SentBy,
+			&i.SentAt,
+			&i.DecidedAt,
+			&i.DeclineReason,
+			&i.StaffNote,
+			&i.DeliveryFeeKobo,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
 }
 
 const b2BGetBusiness = `-- name: B2BGetBusiness :one
@@ -497,6 +993,49 @@ func (q *Queries) B2BIsTradeBuyer(ctx context.Context, userID uuid.UUID) (bool, 
 	return column_1, err
 }
 
+const b2BLinkQuote = `-- name: B2BLinkQuote :one
+update b2b.quotes set business_id = $2 where id = $1 and business_id is null returning id, quote_number, business_id, requested_by, contact_name, contact_email, contact_phone, company_name, assigned_to, status, delivery_state, needed_by, needs_vat_invoice, wants_credit, notes, total_kobo, currency, valid_until, created_at, updated_at, sent_by, sent_at, decided_at, decline_reason, staff_note, delivery_fee_kobo
+`
+
+type B2BLinkQuoteParams struct {
+	ID         uuid.UUID  `json:"id"`
+	BusinessID *uuid.UUID `json:"businessId"`
+}
+
+func (q *Queries) B2BLinkQuote(ctx context.Context, arg B2BLinkQuoteParams) (B2bQuote, error) {
+	row := q.db.QueryRow(ctx, b2BLinkQuote, arg.ID, arg.BusinessID)
+	var i B2bQuote
+	err := row.Scan(
+		&i.ID,
+		&i.QuoteNumber,
+		&i.BusinessID,
+		&i.RequestedBy,
+		&i.ContactName,
+		&i.ContactEmail,
+		&i.ContactPhone,
+		&i.CompanyName,
+		&i.AssignedTo,
+		&i.Status,
+		&i.DeliveryState,
+		&i.NeededBy,
+		&i.NeedsVatInvoice,
+		&i.WantsCredit,
+		&i.Notes,
+		&i.TotalKobo,
+		&i.Currency,
+		&i.ValidUntil,
+		&i.CreatedAt,
+		&i.UpdatedAt,
+		&i.SentBy,
+		&i.SentAt,
+		&i.DecidedAt,
+		&i.DeclineReason,
+		&i.StaffNote,
+		&i.DeliveryFeeKobo,
+	)
+	return i, err
+}
+
 const b2BMember = `-- name: B2BMember :one
 select business_id, user_id, role, approval_limit_kobo, created_at from b2b.business_members where business_id = $1 and user_id = $2
 `
@@ -622,6 +1161,286 @@ func (q *Queries) B2BOpenInvites(ctx context.Context, businessID uuid.UUID) ([]B
 	return items, nil
 }
 
+const b2BPriceQuote = `-- name: B2BPriceQuote :one
+update b2b.quotes set delivery_fee_kobo = $2, valid_until = $3, staff_note = $4, total_kobo = $5, status = 'drafting'
+where id = $1 returning id, quote_number, business_id, requested_by, contact_name, contact_email, contact_phone, company_name, assigned_to, status, delivery_state, needed_by, needs_vat_invoice, wants_credit, notes, total_kobo, currency, valid_until, created_at, updated_at, sent_by, sent_at, decided_at, decline_reason, staff_note, delivery_fee_kobo
+`
+
+type B2BPriceQuoteParams struct {
+	ID              uuid.UUID  `json:"id"`
+	DeliveryFeeKobo *int64     `json:"deliveryFeeKobo"`
+	ValidUntil      *time.Time `json:"validUntil"`
+	StaffNote       *string    `json:"staffNote"`
+	TotalKobo       *int64     `json:"totalKobo"`
+}
+
+func (q *Queries) B2BPriceQuote(ctx context.Context, arg B2BPriceQuoteParams) (B2bQuote, error) {
+	row := q.db.QueryRow(ctx, b2BPriceQuote,
+		arg.ID,
+		arg.DeliveryFeeKobo,
+		arg.ValidUntil,
+		arg.StaffNote,
+		arg.TotalKobo,
+	)
+	var i B2bQuote
+	err := row.Scan(
+		&i.ID,
+		&i.QuoteNumber,
+		&i.BusinessID,
+		&i.RequestedBy,
+		&i.ContactName,
+		&i.ContactEmail,
+		&i.ContactPhone,
+		&i.CompanyName,
+		&i.AssignedTo,
+		&i.Status,
+		&i.DeliveryState,
+		&i.NeededBy,
+		&i.NeedsVatInvoice,
+		&i.WantsCredit,
+		&i.Notes,
+		&i.TotalKobo,
+		&i.Currency,
+		&i.ValidUntil,
+		&i.CreatedAt,
+		&i.UpdatedAt,
+		&i.SentBy,
+		&i.SentAt,
+		&i.DecidedAt,
+		&i.DeclineReason,
+		&i.StaffNote,
+		&i.DeliveryFeeKobo,
+	)
+	return i, err
+}
+
+const b2BQuoteByNumber = `-- name: B2BQuoteByNumber :one
+select id, quote_number, business_id, requested_by, contact_name, contact_email, contact_phone, company_name, assigned_to, status, delivery_state, needed_by, needs_vat_invoice, wants_credit, notes, total_kobo, currency, valid_until, created_at, updated_at, sent_by, sent_at, decided_at, decline_reason, staff_note, delivery_fee_kobo from b2b.quotes where quote_number = $1
+`
+
+func (q *Queries) B2BQuoteByNumber(ctx context.Context, quoteNumber string) (B2bQuote, error) {
+	row := q.db.QueryRow(ctx, b2BQuoteByNumber, quoteNumber)
+	var i B2bQuote
+	err := row.Scan(
+		&i.ID,
+		&i.QuoteNumber,
+		&i.BusinessID,
+		&i.RequestedBy,
+		&i.ContactName,
+		&i.ContactEmail,
+		&i.ContactPhone,
+		&i.CompanyName,
+		&i.AssignedTo,
+		&i.Status,
+		&i.DeliveryState,
+		&i.NeededBy,
+		&i.NeedsVatInvoice,
+		&i.WantsCredit,
+		&i.Notes,
+		&i.TotalKobo,
+		&i.Currency,
+		&i.ValidUntil,
+		&i.CreatedAt,
+		&i.UpdatedAt,
+		&i.SentBy,
+		&i.SentAt,
+		&i.DecidedAt,
+		&i.DeclineReason,
+		&i.StaffNote,
+		&i.DeliveryFeeKobo,
+	)
+	return i, err
+}
+
+const b2BQuoteForUpdate = `-- name: B2BQuoteForUpdate :one
+select id, quote_number, business_id, requested_by, contact_name, contact_email, contact_phone, company_name, assigned_to, status, delivery_state, needed_by, needs_vat_invoice, wants_credit, notes, total_kobo, currency, valid_until, created_at, updated_at, sent_by, sent_at, decided_at, decline_reason, staff_note, delivery_fee_kobo from b2b.quotes where quote_number = $1 for update
+`
+
+func (q *Queries) B2BQuoteForUpdate(ctx context.Context, quoteNumber string) (B2bQuote, error) {
+	row := q.db.QueryRow(ctx, b2BQuoteForUpdate, quoteNumber)
+	var i B2bQuote
+	err := row.Scan(
+		&i.ID,
+		&i.QuoteNumber,
+		&i.BusinessID,
+		&i.RequestedBy,
+		&i.ContactName,
+		&i.ContactEmail,
+		&i.ContactPhone,
+		&i.CompanyName,
+		&i.AssignedTo,
+		&i.Status,
+		&i.DeliveryState,
+		&i.NeededBy,
+		&i.NeedsVatInvoice,
+		&i.WantsCredit,
+		&i.Notes,
+		&i.TotalKobo,
+		&i.Currency,
+		&i.ValidUntil,
+		&i.CreatedAt,
+		&i.UpdatedAt,
+		&i.SentBy,
+		&i.SentAt,
+		&i.DecidedAt,
+		&i.DeclineReason,
+		&i.StaffNote,
+		&i.DeliveryFeeKobo,
+	)
+	return i, err
+}
+
+const b2BQuoteLines = `-- name: B2BQuoteLines :many
+select ql.id, ql.quote_id, ql.listing_id, ql.description, ql.quantity, ql.unit_price_kobo, p.name as product_name, p.slug as product_slug, v.name as variant_name, v.sku, l.price_kobo as list_price_kobo,
+       l.status as listing_status, s.type as seller_type,
+       coalesce((select sum(il.on_hand - il.reserved) from inventory.inventory_levels il
+                 where il.variant_id = l.variant_id and il.condition = l.condition and il.owner_seller_id = l.seller_id), 0)::int as available
+from b2b.quote_lines ql
+left join catalog.listings l on l.id = ql.listing_id
+left join catalog.product_variants v on v.id = l.variant_id
+left join catalog.products p on p.id = v.product_id
+left join sellers.sellers s on s.id = l.seller_id
+where ql.quote_id = $1 order by ql.id
+`
+
+type B2BQuoteLinesRow struct {
+	ID            uuid.UUID  `json:"id"`
+	QuoteID       uuid.UUID  `json:"quoteId"`
+	ListingID     *uuid.UUID `json:"listingId"`
+	Description   string     `json:"description"`
+	Quantity      int32      `json:"quantity"`
+	UnitPriceKobo *int64     `json:"unitPriceKobo"`
+	ProductName   *string    `json:"productName"`
+	ProductSlug   *string    `json:"productSlug"`
+	VariantName   *string    `json:"variantName"`
+	Sku           *string    `json:"sku"`
+	ListPriceKobo *int64     `json:"listPriceKobo"`
+	ListingStatus *string    `json:"listingStatus"`
+	SellerType    *string    `json:"sellerType"`
+	Available     int32      `json:"available"`
+}
+
+func (q *Queries) B2BQuoteLines(ctx context.Context, quoteID uuid.UUID) ([]B2BQuoteLinesRow, error) {
+	rows, err := q.db.Query(ctx, b2BQuoteLines, quoteID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []B2BQuoteLinesRow{}
+	for rows.Next() {
+		var i B2BQuoteLinesRow
+		if err := rows.Scan(
+			&i.ID,
+			&i.QuoteID,
+			&i.ListingID,
+			&i.Description,
+			&i.Quantity,
+			&i.UnitPriceKobo,
+			&i.ProductName,
+			&i.ProductSlug,
+			&i.VariantName,
+			&i.Sku,
+			&i.ListPriceKobo,
+			&i.ListingStatus,
+			&i.SellerType,
+			&i.Available,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const b2BQuotesForBusiness = `-- name: B2BQuotesForBusiness :many
+select q.id, q.quote_number, q.business_id, q.requested_by, q.contact_name, q.contact_email, q.contact_phone, q.company_name, q.assigned_to, q.status, q.delivery_state, q.needed_by, q.needs_vat_invoice, q.wants_credit, q.notes, q.total_kobo, q.currency, q.valid_until, q.created_at, q.updated_at, q.sent_by, q.sent_at, q.decided_at, q.decline_reason, q.staff_note, q.delivery_fee_kobo, (select count(*) from b2b.quote_lines ql where ql.quote_id = q.id)::int as line_count,
+       coalesce((select o.order_number from sales.orders o where o.quote_id = q.id and o.status <> 'cancelled' limit 1), '')::text as order_number
+from b2b.quotes q where q.business_id = $1 order by q.created_at desc limit 100
+`
+
+type B2BQuotesForBusinessRow struct {
+	ID              uuid.UUID  `json:"id"`
+	QuoteNumber     string     `json:"quoteNumber"`
+	BusinessID      *uuid.UUID `json:"businessId"`
+	RequestedBy     *uuid.UUID `json:"requestedBy"`
+	ContactName     *string    `json:"contactName"`
+	ContactEmail    *string    `json:"contactEmail"`
+	ContactPhone    *string    `json:"contactPhone"`
+	CompanyName     *string    `json:"companyName"`
+	AssignedTo      *uuid.UUID `json:"assignedTo"`
+	Status          string     `json:"status"`
+	DeliveryState   *string    `json:"deliveryState"`
+	NeededBy        *time.Time `json:"neededBy"`
+	NeedsVatInvoice bool       `json:"needsVatInvoice"`
+	WantsCredit     bool       `json:"wantsCredit"`
+	Notes           *string    `json:"notes"`
+	TotalKobo       *int64     `json:"totalKobo"`
+	Currency        string     `json:"currency"`
+	ValidUntil      *time.Time `json:"validUntil"`
+	CreatedAt       time.Time  `json:"createdAt"`
+	UpdatedAt       time.Time  `json:"updatedAt"`
+	SentBy          *uuid.UUID `json:"sentBy"`
+	SentAt          *time.Time `json:"sentAt"`
+	DecidedAt       *time.Time `json:"decidedAt"`
+	DeclineReason   *string    `json:"declineReason"`
+	StaffNote       *string    `json:"staffNote"`
+	DeliveryFeeKobo *int64     `json:"deliveryFeeKobo"`
+	LineCount       int32      `json:"lineCount"`
+	OrderNumber     string     `json:"orderNumber"`
+}
+
+func (q *Queries) B2BQuotesForBusiness(ctx context.Context, businessID *uuid.UUID) ([]B2BQuotesForBusinessRow, error) {
+	rows, err := q.db.Query(ctx, b2BQuotesForBusiness, businessID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []B2BQuotesForBusinessRow{}
+	for rows.Next() {
+		var i B2BQuotesForBusinessRow
+		if err := rows.Scan(
+			&i.ID,
+			&i.QuoteNumber,
+			&i.BusinessID,
+			&i.RequestedBy,
+			&i.ContactName,
+			&i.ContactEmail,
+			&i.ContactPhone,
+			&i.CompanyName,
+			&i.AssignedTo,
+			&i.Status,
+			&i.DeliveryState,
+			&i.NeededBy,
+			&i.NeedsVatInvoice,
+			&i.WantsCredit,
+			&i.Notes,
+			&i.TotalKobo,
+			&i.Currency,
+			&i.ValidUntil,
+			&i.CreatedAt,
+			&i.UpdatedAt,
+			&i.SentBy,
+			&i.SentAt,
+			&i.DecidedAt,
+			&i.DeclineReason,
+			&i.StaffNote,
+			&i.DeliveryFeeKobo,
+			&i.LineCount,
+			&i.OrderNumber,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const b2BRCTaken = `-- name: B2BRCTaken :one
 select exists (select 1 from b2b.businesses where rc_number = $1)::boolean
 `
@@ -681,6 +1500,35 @@ func (q *Queries) B2BRenewInvite(ctx context.Context, arg B2BRenewInviteParams) 
 	return i, err
 }
 
+const b2BReopenQuotes = `-- name: B2BReopenQuotes :many
+update b2b.quotes q set status = 'sent', decided_at = null
+where q.status = 'accepted' and q.valid_until >= (now() at time zone 'Africa/Lagos')::date
+  and not exists (select 1 from sales.orders o where o.quote_id = q.id and o.status <> 'cancelled')
+returning q.id
+`
+
+// An accepted quote whose order lapsed unpaid (or was turned down by an approver) can be
+// accepted again while its prices still hold.
+func (q *Queries) B2BReopenQuotes(ctx context.Context) ([]uuid.UUID, error) {
+	rows, err := q.db.Query(ctx, b2BReopenQuotes)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []uuid.UUID{}
+	for rows.Next() {
+		var id uuid.UUID
+		if err := rows.Scan(&id); err != nil {
+			return nil, err
+		}
+		items = append(items, id)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const b2BRevokeInvite = `-- name: B2BRevokeInvite :execrows
 update b2b.business_invites set revoked_at = now() where id = $1 and business_id = $2 and accepted_at is null and revoked_at is null
 `
@@ -696,6 +1544,49 @@ func (q *Queries) B2BRevokeInvite(ctx context.Context, arg B2BRevokeInviteParams
 		return 0, err
 	}
 	return result.RowsAffected(), nil
+}
+
+const b2BSendQuote = `-- name: B2BSendQuote :one
+update b2b.quotes set status = 'sent', sent_by = $2, sent_at = now() where id = $1 and status = 'drafting' returning id, quote_number, business_id, requested_by, contact_name, contact_email, contact_phone, company_name, assigned_to, status, delivery_state, needed_by, needs_vat_invoice, wants_credit, notes, total_kobo, currency, valid_until, created_at, updated_at, sent_by, sent_at, decided_at, decline_reason, staff_note, delivery_fee_kobo
+`
+
+type B2BSendQuoteParams struct {
+	ID     uuid.UUID  `json:"id"`
+	SentBy *uuid.UUID `json:"sentBy"`
+}
+
+func (q *Queries) B2BSendQuote(ctx context.Context, arg B2BSendQuoteParams) (B2bQuote, error) {
+	row := q.db.QueryRow(ctx, b2BSendQuote, arg.ID, arg.SentBy)
+	var i B2bQuote
+	err := row.Scan(
+		&i.ID,
+		&i.QuoteNumber,
+		&i.BusinessID,
+		&i.RequestedBy,
+		&i.ContactName,
+		&i.ContactEmail,
+		&i.ContactPhone,
+		&i.CompanyName,
+		&i.AssignedTo,
+		&i.Status,
+		&i.DeliveryState,
+		&i.NeededBy,
+		&i.NeedsVatInvoice,
+		&i.WantsCredit,
+		&i.Notes,
+		&i.TotalKobo,
+		&i.Currency,
+		&i.ValidUntil,
+		&i.CreatedAt,
+		&i.UpdatedAt,
+		&i.SentBy,
+		&i.SentAt,
+		&i.DecidedAt,
+		&i.DeclineReason,
+		&i.StaffNote,
+		&i.DeliveryFeeKobo,
+	)
+	return i, err
 }
 
 const b2BSetAccountManager = `-- name: B2BSetAccountManager :one
@@ -884,6 +1775,115 @@ func (q *Queries) B2BStaffList(ctx context.Context, arg B2BStaffListParams) ([]B
 			&i.CreditLimitKobo,
 			&i.ManagerFirstName,
 			&i.ManagerLastName,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const b2BStaffQuotes = `-- name: B2BStaffQuotes :many
+select q.id, q.quote_number, q.business_id, q.requested_by, q.contact_name, q.contact_email, q.contact_phone, q.company_name, q.assigned_to, q.status, q.delivery_state, q.needed_by, q.needs_vat_invoice, q.wants_credit, q.notes, q.total_kobo, q.currency, q.valid_until, q.created_at, q.updated_at, q.sent_by, q.sent_at, q.decided_at, q.decline_reason, q.staff_note, q.delivery_fee_kobo, (select count(*) from b2b.quote_lines ql where ql.quote_id = q.id)::int as line_count,
+       b.legal_name as business_name, a.first_name as assignee_first_name, a.last_name as assignee_last_name,
+       coalesce((select o.order_number from sales.orders o where o.quote_id = q.id and o.status <> 'cancelled' limit 1), '')::text as order_number
+from b2b.quotes q
+left join b2b.businesses b on b.id = q.business_id
+left join identity.users a on a.id = q.assigned_to
+where ($1::text is null
+       or ($1 = 'open' and q.status in ('requested', 'drafting'))
+       or q.status = $1)
+  and ($2::uuid is null or q.assigned_to = $2)
+  and ($3::text is null or q.quote_number = upper($3) or b.legal_name ilike '%' || $3 || '%'
+       or q.company_name ilike '%' || $3 || '%' or q.contact_email = $3)
+order by (q.status = 'requested') desc, q.created_at desc
+limit 200
+`
+
+type B2BStaffQuotesParams struct {
+	Status   *string    `json:"status"`
+	Assignee *uuid.UUID `json:"assignee"`
+	Q        *string    `json:"q"`
+}
+
+type B2BStaffQuotesRow struct {
+	ID                uuid.UUID  `json:"id"`
+	QuoteNumber       string     `json:"quoteNumber"`
+	BusinessID        *uuid.UUID `json:"businessId"`
+	RequestedBy       *uuid.UUID `json:"requestedBy"`
+	ContactName       *string    `json:"contactName"`
+	ContactEmail      *string    `json:"contactEmail"`
+	ContactPhone      *string    `json:"contactPhone"`
+	CompanyName       *string    `json:"companyName"`
+	AssignedTo        *uuid.UUID `json:"assignedTo"`
+	Status            string     `json:"status"`
+	DeliveryState     *string    `json:"deliveryState"`
+	NeededBy          *time.Time `json:"neededBy"`
+	NeedsVatInvoice   bool       `json:"needsVatInvoice"`
+	WantsCredit       bool       `json:"wantsCredit"`
+	Notes             *string    `json:"notes"`
+	TotalKobo         *int64     `json:"totalKobo"`
+	Currency          string     `json:"currency"`
+	ValidUntil        *time.Time `json:"validUntil"`
+	CreatedAt         time.Time  `json:"createdAt"`
+	UpdatedAt         time.Time  `json:"updatedAt"`
+	SentBy            *uuid.UUID `json:"sentBy"`
+	SentAt            *time.Time `json:"sentAt"`
+	DecidedAt         *time.Time `json:"decidedAt"`
+	DeclineReason     *string    `json:"declineReason"`
+	StaffNote         *string    `json:"staffNote"`
+	DeliveryFeeKobo   *int64     `json:"deliveryFeeKobo"`
+	LineCount         int32      `json:"lineCount"`
+	BusinessName      *string    `json:"businessName"`
+	AssigneeFirstName *string    `json:"assigneeFirstName"`
+	AssigneeLastName  *string    `json:"assigneeLastName"`
+	OrderNumber       string     `json:"orderNumber"`
+}
+
+func (q *Queries) B2BStaffQuotes(ctx context.Context, arg B2BStaffQuotesParams) ([]B2BStaffQuotesRow, error) {
+	rows, err := q.db.Query(ctx, b2BStaffQuotes, arg.Status, arg.Assignee, arg.Q)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []B2BStaffQuotesRow{}
+	for rows.Next() {
+		var i B2BStaffQuotesRow
+		if err := rows.Scan(
+			&i.ID,
+			&i.QuoteNumber,
+			&i.BusinessID,
+			&i.RequestedBy,
+			&i.ContactName,
+			&i.ContactEmail,
+			&i.ContactPhone,
+			&i.CompanyName,
+			&i.AssignedTo,
+			&i.Status,
+			&i.DeliveryState,
+			&i.NeededBy,
+			&i.NeedsVatInvoice,
+			&i.WantsCredit,
+			&i.Notes,
+			&i.TotalKobo,
+			&i.Currency,
+			&i.ValidUntil,
+			&i.CreatedAt,
+			&i.UpdatedAt,
+			&i.SentBy,
+			&i.SentAt,
+			&i.DecidedAt,
+			&i.DeclineReason,
+			&i.StaffNote,
+			&i.DeliveryFeeKobo,
+			&i.LineCount,
+			&i.BusinessName,
+			&i.AssigneeFirstName,
+			&i.AssigneeLastName,
+			&i.OrderNumber,
 		); err != nil {
 			return nil, err
 		}

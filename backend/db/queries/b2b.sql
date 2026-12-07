@@ -115,3 +115,124 @@ where id = $1 and accepted_at is null and revoked_at is null and expires_at > no
 
 -- name: B2BGetBusinessByRC :one
 select * from b2b.businesses where rc_number = $1;
+
+-- ---- Quotes
+
+-- name: B2BCreateQuote :one
+insert into b2b.quotes (business_id, requested_by, contact_name, contact_email, contact_phone, company_name, delivery_state, needed_by,
+  needs_vat_invoice, wants_credit, notes)
+values ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11) returning *;
+
+-- name: B2BAddQuoteLine :one
+insert into b2b.quote_lines (quote_id, listing_id, description, quantity, unit_price_kobo) values ($1, $2, $3, $4, $5) returning *;
+
+-- name: B2BDeleteQuoteLines :exec
+delete from b2b.quote_lines where quote_id = $1;
+
+-- name: B2BQuoteByNumber :one
+select * from b2b.quotes where quote_number = $1;
+
+-- name: B2BQuoteForUpdate :one
+select * from b2b.quotes where quote_number = $1 for update;
+
+-- name: B2BQuoteLines :many
+select ql.*, p.name as product_name, p.slug as product_slug, v.name as variant_name, v.sku, l.price_kobo as list_price_kobo,
+       l.status as listing_status, s.type as seller_type,
+       coalesce((select sum(il.on_hand - il.reserved) from inventory.inventory_levels il
+                 where il.variant_id = l.variant_id and il.condition = l.condition and il.owner_seller_id = l.seller_id), 0)::int as available
+from b2b.quote_lines ql
+left join catalog.listings l on l.id = ql.listing_id
+left join catalog.product_variants v on v.id = l.variant_id
+left join catalog.products p on p.id = v.product_id
+left join sellers.sellers s on s.id = l.seller_id
+where ql.quote_id = $1 order by ql.id;
+
+-- name: B2BClaimQuote :one
+update b2b.quotes set assigned_to = $2, status = case when status = 'requested' then 'drafting' else status end
+where id = $1 returning *;
+
+-- name: B2BPriceQuote :one
+update b2b.quotes set delivery_fee_kobo = $2, valid_until = $3, staff_note = $4, total_kobo = $5, status = 'drafting'
+where id = $1 returning *;
+
+-- name: B2BSendQuote :one
+update b2b.quotes set status = 'sent', sent_by = $2, sent_at = now() where id = $1 and status = 'drafting' returning *;
+
+-- name: B2BDecideQuote :one
+update b2b.quotes set status = $2, decided_at = now(), decline_reason = $3 where id = $1 returning *;
+
+-- name: B2BLinkQuote :one
+update b2b.quotes set business_id = $2 where id = $1 and business_id is null returning *;
+
+-- name: B2BQuotesForBusiness :many
+select q.*, (select count(*) from b2b.quote_lines ql where ql.quote_id = q.id)::int as line_count,
+       coalesce((select o.order_number from sales.orders o where o.quote_id = q.id and o.status <> 'cancelled' limit 1), '')::text as order_number
+from b2b.quotes q where q.business_id = $1 order by q.created_at desc limit 100;
+
+-- name: B2BStaffQuotes :many
+select q.*, (select count(*) from b2b.quote_lines ql where ql.quote_id = q.id)::int as line_count,
+       b.legal_name as business_name, a.first_name as assignee_first_name, a.last_name as assignee_last_name,
+       coalesce((select o.order_number from sales.orders o where o.quote_id = q.id and o.status <> 'cancelled' limit 1), '')::text as order_number
+from b2b.quotes q
+left join b2b.businesses b on b.id = q.business_id
+left join identity.users a on a.id = q.assigned_to
+where (sqlc.narg('status')::text is null
+       or (sqlc.narg('status') = 'open' and q.status in ('requested', 'drafting'))
+       or q.status = sqlc.narg('status'))
+  and (sqlc.narg('assignee')::uuid is null or q.assigned_to = sqlc.narg('assignee'))
+  and (sqlc.narg('q')::text is null or q.quote_number = upper(sqlc.narg('q')) or b.legal_name ilike '%' || sqlc.narg('q') || '%'
+       or q.company_name ilike '%' || sqlc.narg('q') || '%' or q.contact_email = sqlc.narg('q'))
+order by (q.status = 'requested') desc, q.created_at desc
+limit 200;
+
+-- name: B2BExpireQuotes :many
+update b2b.quotes set status = 'expired', decided_at = now()
+where status = 'sent' and valid_until < (now() at time zone 'Africa/Lagos')::date
+returning *;
+
+-- ---- Credit and order approvals
+
+-- name: B2BCreditForUpdate :one
+select * from b2b.credit_accounts where business_id = $1 for update;
+
+-- name: B2BCreditUsed :one
+-- Credit in use: unpaid invoice balances plus on-account orders not yet invoiced.
+select (coalesce((select sum(i.total_kobo - i.amount_paid_kobo) from finance.invoices i
+                  where i.business_id = $1 and i.status in ('issued', 'partially_paid', 'overdue')), 0)
+      + coalesce((select sum(o.total_kobo) from sales.orders o
+                  join payments.payments p on p.order_id = o.id and p.provider = 'credit' and p.status = 'succeeded'
+                  where o.business_id = $1 and o.status not in ('cancelled', 'refunded')
+                    and not exists (select 1 from finance.invoices i where i.order_id = o.id)), 0))::bigint as used_kobo;
+
+-- name: B2BCreateApproval :exec
+insert into b2b.order_approvals (order_id, business_id, requested_by, provider, limit_kobo) values ($1, $2, $3, $4, $5);
+
+-- name: B2BApprovalForUpdate :one
+select a.*, o.order_number, o.total_kobo, o.status as order_status, o.payment_due_at
+from b2b.order_approvals a join sales.orders o on o.id = a.order_id
+where a.order_id = $1 and a.business_id = $2 for update of a;
+
+-- name: B2BDecideApproval :exec
+update b2b.order_approvals set status = $2, decided_by = $3, decided_at = now(), reason = $4 where order_id = $1 and status = 'pending';
+
+-- name: B2BApprovals :many
+select a.*, o.order_number, o.total_kobo, o.payment_due_at, u.first_name, u.last_name
+from b2b.order_approvals a
+join sales.orders o on o.id = a.order_id
+join identity.users u on u.id = a.requested_by
+where a.business_id = $1 and (sqlc.narg('status')::text is null or a.status = sqlc.narg('status'))
+order by a.created_at desc limit 100;
+
+-- name: B2BExpireApprovals :many
+update b2b.order_approvals a set status = 'expired', decided_at = now()
+from sales.orders o
+where o.id = a.order_id and a.status = 'pending' and (o.status <> 'pending_payment' or o.payment_due_at < now())
+returning a.order_id, a.business_id, a.requested_by;
+
+-- name: B2BReopenQuotes :many
+-- An accepted quote whose order lapsed unpaid (or was turned down by an approver) can be
+-- accepted again while its prices still hold.
+update b2b.quotes q set status = 'sent', decided_at = null
+where q.status = 'accepted' and q.valid_until >= (now() at time zone 'Africa/Lagos')::date
+  and not exists (select 1 from sales.orders o where o.quote_id = q.id and o.status <> 'cancelled')
+returning q.id;

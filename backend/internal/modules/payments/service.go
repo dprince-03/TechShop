@@ -136,8 +136,15 @@ func (s *Service) Intent(ctx context.Context, tx *uow.Tx, o store.SalesOrder, pr
 	if err != nil {
 		return p, httpx.DB(err, "payment")
 	}
-	if provider == StoreCredit { // settled at once; the order is marked paid in the same transaction
+	switch provider { // settled at once; the order is marked paid in the same transaction
+	case StoreCredit:
 		ref := "store-credit"
+		return tx.Q.PaymentsSetStatus(ctx, store.PaymentsSetStatusParams{ID: p.ID, Status: "succeeded", ProviderStatus: &ref})
+	case OnAccount:
+		if o.BusinessID == nil {
+			return p, httpx.Invalid("provider_unavailable", "Paying on account is for business buyers.")
+		}
+		ref := "on-account"
 		return tx.Q.PaymentsSetStatus(ctx, store.PaymentsSetStatusParams{ID: p.ID, Status: "succeeded", ProviderStatus: &ref})
 	}
 	return p, nil
@@ -146,6 +153,10 @@ func (s *Service) Intent(ctx context.Context, tx *uow.Tx, o store.SalesOrder, pr
 // StoreCredit is the "provider" for orders paid from the customer's store credit. For now it
 // pays the whole order or nothing (docs/plan.md 2026-10-23: split payments come later).
 const StoreCredit = "store_credit"
+
+// OnAccount is the "provider" for B2B orders on credit terms: the order is confirmed at once and
+// the business pays the invoice later. The b2b module checks the credit limit before this runs.
+const OnAccount = "credit"
 
 // holdStoreCredit locks the customer's credit account and checks it covers the order, so two
 // checkouts can't spend the same credit.
@@ -180,8 +191,11 @@ func (s *Service) Open(ctx context.Context, paymentID uuid.UUID) (sales.PaymentA
 	if err != nil {
 		return sales.PaymentAction{}, err
 	}
-	if p.Provider == StoreCredit {
+	switch p.Provider {
+	case StoreCredit:
 		return sales.PaymentAction{PaymentID: p.ID, Provider: p.Provider, Status: p.Status, Message: "Paid with your store credit."}, nil
+	case OnAccount:
+		return sales.PaymentAction{PaymentID: p.ID, Provider: p.Provider, Status: p.Status, Message: "Placed on your business account. We'll send the invoice."}, nil
 	}
 	prov, err := s.provider(p.Provider)
 	if err != nil {

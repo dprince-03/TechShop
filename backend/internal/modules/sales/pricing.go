@@ -39,7 +39,7 @@ type Line struct {
 
 	ListPriceKobo int64  `json:"listPriceKobo"`
 	UnitPriceKobo int64  `json:"unitPriceKobo"`
-	PriceSource   string `json:"priceSource" enum:"list,tier,flash"`
+	PriceSource   string `json:"priceSource" enum:"list,tier,flash,quote"`
 	GrossKobo     int64  `json:"grossKobo"`
 	DiscountKobo  int64  `json:"discountKobo"`
 	LineTotalKobo int64  `json:"lineTotalKobo"`

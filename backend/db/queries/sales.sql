@@ -267,3 +267,21 @@ update sales.orders set review_hold_at = $2, review_case_id = $3 where id = $1;
 
 -- name: SalesOrderByReviewCase :one
 select * from sales.orders where review_case_id = $1 for update;
+
+-- name: SalesListingLines :many
+-- Listings for an order at agreed prices (an accepted B2B quote): what checkout snapshots.
+select l.id as listing_id, l.price_kobo, l.condition, l.status as listing_status, l.fulfilled_by, l.seller_id, l.variant_id,
+       v.name as variant_name, v.sku, v.weight_grams, p.id as product_id, p.name as product_name, p.slug as product_slug, p.category_id,
+       s.display_name as seller_name, s.type as seller_type, s.status as seller_status
+from catalog.listings l
+join catalog.product_variants v on v.id = l.variant_id
+join catalog.products p on p.id = v.product_id
+join sellers.sellers s on s.id = l.seller_id
+where l.id = any(@ids::uuid[])
+order by l.id;
+
+-- name: SalesOrderNumberForQuote :one
+select order_number from sales.orders where quote_id = $1 order by (status = 'cancelled'), created_at desc limit 1;
+
+-- name: SalesSetPaymentDue :one
+update sales.orders set payment_due_at = $2 where id = $1 and status = 'pending_payment' returning *;

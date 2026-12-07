@@ -244,6 +244,13 @@ type CheckoutInput struct {
 	CouponCode string
 	PriceHash  string
 	Provider   string
+
+	// B2B (docs/plan.md 2026-12-07): the buying business, agreed lines instead of the cart, a
+	// longer payment window, and a hook run inside the checkout transaction.
+	BusinessID *uuid.UUID
+	Fixed      *FixedOrder
+	Within     Hook
+	HoldFor    time.Duration // how long a deferred order waits unpaid (Within decides to defer)
 }
 
 // Placed is the result of placing an order.
@@ -287,30 +294,41 @@ func (s *Service) PlaceOrder(ctx context.Context, in CheckoutInput) (*Placed, er
 	if ok, err := s.d.Limiter.Allow(ctx, checkoutLimit, in.UserID.String()); err == nil && !ok {
 		return nil, httpx.E(429, "rate_limited", "Too many checkout attempts. Please wait a few minutes.")
 	}
-	if in.Provider != "store_credit" && !contains(s.Pay.Providers(ctx), in.Provider) {
+	switch {
+	case in.Provider == "credit" && in.BusinessID == nil:
+		return nil, httpx.Invalid("provider_unavailable", "Paying on account is for business buyers.")
+	case in.Provider != "store_credit" && in.Provider != "credit" && !contains(s.Pay.Providers(ctx), in.Provider):
 		return nil, httpx.Invalid("provider_unavailable", "That payment method isn't available right now; please choose another.")
 	}
 	var out Placed
 	var paymentID uuid.UUID
+	deferred := false
 	err := s.d.Runner.Run(ctx, func(tx *uow.Tx) error {
-		cart, err := tx.Q.SalesGetUserCart(ctx, &in.UserID)
-		if err != nil {
-			return httpx.Invalid("cart_empty", "Your cart is empty.")
-		}
-		rows, err := tx.Q.SalesCartLines(ctx, cart.ID)
-		if err != nil {
-			return err
-		}
-		if len(rows) == 0 {
-			return httpx.Invalid("cart_empty", "Your cart is empty.")
-		}
 		addr, err := tx.Q.IdentityGetAddress(ctx, store.IdentityGetAddressParams{ID: in.AddressID, UserID: &in.UserID})
 		if err != nil {
 			return httpx.Invalid("bad_address", "Choose one of your saved addresses.")
 		}
-		qt, err := s.Price(ctx, tx.Q, rows, PriceInput{UserID: &in.UserID, Channel: in.Channel, ShipState: addr.StateCode, ShipLGA: deref(addr.Lga), CouponCode: in.CouponCode})
-		if err != nil {
-			return err
+		var cart store.SalesCart
+		var qt *Quote
+		if in.Fixed != nil {
+			if qt, err = s.fixedQuote(ctx, tx.Q, *in.Fixed); err != nil {
+				return err
+			}
+			qt.ShipState = addr.StateCode
+		} else {
+			if cart, err = tx.Q.SalesGetUserCart(ctx, &in.UserID); err != nil {
+				return httpx.Invalid("cart_empty", "Your cart is empty.")
+			}
+			rows, err := tx.Q.SalesCartLines(ctx, cart.ID)
+			if err != nil {
+				return err
+			}
+			if len(rows) == 0 {
+				return httpx.Invalid("cart_empty", "Your cart is empty.")
+			}
+			if qt, err = s.Price(ctx, tx.Q, rows, PriceInput{UserID: &in.UserID, Channel: in.Channel, ShipState: addr.StateCode, ShipLGA: deref(addr.Lga), CouponCode: in.CouponCode}); err != nil {
+				return err
+			}
 		}
 		if !qt.Purchasable {
 			// Stock taken by a concurrent checkout surfaces as out_of_stock (docs/orders-fulfilment.md §3).
@@ -321,7 +339,7 @@ func (s *Service) PlaceOrder(ctx context.Context, in CheckoutInput) (*Placed, er
 			}
 			return httpx.Conflict("cart_has_problems", "Some items can't be bought as they are: "+join(qt.Problems))
 		}
-		if qt.PriceHash != in.PriceHash {
+		if in.Fixed == nil && qt.PriceHash != in.PriceHash {
 			return httpx.Conflict("price_changed", "Prices or availability changed since you reviewed your order. Please check the new total.")
 		}
 
@@ -329,12 +347,30 @@ func (s *Service) PlaceOrder(ctx context.Context, in CheckoutInput) (*Placed, er
 		shipTo, _ := json.Marshal(map[string]any{"recipientName": addr.RecipientName, "phone": addr.Phone, "line1": addr.Line1, "line2": addr.Line2,
 			"landmark": addr.Landmark, "city": addr.City, "lga": addr.Lga, "stateCode": addr.StateCode, "latitude": addr.Latitude, "longitude": addr.Longitude})
 		phone := addr.Phone
-		hash := qt.PriceHash
-		order, err := tx.Q.SalesCreateOrder(ctx, store.SalesCreateOrderParams{Channel: in.Channel, CustomerUserID: &in.UserID, Status: "pending_payment",
+		var hash *string
+		if qt.PriceHash != "" {
+			hash = &qt.PriceHash
+		}
+		var quoteID *uuid.UUID
+		if in.Fixed != nil {
+			quoteID = &in.Fixed.QuoteID
+		}
+		order, err := tx.Q.SalesCreateOrder(ctx, store.SalesCreateOrderParams{Channel: in.Channel, CustomerUserID: &in.UserID, BusinessID: in.BusinessID, QuoteID: quoteID, Status: "pending_payment",
 			SubtotalKobo: qt.ItemsKobo - qt.VATKobo, DeliveryFeeKobo: qt.DeliveryKobo, DiscountKobo: qt.DiscountKobo, VatKobo: qt.VATKobo, TotalKobo: qt.TotalKobo,
-			ShipTo: shipTo, ContactPhone: &phone, PriceHash: &hash, PaymentDueAt: &due})
+			ShipTo: shipTo, ContactPhone: &phone, PriceHash: hash, PaymentDueAt: &due})
 		if err != nil {
 			return httpx.DB(err, "order")
+		}
+		if in.Within != nil { // before reserving: a deferred order holds its stock for longer
+			if deferred, err = in.Within(ctx, tx, order); err != nil {
+				return err
+			}
+			if deferred && in.HoldFor > 0 {
+				due = time.Now().Add(in.HoldFor)
+				if order, err = tx.Q.SalesSetPaymentDue(ctx, store.SalesSetPaymentDueParams{ID: order.ID, PaymentDueAt: &due}); err != nil {
+					return err
+				}
+			}
 		}
 		var reserve []inventory.ReserveLine
 		for _, g := range qt.Groups {
@@ -376,25 +412,26 @@ func (s *Service) PlaceOrder(ctx context.Context, in CheckoutInput) (*Placed, er
 		if err := tx.Q.SalesInsertHistory(ctx, store.SalesInsertHistoryParams{OrderID: order.ID, ToStatus: "pending_payment", ActorUserID: &in.UserID}); err != nil {
 			return err
 		}
-		pay, err := s.Pay.Intent(ctx, tx, order, in.Provider)
-		if err != nil {
-			return err
-		}
-		paymentID = pay.ID
-		if err := tx.Q.SalesSetCartStatus(ctx, store.SalesSetCartStatusParams{ID: cart.ID, Status: "converted"}); err != nil {
-			return err
-		}
-		tx.Emit("order", order.ID, "order.placed", map[string]any{"orderId": order.ID, "orderNumber": order.OrderNumber, "userId": in.UserID, "totalKobo": order.TotalKobo})
-		if pay.Status == "succeeded" { // store credit settles at once
-			if _, err := s.MarkPaid(ctx, tx, order.ID, pay, order.TotalKobo); err != nil {
+		if in.Fixed == nil {
+			if err := tx.Q.SalesSetCartStatus(ctx, store.SalesSetCartStatusParams{ID: cart.ID, Status: "converted"}); err != nil {
 				return err
 			}
 		}
+		tx.Emit("order", order.ID, "order.placed", map[string]any{"orderId": order.ID, "orderNumber": order.OrderNumber, "userId": in.UserID, "totalKobo": order.TotalKobo})
 		out = Placed{OrderID: order.ID, OrderNumber: order.OrderNumber, TotalKobo: order.TotalKobo, PaymentDueAt: due}
-		return nil
+		if deferred { // waiting for a business approver: no payment yet
+			return nil
+		}
+		paymentID, err = s.startPayment(ctx, tx, order, in.Provider)
+		return err
 	})
 	if err != nil {
 		return nil, err
+	}
+	if deferred {
+		out.Payment = PaymentAction{Provider: in.Provider, Status: "awaiting_approval",
+			Message: "This order is above your approval limit. An approver in your business has until " + out.PaymentDueAt.In(lagos).Format("Mon 15:04") + " to approve it; your items are held until then."}
+		return &out, nil
 	}
 	// Network call after commit: a provider failure leaves the order payable via retry.
 	act, err := s.Pay.Open(ctx, paymentID)
@@ -408,6 +445,40 @@ func (s *Service) PlaceOrder(ctx context.Context, in CheckoutInput) (*Placed, er
 }
 
 var lagos = time.FixedZone("WAT", 3600)
+
+// startPayment creates the payment inside the transaction; methods that settle at once (store
+// credit, a business's account) mark the order paid in the same transaction.
+func (s *Service) startPayment(ctx context.Context, tx *uow.Tx, o store.SalesOrder, provider string) (uuid.UUID, error) {
+	pay, err := s.Pay.Intent(ctx, tx, o, provider)
+	if err != nil {
+		return uuid.Nil, err
+	}
+	if pay.Status == "succeeded" {
+		if _, err := s.MarkPaid(ctx, tx, o.ID, pay, o.TotalKobo); err != nil {
+			return uuid.Nil, err
+		}
+	}
+	return pay.ID, nil
+}
+
+// PayApproved starts payment for an order a business approver has just approved (called inside
+// the approver's transaction). Opening a card or transfer payment happens after commit with
+// OpenPayment.
+func (s *Service) PayApproved(ctx context.Context, tx *uow.Tx, orderID uuid.UUID, provider string) (uuid.UUID, error) {
+	o, err := tx.Q.SalesGetOrderForUpdate(ctx, orderID)
+	if err != nil {
+		return uuid.Nil, err
+	}
+	if o.Status != "pending_payment" || o.PaymentDueAt == nil || time.Now().After(*o.PaymentDueAt) {
+		return uuid.Nil, httpx.Conflict("not_payable", "This order can't be paid any more.")
+	}
+	return s.startPayment(ctx, tx, o, provider)
+}
+
+// OpenPayment calls the provider for a payment created in a committed transaction.
+func (s *Service) OpenPayment(ctx context.Context, paymentID uuid.UUID) (PaymentAction, error) {
+	return s.Pay.Open(ctx, paymentID)
+}
 
 // ---- Payment outcomes (called by the payments module inside its transaction)
 
@@ -480,8 +551,11 @@ func (s *Service) afterPaid(ctx context.Context, tx *uow.Tx, o store.SalesOrder,
 		sl = append(sl, x)
 	}
 	from := ledger.Clearing(pay.Provider)
-	if pay.Provider == "store_credit" && o.CustomerUserID != nil {
+	switch {
+	case pay.Provider == "store_credit" && o.CustomerUserID != nil:
 		from = ledger.StoreCredit(*o.CustomerUserID)
+	case pay.Provider == "credit" && o.BusinessID != nil: // owed by the business until its invoice is paid
+		from = ledger.Receivable(*o.BusinessID)
 	}
 	if err := s.ledger.Sale(ctx, tx, pay.ID, o.ID, from, paid, o.DeliveryFeeKobo, paid-o.TotalKobo, sl); err != nil {
 		return err
@@ -566,6 +640,19 @@ func (s *Service) ExpireUnpaid(ctx context.Context, tx *uow.Tx, orderID uuid.UUI
 		return err
 	}
 	return s.cancelWhole(ctx, tx, o, "Payment not received in time", nil, false)
+}
+
+// CancelUnpaid cancels an order that is still waiting for payment (a business approver turned
+// it down): reservations, flash units and the coupon go back.
+func (s *Service) CancelUnpaid(ctx context.Context, tx *uow.Tx, orderID uuid.UUID, reason string, actor *uuid.UUID) error {
+	o, err := tx.Q.SalesGetOrderForUpdate(ctx, orderID)
+	if err != nil {
+		return err
+	}
+	if o.Status != "pending_payment" {
+		return httpx.Conflict("not_cancellable", "This order is no longer waiting for payment.")
+	}
+	return s.cancelWhole(ctx, tx, o, reason, actor, false)
 }
 
 // cancelWhole cancels every open fulfilment of an order. paid=true restocks committed stock;
