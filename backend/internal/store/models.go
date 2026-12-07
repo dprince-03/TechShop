@@ -207,6 +207,33 @@ type B2bBusiness struct {
 	AccountManagerID *uuid.UUID `json:"accountManagerId"`
 	CreatedAt        time.Time  `json:"createdAt"`
 	UpdatedAt        time.Time  `json:"updatedAt"`
+	Email            *string    `json:"email"`
+	Phone            *string    `json:"phone"`
+	StateCode        *string    `json:"stateCode"`
+	City             *string    `json:"city"`
+	AddressLine      *string    `json:"addressLine"`
+	CreatedBy        *uuid.UUID `json:"createdBy"`
+	VerifiedBy       *uuid.UUID `json:"verifiedBy"`
+	VerifiedAt       *time.Time `json:"verifiedAt"`
+	// Shown to the business when verification is refused or the account is suspended.
+	StatusReason *string `json:"statusReason"`
+}
+
+// [b2b] Invitations to join a business account (single-use link, 7 days, token hashed).
+type B2bBusinessInvite struct {
+	ID                uuid.UUID  `json:"id"`
+	BusinessID        uuid.UUID  `json:"businessId"`
+	Phone             *string    `json:"phone"`
+	Email             *string    `json:"email"`
+	Role              string     `json:"role"`
+	ApprovalLimitKobo *int64     `json:"approvalLimitKobo"`
+	TokenHash         []byte     `json:"tokenHash"`
+	InvitedBy         uuid.UUID  `json:"invitedBy"`
+	ExpiresAt         time.Time  `json:"expiresAt"`
+	AcceptedBy        *uuid.UUID `json:"acceptedBy"`
+	AcceptedAt        *time.Time `json:"acceptedAt"`
+	RevokedAt         *time.Time `json:"revokedAt"`
+	CreatedAt         time.Time  `json:"createdAt"`
 }
 
 // [b2b] Users who buy or approve for a business. Buyers above approval_limit_kobo need an approver.
@@ -220,16 +247,49 @@ type B2bBusinessMember struct {
 
 // [b2b] Pay-on-invoice credit for approved businesses (limit and payment term).
 type B2bCreditAccount struct {
-	ID         uuid.UUID  `json:"id"`
-	BusinessID uuid.UUID  `json:"businessId"`
-	LimitKobo  int64      `json:"limitKobo"`
-	Currency   string     `json:"currency"`
-	TermDays   int32      `json:"termDays"`
-	Status     string     `json:"status"`
-	ApprovedBy *uuid.UUID `json:"approvedBy"`
-	ApprovedAt *time.Time `json:"approvedAt"`
-	CreatedAt  time.Time  `json:"createdAt"`
-	UpdatedAt  time.Time  `json:"updatedAt"`
+	ID                 uuid.UUID  `json:"id"`
+	BusinessID         uuid.UUID  `json:"businessId"`
+	LimitKobo          int64      `json:"limitKobo"`
+	Currency           string     `json:"currency"`
+	TermDays           int32      `json:"termDays"`
+	Status             string     `json:"status"`
+	ApprovedBy         *uuid.UUID `json:"approvedBy"`
+	ApprovedAt         *time.Time `json:"approvedAt"`
+	CreatedAt          time.Time  `json:"createdAt"`
+	UpdatedAt          time.Time  `json:"updatedAt"`
+	RequestedLimitKobo *int64     `json:"requestedLimitKobo"`
+	ApplicationNote    *string    `json:"applicationNote"`
+	AppliedBy          *uuid.UUID `json:"appliedBy"`
+	ProposedLimitKobo  *int64     `json:"proposedLimitKobo"`
+	ProposedTermDays   *int32     `json:"proposedTermDays"`
+	ProposedBy         *uuid.UUID `json:"proposedBy"`
+	ProposedAt         *time.Time `json:"proposedAt"`
+	DecisionNote       *string    `json:"decisionNote"`
+	HoldReason         *string    `json:"holdReason"`
+	// True when the hold was placed by the dunning job (lifts itself once nothing is 30+ days overdue).
+	AutoHold bool `json:"autoHold"`
+}
+
+// [b2b] How much of a receipt paid which invoice.
+type B2bInvoiceAllocation struct {
+	ReceiptID  uuid.UUID `json:"receiptId"`
+	InvoiceID  uuid.UUID `json:"invoiceId"`
+	AmountKobo int64     `json:"amountKobo"`
+	CreatedAt  time.Time `json:"createdAt"`
+}
+
+// [b2b] Orders above the buyer's approval limit, waiting for an approver (24-hour proforma window).
+type B2bOrderApproval struct {
+	OrderID     uuid.UUID  `json:"orderId"`
+	BusinessID  uuid.UUID  `json:"businessId"`
+	RequestedBy uuid.UUID  `json:"requestedBy"`
+	Provider    string     `json:"provider"`
+	LimitKobo   int64      `json:"limitKobo"`
+	Status      string     `json:"status"`
+	DecidedBy   *uuid.UUID `json:"decidedBy"`
+	DecidedAt   *time.Time `json:"decidedAt"`
+	Reason      *string    `json:"reason"`
+	CreatedAt   time.Time  `json:"createdAt"`
 }
 
 // [b2b] B2B quote requests (from signed-in buyers or the public form) and the priced quotes sent back.
@@ -254,6 +314,13 @@ type B2bQuote struct {
 	ValidUntil      *time.Time `json:"validUntil"`
 	CreatedAt       time.Time  `json:"createdAt"`
 	UpdatedAt       time.Time  `json:"updatedAt"`
+	SentBy          *uuid.UUID `json:"sentBy"`
+	SentAt          *time.Time `json:"sentAt"`
+	DecidedAt       *time.Time `json:"decidedAt"`
+	DeclineReason   *string    `json:"declineReason"`
+	// Shown to the buyer with the priced quote.
+	StaffNote       *string `json:"staffNote"`
+	DeliveryFeeKobo *int64  `json:"deliveryFeeKobo"`
 }
 
 // [b2b] Requested items (listed or free text) and their quoted unit prices.
@@ -264,6 +331,20 @@ type B2bQuoteLine struct {
 	Description   string     `json:"description"`
 	Quantity      int32      `json:"quantity"`
 	UnitPriceKobo *int64     `json:"unitPriceKobo"`
+}
+
+// [b2b] Payments received from a business; unapplied_kobo is held on account for the next invoice.
+type B2bReceipt struct {
+	ID                uuid.UUID  `json:"id"`
+	BusinessID        uuid.UUID  `json:"businessId"`
+	Source            string     `json:"source"`
+	PaymentID         *uuid.UUID `json:"paymentId"`
+	Provider          string     `json:"provider"`
+	ProviderReference string     `json:"providerReference"`
+	AmountKobo        int64      `json:"amountKobo"`
+	UnappliedKobo     int64      `json:"unappliedKobo"`
+	Narration         *string    `json:"narration"`
+	ReceivedAt        time.Time  `json:"receivedAt"`
 }
 
 // [cars] Ownership and import documents, verified by staff. A listing goes active only with verified documents.
@@ -677,22 +758,25 @@ type FinanceCommissionRule struct {
 
 // [finance] B2B invoices (proforma or tax); on credit terms they are paid later against due_at.
 type FinanceInvoice struct {
-	ID             uuid.UUID  `json:"id"`
-	InvoiceNumber  string     `json:"invoiceNumber"`
-	BusinessID     uuid.UUID  `json:"businessId"`
-	OrderID        uuid.UUID  `json:"orderId"`
-	Kind           string     `json:"kind"`
-	IssuedAt       time.Time  `json:"issuedAt"`
-	DueAt          time.Time  `json:"dueAt"`
-	SubtotalKobo   int64      `json:"subtotalKobo"`
-	VatKobo        int64      `json:"vatKobo"`
-	TotalKobo      int64      `json:"totalKobo"`
-	AmountPaidKobo int64      `json:"amountPaidKobo"`
-	Currency       string     `json:"currency"`
-	Status         string     `json:"status"`
-	PdfFileID      *uuid.UUID `json:"pdfFileId"`
-	CreatedAt      time.Time  `json:"createdAt"`
-	UpdatedAt      time.Time  `json:"updatedAt"`
+	ID             uuid.UUID       `json:"id"`
+	InvoiceNumber  string          `json:"invoiceNumber"`
+	BusinessID     uuid.UUID       `json:"businessId"`
+	OrderID        uuid.UUID       `json:"orderId"`
+	Kind           string          `json:"kind"`
+	IssuedAt       time.Time       `json:"issuedAt"`
+	DueAt          time.Time       `json:"dueAt"`
+	SubtotalKobo   int64           `json:"subtotalKobo"`
+	VatKobo        int64           `json:"vatKobo"`
+	TotalKobo      int64           `json:"totalKobo"`
+	AmountPaidKobo int64           `json:"amountPaidKobo"`
+	Currency       string          `json:"currency"`
+	Status         string          `json:"status"`
+	PdfFileID      *uuid.UUID      `json:"pdfFileId"`
+	CreatedAt      time.Time       `json:"createdAt"`
+	UpdatedAt      time.Time       `json:"updatedAt"`
+	BillTo         json.RawMessage `json:"billTo"`
+	// Invoice reference number from NRS e-invoicing (MBS), once submission is in place.
+	Irn *string `json:"irn"`
 }
 
 // [finance] Chart of accounts: provider clearing, bank, revenue, VAT, refunds, one payable per seller, store credit per customer.
@@ -1884,19 +1968,20 @@ type PaymentsSettlementReport struct {
 
 // [payments] Pay-by-transfer accounts: one-time per order (exact amount, expires) or permanent per business.
 type PaymentsVirtualAccount struct {
-	ID            uuid.UUID  `json:"id"`
-	Provider      string     `json:"provider"`
-	AccountNumber string     `json:"accountNumber"`
-	BankName      string     `json:"bankName"`
-	OwnerType     string     `json:"ownerType"`
-	OrderID       *uuid.UUID `json:"orderId"`
-	BusinessID    *uuid.UUID `json:"businessId"`
-	ExpectedKobo  *int64     `json:"expectedKobo"`
-	ReceivedKobo  int64      `json:"receivedKobo"`
-	ExpiresAt     *time.Time `json:"expiresAt"`
-	Status        string     `json:"status"`
-	CreatedAt     time.Time  `json:"createdAt"`
-	UpdatedAt     time.Time  `json:"updatedAt"`
+	ID               uuid.UUID  `json:"id"`
+	Provider         string     `json:"provider"`
+	AccountNumber    string     `json:"accountNumber"`
+	BankName         string     `json:"bankName"`
+	OwnerType        string     `json:"ownerType"`
+	OrderID          *uuid.UUID `json:"orderId"`
+	BusinessID       *uuid.UUID `json:"businessId"`
+	ExpectedKobo     *int64     `json:"expectedKobo"`
+	ReceivedKobo     int64      `json:"receivedKobo"`
+	ExpiresAt        *time.Time `json:"expiresAt"`
+	Status           string     `json:"status"`
+	CreatedAt        time.Time  `json:"createdAt"`
+	UpdatedAt        time.Time  `json:"updatedAt"`
+	AccountReference *string    `json:"accountReference"`
 }
 
 // [personalisation] Joins a guest's anonymous history to their account at sign-in.

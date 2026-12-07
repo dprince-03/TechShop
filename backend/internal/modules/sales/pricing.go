@@ -39,7 +39,7 @@ type Line struct {
 
 	ListPriceKobo int64  `json:"listPriceKobo"`
 	UnitPriceKobo int64  `json:"unitPriceKobo"`
-	PriceSource   string `json:"priceSource" enum:"list,tier,flash"`
+	PriceSource   string `json:"priceSource" enum:"list,tier,flash,quote"`
 	GrossKobo     int64  `json:"grossKobo"`
 	DiscountKobo  int64  `json:"discountKobo"`
 	LineTotalKobo int64  `json:"lineTotalKobo"`
@@ -110,6 +110,14 @@ func (s *Service) Price(ctx context.Context, q *store.Queries, rows []store.Sale
 	}
 	qt := &Quote{ShipState: in.ShipState, Problems: []string{}, Lines: make([]Line, 0, len(rows)), Groups: []Group{}}
 	sort.Slice(rows, func(i, j int) bool { return rows[i].ListingID.String() < rows[j].ListingID.String() })
+	// Wholesale quantity breaks are for members of a verified business (docs/plan.md 2026-12-07).
+	trade := false
+	if in.Channel == "wholesale" && in.UserID != nil {
+		var err error
+		if trade, err = q.B2BIsTradeBuyer(ctx, *in.UserID); err != nil {
+			return nil, err
+		}
+	}
 
 	for _, r := range rows {
 		l := Line{CartItemID: r.ID, ListingID: r.ListingID, VariantID: r.VariantID, ProductID: r.ProductID, ProductName: r.ProductName, ProductSlug: r.ProductSlug,
@@ -125,8 +133,7 @@ func (s *Service) Price(ctx context.Context, q *store.Queries, rows []store.Sale
 		if r.SellerType == "first_party" {
 			l.FulfilledBy = "techshop"
 		}
-		// Wholesale quantity breaks are for business accounts only.
-		if in.Channel == "wholesale" {
+		if trade {
 			if tier, err := q.SalesTierPrice(ctx, store.SalesTierPriceParams{ListingID: r.ListingID, MinQuantity: r.Quantity}); err == nil && tier < l.UnitPriceKobo {
 				l.UnitPriceKobo, l.PriceSource = tier, "tier"
 			}

@@ -260,6 +260,9 @@ func seedCommerce(ctx context.Context, d *kit.Deps, out *Output,
 					return err
 				}
 			}
+			if len(tiers[p.Slug]) > 0 && fulfilled == "techshop" && out.Extra["tierListingId"] == "" {
+				out.Extra["tierListingId"] = l.ID.String()
+			}
 			if fulfilled == "techshop" {
 				qty := int32(30)
 				if p.Stock == "low-stock" {

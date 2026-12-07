@@ -830,3 +830,91 @@ M5 (after-sales, support, risk) is complete: backend, web, Seller Centre and bot
 - Paid out-of-warranty repairs (charged at the till; POS is M7).
 - Tracking when a seller collects a returned item at the hub.
 - A pending-customer reminder before auto-resolve.
+
+## 2026-12-07 — M6 (B2B) started: slices and decisions (branch feat/m6-b2b)
+
+Owner: "do m6". M6 = businesses, credit, quotes → orders → invoices (PDF), bank transfer and reserved accounts, purchasing (backend.md §9), plus the wholesale and staff screens they unlock. B2B stays web-only (mobile.md lists no B2B screens). Undecided rules are researched and decided here (standing instruction). No new dependencies: maroto (PDFs) was approved with the M0 package list.
+
+**Slices** (each tested and committed):
+1. **Business accounts:** register on the wholesale site (company details; the registering user becomes `admin`), staff verification (`business.view` + `business.quotes` holders verify; status `active`), members (admin invites `buyer` or `approver` with approval limits; same invite rules as seller teams: 7 days, single use, hash stored, bound to the invited phone or email). **Trade (tier) prices only for members of an active business** — today any wholesale visitor gets them, although the code comment says otherwise.
+2. **Quotes:** request from a signed-in member or the public form (anonymous quotes allowed, schema-changes.md #50; per-IP limit and honeypot like the contact form). Staff queue: claim, price each line (catalogue listing or free text), send with a validity date. The buyer accepts (becomes a `wholesale` order at the quoted prices, `quote_id` set) or declines. Sent quotes expire after their validity date (job).
+3. **Credit and approvals:** a business admin applies; a B2B account manager proposes a limit and term (`business.credit_request`); a finance manager approves (`business.credit_approve`, fresh MFA, approver ≠ proposer). Checkout gets **pay on account** (`provider = credit`) for approved accounts. Orders above a buyer's approval limit wait for an approver.
+4. **Invoices:** a tax invoice per business order, PDF via maroto, due date from the credit term (on account) or marked paid (prepaid). Dunning and credit hold (payments-finance.md §10).
+5. **Paying invoices:** by card or one-time transfer through the existing providers, and by transfer to the business's **Monnify reserved account**. Receipts are allocated to invoices.
+6. **Purchasing:** suppliers, purchase orders (draft → approval above a threshold → sent), goods receipts that put stock and serialised units in, with the IMEI blocklist check.
+7. **Screens:** wholesale (register, business account and members, quotes, credit, invoices and payment, checkout on account and approvals) and staff (B2B businesses, quotes, credit, receivables; purchasing).
+
+**Decisions:**
+- **Credit terms:** 7, 14, 30, 60 or 90 days (payments-finance.md §2 allows 7–90), default 30. Nigerian supplier practice uses 7/14/30-day deadlines and shorter cycles in high inflation (Wigmore Trading, wigmoretrading.com/how-commercial-debt-recovery-works-in-nigeria-for-b2b-suppliers-and-distributors); net 30 is the common default (shopify.com/blog/net-30-payment-terms). Limits are set by people, not by a formula.
+- **Available credit** = limit − unpaid invoice balances − on-account orders not yet invoiced. An order that doesn't fit is refused on account (the buyer can prepay). Credit hold is automatic at 30 days overdue and lifts when nothing is more than 30 days overdue; staff can also put an account on hold by hand.
+- **Dunning:** reminders at 3 days before due, on the due date, +7 and +14 (payments-finance.md §10), to the business admins, email and in-app. Unpaid invoices become `overdue` the day after the due date. Write-off needs `ledger.adjust` (★) and is later work.
+- **Buyer approval limits:** a buyer with a limit can place orders up to it; above it the order is placed but waits for an approver (or admin) for up to 24 hours, the B2B proforma window (payments-finance.md §2). Stock is held meanwhile. Rejected or expired → cancelled and stock released. Admins and approvers have no limit unless one is set.
+- **Tax invoice timing:** issued when the order is confirmed (placed on account, or paid). Nigerian VAT is due at the time of supply or invoice, and the sale journal is already posted then; issuing at dispatch (payments-finance.md §10) would put the invoice after the books. A proforma is the same PDF for an unpaid prepay order, rendered on request and not stored. B2B invoices show VAT (7.5 %) separately, extracted from VAT-inclusive prices as today.
+- **E-invoicing (NRS, formerly FIRS):** large taxpayers went live 1 Aug 2025, medium (₦1–5 bn turnover) 1 Jul 2026, small 1 Jul 2027 (KPMG 2026-02-18, kpmg.com/us/en/taxnewsflash/news/2026/02/nigeria-phased-rollout-e-invoicing-electronic-fiscal-system.html; Forvis Mazars NRS alert). Invoices must be cleared through an access-point provider before the buyer gets them. That needs TechShop's turnover band and a provider contract (owner), so invoices get a nullable `irn` column and the submission step is left for later.
+- **Reserved accounts:** Monnify `POST /api/v2/bank-transfer/reserved-accounts` needs a BVN or NIN (teamapt.atlassian.net Monnify "Reserve An Account (V2)"). A business admin gives a director's BVN or NIN once; it is sent to Monnify and **not stored** (NDPA data minimisation). Until then the business pays invoices by card or one-time transfer. Deposits are matched to the invoice number in the narration, else the oldest unpaid invoice; anything left over is held on the account and applied to the next invoice.
+- **Purchase order approval:** POs at or above `PURCHASE_APPROVAL_THRESHOLD_KOBO` (default ₦5,000,000) need `purchasing.approve` (★, approver ≠ creator, already a database check); smaller ones go straight to `sent`. Over-receipt above 5 % is refused (database check). Inventory and accounts-payable journals wait for finance's costing decision (orders-fulfilment.md §9); unit costs are recorded on serialised units now.
+- **Business admins and authenticators:** identity-access.md §3 requires TOTP for business admins. It is asked for when an admin manages members (invite, change, remove others), not to register or buy, the same way Seller Centre treats finance members. Credit applications and reserved accounts will ask for it too.
+
+## 2026-12-07 — M6 slices 2–3: quotes and business orders (decisions)
+
+- **Only TechShop's own listings can be quoted.** TechShop is the supplier on the wholesale site. Each quote line must be matched to an active TechShop listing before it is sent. An accepted quote becomes one TechShop fulfilment at the quoted (VAT-inclusive) prices plus the quoted delivery fee. No promotions or coupons apply on top.
+- **Quotes hold for at most 30 days** (naira prices move). Quotes past their date lapse in the hourly job. A quote whose order lapsed unpaid, or that an approver turned down, reopens while its date still holds.
+- **Public quote requests** need a name, an organisation and an email or phone. They are limited to 5 per IP per hour and 5 per address per day, with a honeypot field (same as the contact form). Staff link a public request to a business once it has registered, so its members can accept it.
+- **Approval hold:** an order above a buyer's limit waits 24 hours with its stock reserved, and nothing is charged until an approver decides. Nobody approves their own order. Approving starts payment: on account it is paid at once; by card or transfer the payment opens and the buyer can also pay from the order page. Rejecting cancels the order and releases the stock.
+- **Known limit:** after a late approval, a card or transfer payment must be completed in what is left of the 24 hours. If that turns out to be a problem, extend the hold on approval (inventory needs a "extend reservation" call).
+- **Pay on account** (`credit`) checks the credit line inside the checkout transaction, with the credit row locked so two orders can't both use the last of the limit. Credit in use = unpaid invoice balances + on-account orders not yet invoiced. The sale is posted against the business's receivable instead of a payment-provider clearing account.
+- **Cart checkout for businesses** is a separate endpoint (`POST /business/{id}/orders`) so the order carries the business, its approval rules and pay-on-account. The plain `/orders` endpoint stays for wholesale visitors without a business.
+
+## 2026-12-07 — M6 slice 3: credit terms (decisions)
+
+- **Two steps, two people:** a business admin (with an authenticator) applies; a B2B account manager (`business.credit_request`) proposes the limit and term; finance (`business.credit_approve`, step-up MFA) approves or declines. The approver can never be the proposer, and the database also refuses it. A changed limit or term on a live line goes through the same two steps, and the current terms stay until it is approved. Someone who approved the current terms can't propose the next change.
+- **Finance managers get read-only `business.view`** so they can see the business and its credit before approving. They still can't verify businesses or price quotes.
+- **Limits:** at least ₦10,000, at most ₦500,000,000 per line (typo guard). Terms are 7, 14, 30, 60 or 90 days.
+- **Holds:** finance can put a line on hold, suspend it, reinstate it, or close it. Closing needs nothing outstanding. On hold, pay-on-account is refused and card or transfer still work. The dunning job's automatic hold comes with invoices (slice 4).
+
+## 2026-12-07 — M6 slice 4: invoices and dunning (decisions)
+
+- **When:** a tax invoice is issued when a business order is paid (the `order.paid` event), once per order. On account, it is due after the line's credit term. Paid up front by card or transfer, it is issued already paid, for the business's VAT records.
+- **What's on it:** the buyer's legal name, CAC number, TIN, address and email are copied onto the invoice when it is issued. Later edits to the business don't change it. Totals are VAT-inclusive, with VAT shown separately (subtotal + VAT = total). Delivery is shown as its own line.
+- **Issuer details are placeholders** (`INVOICE_ISSUER_NAME/ADDRESS/TIN/RC`). TechShop's registered name, address, CAC number and TIN must be set before go-live; a tax invoice without the seller's TIN isn't valid for the buyer's VAT claim.
+- **PDF:** rendered on request with maroto (approved M0 package), not stored. Amounts read "NGN 1,234.00" because the built-in PDF fonts have no ₦ sign. A proforma is rendered on request for any of the business's orders still waiting for payment or approval.
+- **Cancelled orders:** an on-account invoice with nothing paid on it is voided. Invoices with money paid are left for credit notes, which come with receipts (slice 5).
+- **Dunning** runs hourly; each step is safe to repeat. Unpaid invoices go overdue after their due time. Reminders go out 3 days before, on, 7 days after and 14 days after the due date (Lagos dates), to admins in the app and by email to the accounts address. When any invoice is 30+ days overdue, the credit line goes on an automatic hold, which lifts by itself once nothing is that late. Holds placed by staff never lift automatically.
+- **Receivables:** staff see open invoices (overdue first) and an ageing report (current, 1–30, 31–60, 60+ days).
+
+## 2026-12-07 — M6 slice 5: paying invoices (decisions)
+
+- **Three ways to pay an invoice:**
+  - by card (Paystack or OPay);
+  - by one-time transfer account (Monnify), for the balance or part of it;
+  - by transfer into the business's own **permanent account** (a Monnify reserved account, any amount, any time).
+  - Each card or one-time payment is a payment row tied to the invoice, not an order, and is idempotent (`Idempotency-Key`). An unpaid invoice payment is cancelled 1 hour after its window. The invoice itself stays open.
+- **Every payment becomes a receipt:**
+  - **Matching:** a card or one-time payment goes to its own invoice first. A deposit goes first to any invoice whose number appears in the narration ("INV-000123", "inv 123"); everything else is paid oldest first.
+  - **Leftover:** whatever is left stays on the business's account and pays the next invoice. Money held on account doesn't raise the credit limit; credit in use is floored at zero.
+  - **Ledger:** Dr provider clearing, Cr the business's receivable (new journal kind `receipt`). A receivable in credit means money held on account.
+  - **Repeats:** a webhook delivered twice makes one receipt (the provider reference is unique).
+- **Automatic holds** lift as soon as a payment leaves nothing 30+ days overdue. Staff holds don't lift by themselves.
+- **Permanent account:**
+  - Opened by a business admin with an authenticator.
+  - Monnify needs a director's BVN or NIN. It is passed to Monnify and **never stored, logged or returned**; the audit records only which kind of ID was used.
+  - One account per business, Moniepoint MFB only (`preferredBanks: 50515`), with `accountReference = TSB-<businessId>`.
+  - Deposits arrive as `SUCCESSFUL_TRANSACTION` webhooks with `product.type = RESERVED_ACCOUNT` and are re-verified with the provider before use. A deposit into an unknown account goes on the reconciliation exceptions list (`unmatched_deposit`).
+  - **Sources:** Monnify "Reserve An Account (V2)" (teamapt.atlassian.net/wiki/spaces/MON/pages/289046549) and "Customer Reserved Account" (developers.monnify.com/docs/collections/customer-reserved-account).
+  - **Must confirm against the sandbox before go-live:** the webhook's `product` field shape, which comes from community SDKs rather than official docs.
+- **Still to do (next slice):** credit notes and refunds for on-account orders, and staff recording an offline payment (cheque or direct bank transfer) by hand.
+
+## 2026-12-07 — Mobile dependency audit: accepted risks until Expo SDK 58 (decision)
+
+The owner approved bringing the SDK 57 packages up to the patch versions expo-doctor expects, and running the non-breaking `npm audit fix`. Two findings remain. Fixing either one needs Expo SDK 58, so both are **accepted until that upgrade**:
+
+1. **`decode-uri-component` 0.2.2 (high), via `query-string` 7.1.3 in `expo-router`.**
+   - **Risk:** this ships in the apps. A deliberately malformed link with percent-encoding could freeze the app for the person who opens it (denial of service). It can't expose data or run code.
+   - **Why not forced:** there is no patched `query-string` 7.x. The patched `query-string` 9.4.2+ and `decode-uri-component` 0.5.1 are ES-module-only, and `expo-router` 57 loads them as CommonJS, so an npm `overrides` entry would most likely break routing.
+   - **Advisories:** GHSA-vcc3-ghjq-m6fr, GHSA-qr28-fpjm-wq7f.
+2. **`minimatch` 10.2.6 (moderate), via `@expo/fingerprint`.**
+   - **Risk:** build tooling only. It reads glob patterns we write ourselves.
+   - **Why not fixed:** no patched 10.x exists. npm's suggested fix (downgrade to Expo 52) is wrong.
+   - **Advisories:** GHSA-g3hv-75wg-m249, GHSA-c859-jr93-m5j4.
+
+**Action:** upgrade both apps to Expo SDK 58 (`expo-router` 58.0.34 or later) as a separate task, tested on both apps. Re-check `npm audit` after every Expo patch update.

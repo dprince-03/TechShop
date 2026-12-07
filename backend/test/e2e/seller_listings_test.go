@@ -85,8 +85,9 @@ func TestSellerListingsAndModeration(t *testing.T) {
 	expect(t, post(t, otherBase+listing+"/pause", other, nil), 404, "other seller pauses listing")
 	expect(t, get(t, base+"/"+listing, other), 404, "other seller uses this shop")
 
-	// A deep price cut sends a live listing back to review (bait-price guard).
-	cut := call(t, req{method: "PATCH", path: base + "/" + listing + "/price", token: tok, body: map[string]any{"price": 40_000_000}})
+	// A deep price cut sends a live listing back to review (bait-price guard). ₦150,000 stays
+	// far below the median even while payouts_test lists the same phone at ₦400,000 in parallel.
+	cut := call(t, req{method: "PATCH", path: base + "/" + listing + "/price", token: tok, body: map[string]any{"price": 15_000_000}})
 	expect(t, cut, 200, "price cut")
 	if cut.str("status") != "in_review" {
 		t.Fatalf("deep cut should go to review: %s", cut.Raw)

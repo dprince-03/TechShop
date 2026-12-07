@@ -77,9 +77,12 @@ type RefundResult struct {
 // WebhookEvent identifies one webhook.
 type WebhookEvent struct {
 	ID        string // provider event id (dedupe key)
-	Type      string // e.g. charge.success, charge.failed, refund.processed
+	Type      string // e.g. charge.success, charge.failed, refund.processed, deposit.reserved
 	Reference string
 }
+
+// DepositEvent is the shared event type for a transfer into a business's reserved account.
+const DepositEvent = "deposit.reserved"
 
 func hmacSHA512Hex(key, body []byte) string {
 	m := hmac.New(sha512.New, key)
@@ -96,10 +99,11 @@ type FakeState func(ctx context.Context, provider, reference string) (VerifyResu
 
 // Fake is a stand-in provider for local development and tests.
 type Fake struct {
-	name    string
-	secret  []byte
-	baseURL string
-	state   FakeState
+	name     string
+	secret   []byte
+	baseURL  string
+	state    FakeState
+	deposits FakeDeposits
 }
 
 // NewFake creates a fake provider.
@@ -180,6 +184,9 @@ type paystackEvent struct {
 		Channel   string      `json:"channel"`
 		Fees      int64       `json:"fees"`
 		PaidAt    *time.Time  `json:"paid_at"`
+		// Fake reserved-account deposits only.
+		AccountReference string `json:"account_reference"`
+		Narration        string `json:"narration"`
 	} `json:"data"`
 }
 
@@ -190,6 +197,9 @@ func parsePaystackShape(body []byte) (WebhookEvent, error) {
 	}
 	if e.Event == "" || e.Data.Reference == "" {
 		return WebhookEvent{}, errors.New("webhook: missing event or reference")
+	}
+	if e.Event == DepositEvent && e.Data.AccountReference == "" {
+		return WebhookEvent{}, errors.New("webhook: deposit without account_reference")
 	}
 	// Paystack has no event id: event type + transaction id + status is unique per delivery.
 	return WebhookEvent{ID: e.Event + ":" + e.Data.ID.String() + ":" + e.Data.Reference, Type: e.Event, Reference: e.Data.Reference}, nil

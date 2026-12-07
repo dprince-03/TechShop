@@ -152,5 +152,8 @@ func Run(ctx context.Context, d *kit.Deps, password string) (*Output, error) {
 	if err := seedCommerce(ctx, d, out, user, staff, password); err != nil {
 		return nil, err
 	}
+	if err := seedB2B(ctx, d, out, user, password); err != nil {
+		return nil, fmt.Errorf("b2b: %w", err)
+	}
 	return out, nil
 }

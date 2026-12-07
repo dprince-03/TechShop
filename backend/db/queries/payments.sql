@@ -149,3 +149,25 @@ order by updated_at limit 100;
 -- name: PaymentsLockAccount :one
 -- Locks a ledger account row so two checkouts can't spend the same store credit.
 select id from finance.ledger_accounts where code = $1 for update;
+
+-- name: PaymentsFakeLatestDeposit :one
+-- Development fake provider: the deposit it reported for a transaction reference.
+select payload from payments.payment_events
+where provider = $1 and payload -> 'data' ->> 'reference' = @reference::text and signature_valid and event_type = 'deposit.reserved'
+order by received_at desc limit 1;
+
+-- name: PaymentsCreateReservedAccount :one
+insert into payments.virtual_accounts (provider, account_number, bank_name, owner_type, business_id, account_reference)
+values ($1, $2, $3, 'business', $4, $5) returning *;
+
+-- name: PaymentsReservedAccountForBusiness :one
+select * from payments.virtual_accounts where owner_type = 'business' and business_id = $1 and status = 'active' order by created_at desc limit 1;
+
+-- name: PaymentsReservedAccountByReference :one
+select * from payments.virtual_accounts where account_reference = $1 and owner_type = 'business';
+
+-- name: PaymentsAddReceived :exec
+update payments.virtual_accounts set received_kobo = received_kobo + $2, updated_at = now() where id = $1;
+
+-- name: PaymentsReservedAccountByNumber :one
+select * from payments.virtual_accounts where account_number = $1 and owner_type = 'business';

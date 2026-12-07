@@ -22,7 +22,8 @@ type Config struct {
 	Port              string   `env:"PORT" envDefault:"8080"`
 	InternalAddr      string   `env:"INTERNAL_ADDR" envDefault:":8081"`
 	AppBaseURL        string   `env:"APP_BASE_URL" envDefault:"http://localhost:8080"`
-	SellerAppURL      string   `env:"SELLER_APP_URL" envDefault:"http://localhost:4104"` // Seller Centre, for links in emails and texts (team invites)
+	SellerAppURL      string   `env:"SELLER_APP_URL" envDefault:"http://localhost:4104"`    // Seller Centre, for links in emails and texts (team invites)
+	WholesaleAppURL   string   `env:"WHOLESALE_APP_URL" envDefault:"http://localhost:4103"` // wholesale site, for business invite and invoice links
 	LogLevel          string   `env:"LOG_LEVEL" envDefault:"info"`
 	TrustedProxies    []string `env:"TRUSTED_PROXIES" envSeparator:"," envDefault:"127.0.0.1"`
 	WorkerInProcess   bool     `env:"WORKER_IN_PROCESS" envDefault:"true"`
@@ -78,8 +79,13 @@ type Config struct {
 	DefaultCommissionBps      int           `env:"DEFAULT_COMMISSION_BPS" envDefault:"1000"`            // PLACEHOLDER (owner decision)
 	RefundApprovalThreshold   int64         `env:"REFUND_MANAGER_THRESHOLD_KOBO" envDefault:"50000000"` // ₦500,000
 	PayoutApprovalThreshold   int64         `env:"PAYOUT_APPROVAL_THRESHOLD_KOBO" envDefault:"5000000000"`
-	PayoutMinimumKobo         int64         `env:"PAYOUT_MINIMUM_KOBO" envDefault:"500000"`              // ₦5,000
-	LatePaymentPolicy         string        `env:"LATE_PAYMENT_POLICY" envDefault:"reinstate_or_refund"` // PLACEHOLDER (owner decision #57)
+	PurchaseApprovalThreshold int64         `env:"PURCHASE_APPROVAL_THRESHOLD_KOBO" envDefault:"500000000"` // ₦5,000,000
+	InvoiceIssuerName         string        `env:"INVOICE_ISSUER_NAME" envDefault:"TechShop"`               // PLACEHOLDER: registered company name
+	InvoiceIssuerAddress      string        `env:"INVOICE_ISSUER_ADDRESS" envDefault:""`                    // PLACEHOLDER
+	InvoiceIssuerTIN          string        `env:"INVOICE_ISSUER_TIN" envDefault:""`                        // PLACEHOLDER: printed on tax invoices
+	InvoiceIssuerRC           string        `env:"INVOICE_ISSUER_RC" envDefault:""`                         // PLACEHOLDER
+	PayoutMinimumKobo         int64         `env:"PAYOUT_MINIMUM_KOBO" envDefault:"500000"`                 // ₦5,000
+	LatePaymentPolicy         string        `env:"LATE_PAYMENT_POLICY" envDefault:"reinstate_or_refund"`    // PLACEHOLDER (owner decision #57)
 	DeliveryFeeTechShopKobo   int64         `env:"DELIVERY_FEE_TECHSHOP_KOBO" envDefault:"250000"`
 	DeliveryFeeVendorKobo     int64         `env:"DELIVERY_FEE_VENDOR_KOBO" envDefault:"350000"`
 	DeliveryFeeInterstateKobo int64         `env:"DELIVERY_FEE_INTERSTATE_KOBO" envDefault:"650000"`

@@ -748,3 +748,78 @@ Format: `### YYYY-MM-DD` heading, then one bullet per action.
   - Market 17/17, staff 20/20, seller 3/3.
   - Contract 46/46 on the second run. The first run failed one test: the staff suite had just used the same 30-second authenticator code.
   - All five web apps lint, typecheck and build. Mobile typechecks, lints and its tests pass. Shared package tests pass (api-client 5, bff 7).
+
+## 2026-12-07 — M6 slices 1–3 (branch feat/m6-b2b)
+
+- **Docker:** Docker Desktop's API returned 500 on every call, so the throwaway test stack ran on the system Docker engine (`DOCKER_CONTEXT=default`).
+- **Slice 1, business accounts:** migration 00038, b2b queries, `internal/modules/b2b` (register, verify, team, invites), seed business with admin, buyer and approver, trade prices only for verified businesses.
+  - Fixes found while testing: migration 00038 recreated indexes that 00005/00010/00014/00008 already had (removed); seeded business phones clashed with the rider's (moved to …4590–4592); B2B API type names clashed with sellers' in the OpenAPI schema (renamed with a `Business` prefix); an embedded path struct hid `businessId` from Huma (replaced by an explicit field).
+- **Slices 2–3, quotes and business orders:**
+  - b2b: quote request (member or public), staff queue, claim, price, send, close, link; accept (idempotent) and decline; order approvals; business cart checkout; hourly job (lapse approvals and quotes, reopen quotes).
+  - sales: checkout takes agreed lines (`FixedOrder`), the business, a hook run inside the transaction, and a hold window; new `CancelUnpaid`, `PayApproved`, `OpenPayment`.
+  - payments: `credit` (on account) settles at once; the sale posts against the business receivable.
+  - Templates: quote_sent, quote_closed, b2b_order_approval/approved/rejected.
+- **Flaky test fixed:** `TestSellerListingsAndModeration` cut the price to ₦400,000, the same price `payouts_test` lists that phone at in parallel. That pulled the median down, so the cut sometimes stopped counting as deep. `main` passed only because of timing. The cut is now ₦150,000.
+- **Verification (fresh stack):** backend e2e passes in full (197 s), including the new TestBusinessAccountAndTeam, TestTradePricesNeedVerifiedBusiness and TestQuotesAndApprovals; unit tests pass; golangci-lint 0 issues. `main` in a worktree also passed in full (242 s), to confirm the flaky test was pre-existing.
+
+## 2026-12-07 — M6 slice 3: credit terms
+
+- b2b: apply, propose, approve or decline, hold, suspend, close or reinstate. Business and staff endpoints. Templates credit_approved, credit_declined, credit_status.
+- rbac: `finance_manager` gains `business.view`.
+- **Fixed:** the dual-control check in migration 00038 used `approved_by is distinct from proposed_by`, which is false when both are empty, so every new application failed. It is now `approved_by is null or proposed_by is null or approved_by <> proposed_by`.
+- **Fixed:** the staff credit routes used `{id}`, which clashed with the existing `{businessId}` routes and stopped the router from starting.
+- **Verification (fresh stack):**
+  - TestCreditTerms passes, alongside TestQuotesAndApprovals, TestBusinessAccountAndTeam and TestTradePricesNeedVerifiedBusiness. It covers no credit, apply, dual control both ways, an on-account order paid at once, the credit limit, a hold, and closing while money is owed.
+  - The test database shows debit entries on `receivable:b2b:<business>` for the two on-account orders (₦600,000 and ₦200,000).
+  - Lint 0 issues; unit tests pass.
+
+## 2026-12-07 — M6 slice 4: invoices and dunning
+
+- **b2b:**
+  - Invoices are issued on `order.paid` and voided on `order.cancelled` (unpaid on-account invoices only).
+  - Business endpoints: list, detail, PDF, proforma. Staff endpoints: list, detail, PDF, ageing.
+  - Dunning runs in the hourly job.
+  - Dev-only `POST /dev/invoices/{number}/age/{days}` (development only, like `/dev/sla`) ages an invoice and runs dunning now.
+- **Config:** `INVOICE_ISSUER_NAME/ADDRESS/TIN/RC` added (placeholders), documented in `backend/.env.example`.
+- **Templates:** invoice_issued, invoice_paid, invoice_due, invoice_overdue (replacing the unused placeholders quote_ready and invoice_due).
+- **No dependency change:** maroto was already in go.mod. `go mod tidy` was tried and reverted to keep go.mod and go.sum unchanged.
+- **Verification:**
+  - TestInvoicesAndDunning (e2e) covers on-account invoices issued from the event; bill-to and VAT arithmetic; the PDF (`%PDF`, application/pdf); another business gets 404; staff receivables; a proforma for an order waiting for approval; 7 days overdue sends the "7 days overdue" email to the accounts address; 30+ days overdue puts credit on hold and refuses an on-account order; the ageing report.
+  - Unit tests: rendering and amount formatting. A sample PDF was rendered to an image and checked by eye.
+  - Full backend e2e passed on a fresh stack (241 s). The run before failed once in TestSellerTeam ("finance otp verify", code_invalid): a timing flake in reading the newest texted code. It passed alone and in the next full run.
+  - Lint 0 issues.
+
+## 2026-12-07 — M6 slice 5: paying invoices (actions)
+
+- **Migration 00038** adds the ledger journal kind `receipt`. The rewritten constraint keeps `trade_in` from 00035; the first draft lost it and broke trade-in acceptance, which the e2e run caught.
+- **Payments module** (`payments/invoices.go`):
+  - `InvoicePort`, implemented by b2b and set at wiring, so payments never imports b2b.
+  - Invoice payment intents. `apply` hands invoice payments to b2b instead of `sales.MarkPaid`.
+  - Expiry for stale invoice payments in the 10-minute sweep.
+  - Deposit events (`deposit.reserved`), verified with the provider before use.
+  - Monnify `CreateReserved` and `VerifyDeposit`. The fake provider can issue accounts and send deposits.
+- **Dev only:** `POST /dev/reserved/{account}/deposit?amount=&narration=` (fake providers only).
+- **B2B module** (`b2b/receipts.go`):
+  - Receipts, allocation to invoices, ledger posting, the payment-received notice and auto-hold release.
+  - Business endpoints: pay an invoice (idempotent), receipts, get and open the transfer account.
+  - Staff endpoint: a business's receipts.
+- **Template:** payment_received.
+- **No dependency change.**
+- **Verification:**
+  - TestInvoicePayments (e2e): an amount over the balance is refused; part-pay by card with an idempotent replay; the card webhook is applied; transfer account rules (buyer 403, BVN/NIN required, one per business, BVN never returned); a deposit naming an invoice pays it, then the rest; ₦10,000 stays on account; the hold lifts; an email to the accounts address; staff receipts; a repeated webhook makes no new receipt.
+  - Ledger checked in the local database: clearing:paystack ₦100,000, clearing:moniepoint ₦710,000, the business receivable at −₦10,000 (held on account).
+  - Unit test: allocation order and narration matching.
+  - Lint 0 issues. Full backend e2e passed on a fresh stack (241 s).
+
+## 2026-12-07 — Mobile: Expo patch versions and audit fix (actions)
+
+- **Why:** CI's "Expo doctor" failed on PR #10 (`feat/m6-b2b`, no mobile changes). Expo had published SDK 57 patch releases, so doctor flagged expo, expo-constants, expo-linking, expo-router and expo-splash-screen as behind.
+- **`npx expo install --fix`** in both apps:
+  - customer: expo 57.0.34, expo-linking 57.0.14, expo-router 57.0.32, expo-splash-screen 57.0.12;
+  - logistics: expo-location 57.0.24, expo-sqlite 57.0.7.
+- **New indirect package `2g` 1.0.1:** pulled in through `@expo/cli` → `@expo/ws-tunnel`. It is MIT-licensed, published by an Expo developer (GitHub `kitten`), and is dev tooling only.
+- **`npm audit fix`** (no `--force`, lockfile only): cross-spawn 7.1.2, ws 7.5.14, terser 5.51.4. Production audit went from 9 findings to 6. The 6 left come from two root causes, recorded as accepted risks in plan.md.
+- **Verification:**
+  - after a clean `npm ci`: `expo-doctor` 21/21 in every workspace; lint and typecheck clean; unit tests 9/9;
+  - `npx expo export --platform android` for the customer app built the production bundle (2.9 MB Hermes bytecode).
+- **Branch:** done on `chore/expo-sdk57-patches`, then cherry-picked into `feat/m6-b2b` (PR #10) at the owner's request, so M6 carries the fix.

@@ -1071,6 +1071,77 @@ func (q *Queries) SalesListingAvailable(ctx context.Context, id uuid.UUID) (int3
 	return available, err
 }
 
+const salesListingLines = `-- name: SalesListingLines :many
+select l.id as listing_id, l.price_kobo, l.condition, l.status as listing_status, l.fulfilled_by, l.seller_id, l.variant_id,
+       v.name as variant_name, v.sku, v.weight_grams, p.id as product_id, p.name as product_name, p.slug as product_slug, p.category_id,
+       s.display_name as seller_name, s.type as seller_type, s.status as seller_status
+from catalog.listings l
+join catalog.product_variants v on v.id = l.variant_id
+join catalog.products p on p.id = v.product_id
+join sellers.sellers s on s.id = l.seller_id
+where l.id = any($1::uuid[])
+order by l.id
+`
+
+type SalesListingLinesRow struct {
+	ListingID     uuid.UUID `json:"listingId"`
+	PriceKobo     int64     `json:"priceKobo"`
+	Condition     string    `json:"condition"`
+	ListingStatus string    `json:"listingStatus"`
+	FulfilledBy   string    `json:"fulfilledBy"`
+	SellerID      uuid.UUID `json:"sellerId"`
+	VariantID     uuid.UUID `json:"variantId"`
+	VariantName   string    `json:"variantName"`
+	Sku           string    `json:"sku"`
+	WeightGrams   *int32    `json:"weightGrams"`
+	ProductID     uuid.UUID `json:"productId"`
+	ProductName   string    `json:"productName"`
+	ProductSlug   string    `json:"productSlug"`
+	CategoryID    uuid.UUID `json:"categoryId"`
+	SellerName    string    `json:"sellerName"`
+	SellerType    string    `json:"sellerType"`
+	SellerStatus  string    `json:"sellerStatus"`
+}
+
+// Listings for an order at agreed prices (an accepted B2B quote): what checkout snapshots.
+func (q *Queries) SalesListingLines(ctx context.Context, ids []uuid.UUID) ([]SalesListingLinesRow, error) {
+	rows, err := q.db.Query(ctx, salesListingLines, ids)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []SalesListingLinesRow{}
+	for rows.Next() {
+		var i SalesListingLinesRow
+		if err := rows.Scan(
+			&i.ListingID,
+			&i.PriceKobo,
+			&i.Condition,
+			&i.ListingStatus,
+			&i.FulfilledBy,
+			&i.SellerID,
+			&i.VariantID,
+			&i.VariantName,
+			&i.Sku,
+			&i.WeightGrams,
+			&i.ProductID,
+			&i.ProductName,
+			&i.ProductSlug,
+			&i.CategoryID,
+			&i.SellerName,
+			&i.SellerType,
+			&i.SellerStatus,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const salesLiveFlashPrice = `-- name: SalesLiveFlashPrice :one
 select plp.promotion_id, plp.price_kobo, plp.stock_limit, plp.claimed, plp.per_user_limit
 from marketing.promotion_listing_prices plp
@@ -1296,6 +1367,17 @@ func (q *Queries) SalesOrderLines(ctx context.Context, orderID uuid.UUID) ([]Sal
 		return nil, err
 	}
 	return items, nil
+}
+
+const salesOrderNumberForQuote = `-- name: SalesOrderNumberForQuote :one
+select order_number from sales.orders where quote_id = $1 order by (status = 'cancelled'), created_at desc limit 1
+`
+
+func (q *Queries) SalesOrderNumberForQuote(ctx context.Context, quoteID *uuid.UUID) (string, error) {
+	row := q.db.QueryRow(ctx, salesOrderNumberForQuote, quoteID)
+	var order_number string
+	err := row.Scan(&order_number)
+	return order_number, err
 }
 
 const salesPaidOrdersCount = `-- name: SalesPaidOrdersCount :one
@@ -1866,6 +1948,48 @@ type SalesSetPackByParams struct {
 func (q *Queries) SalesSetPackBy(ctx context.Context, arg SalesSetPackByParams) error {
 	_, err := q.db.Exec(ctx, salesSetPackBy, arg.ID, arg.PackBy)
 	return err
+}
+
+const salesSetPaymentDue = `-- name: SalesSetPaymentDue :one
+update sales.orders set payment_due_at = $2 where id = $1 and status = 'pending_payment' returning id, order_number, channel, customer_user_id, business_id, quote_id, pos_shift_id, status, subtotal_kobo, delivery_fee_kobo, discount_kobo, vat_kobo, total_kobo, currency, ship_to, contact_phone, price_hash, payment_due_at, attributed_notification_id, placed_at, cancelled_at, created_at, updated_at, review_hold_at, review_case_id
+`
+
+type SalesSetPaymentDueParams struct {
+	ID           uuid.UUID  `json:"id"`
+	PaymentDueAt *time.Time `json:"paymentDueAt"`
+}
+
+func (q *Queries) SalesSetPaymentDue(ctx context.Context, arg SalesSetPaymentDueParams) (SalesOrder, error) {
+	row := q.db.QueryRow(ctx, salesSetPaymentDue, arg.ID, arg.PaymentDueAt)
+	var i SalesOrder
+	err := row.Scan(
+		&i.ID,
+		&i.OrderNumber,
+		&i.Channel,
+		&i.CustomerUserID,
+		&i.BusinessID,
+		&i.QuoteID,
+		&i.PosShiftID,
+		&i.Status,
+		&i.SubtotalKobo,
+		&i.DeliveryFeeKobo,
+		&i.DiscountKobo,
+		&i.VatKobo,
+		&i.TotalKobo,
+		&i.Currency,
+		&i.ShipTo,
+		&i.ContactPhone,
+		&i.PriceHash,
+		&i.PaymentDueAt,
+		&i.AttributedNotificationID,
+		&i.PlacedAt,
+		&i.CancelledAt,
+		&i.CreatedAt,
+		&i.UpdatedAt,
+		&i.ReviewHoldAt,
+		&i.ReviewCaseID,
+	)
+	return i, err
 }
 
 const salesSetReviewHold = `-- name: SalesSetReviewHold :exec
