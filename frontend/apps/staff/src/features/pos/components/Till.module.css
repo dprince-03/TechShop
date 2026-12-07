@@ -1,0 +1,60 @@
+/* Basket on the left, payment on the right from lg; stacked on smaller screens. */
+.till {
+  display: grid;
+  gap: var(--space-6);
+  align-items: start;
+}
+
+@media (min-width: 64rem) {
+  .till {
+    grid-template-columns: minmax(0, 1fr) 24rem;
+  }
+
+  .pay {
+    position: sticky;
+    top: var(--space-5);
+  }
+}
+
+.scan {
+  flex: 1 1 16rem;
+  min-width: 0;
+  font-size: var(--text-lg);
+}
+
+.lines {
+  list-style: none;
+  padding: 0;
+  margin: 0;
+  border-top: 1px solid var(--color-border);
+}
+
+.line {
+  display: flex;
+  justify-content: space-between;
+  gap: var(--space-4);
+  padding-block: var(--space-4);
+  border-bottom: 1px solid var(--color-border);
+}
+
+.units {
+  list-style: none;
+  padding: 0;
+  margin: 0;
+}
+
+.qty {
+  max-width: 6rem;
+}
+
+.total {
+  display: flex;
+  justify-content: space-between;
+  font-size: var(--text-2xl);
+  font-weight: 600;
+}
+
+.change {
+  font-size: var(--text-lg);
+  font-weight: 600;
+}

@@ -917,3 +917,70 @@ Format: `### YYYY-MM-DD` heading, then one bullet per action.
   - wholesale e2e 6/6; staff e2e 25/25 (all files);
   - TestPurchasing with the variant search passed (31 s);
   - web format check, lint 7/7, typecheck 7/7, build 5/5.
+
+## 2026-12-07 — M7 slice 1: POS backend
+
+- **Migration `00041_pos_sales.sql`:**
+  - adds `pos.pos_sales`, holding the tender, cash handed over and change, the slip reference and an optional customer phone;
+  - adds shift close fields and checks;
+  - adds one-open-shift indexes.
+- **Queries:** `db/queries/pos.sql`.
+- **`sales.RecordTillSale`:** writes the order (channel `pos`) inside the caller's transaction, then the collected fulfilment, the lines (one per scanned unit), the stock taken out of the store, a succeeded payment, and the sale journal.
+- **Module `internal/modules/pos`:** stores, tills (add, retire), shifts (open, current, list, detail, close with the variance journal), scan lookup (IMEI, serial, SKU, GTIN), idempotent sale and receipt. All types are prefixed `Pos` because Huma needs unique schema names.
+- **Helpers:** `httpx.IsUnique` and `httpx.IsForeignKey`, which give specific messages for known constraints.
+- **Seed hook:** `internal/seed/pos.go`.
+- **Regenerated:** `backend/api/openapi.yaml` (10 POS paths) and `shared/api-client` types.
+- **Fixes found while testing:**
+  - type name clash with `aftersales.Store` (seed panic);
+  - nullable names scanned into strings (500 on opening a shift);
+  - receipt line order.
+- **Verification (fresh local stack):**
+  - `TestPOS` passed. It covers:
+    - no-shift refusals;
+    - a cashier can't add a till;
+    - one shift per till and per cashier;
+    - IMEI and SKU lookup;
+    - not-enough-cash refusal;
+    - a cash sale with change;
+    - an idempotent replay;
+    - a unit sold twice, a phone without an IMEI, and more than the shelf holds;
+    - a card sale without a slip, and a reused slip;
+    - the blind-count view;
+    - the cashier can't close, and the manager closes with a ₦500 shortage;
+    - closing twice;
+    - a manager can't close their own shift;
+    - the trial balance stays balanced.
+  - The full backend e2e suite passed apart from a second run of `TestPOS` on the same database, which is expected because the seeded units were already sold. Go unit tests all passed.
+
+## 2026-12-07 — M7 slice 1: SMS receipt
+
+- **SMS receipt:** a till sale with a customer phone now queues a `pos_receipt` text in the sale's transaction. Its key is `order:<number>:pos_receipt:sms`, so a retry doesn't send it twice. The text gives the store, receipt number, total and tender.
+- **Test:** `TestPOS` waits for the text in the dev outbox. It passed on a fresh stack.
+
+## 2026-12-07 — M7 slice 1: staff POS screens
+
+- **`/pos`:**
+  - Without a shift: the open-shift form (a free till and the opening float) and the list of tills.
+  - With a shift: the till.
+    - Scan or type an IMEI, serial, SKU or barcode. Products sold in more than one condition ask which one.
+    - The basket has a quantity for plain items and one line per scanned unit.
+    - Payment is cash (amount handed over and the change) or card on the terminal (the slip reference, entered after approval), with an optional customer phone for the text receipt.
+    - The key for the sale stays the same on a retry and is renewed after a refusal.
+  - The shift's sales are listed below the till.
+- **`/pos/receipts/[number]`:** a printable receipt. A print stylesheet hides the portal around it.
+- **`/pos/shifts` and `/pos/shifts/[id]`** (`pos.close_shift`):
+  - open and closed shifts, with the drawer result;
+  - the blind-count close form;
+  - a warning instead of the form on the manager's own shift.
+- **`/pos/tills`:** add, retire and bring back tills.
+- **Live:** POS is marked live, and its preview sample data and milestone label are removed.
+- **Test:** `apps/staff/test/pos.test.ts` (2 tests).
+  - A cashier is refused a bad float, then opens a shift, looks up an IMEI and an unknown code, is refused short cash, sells a phone and an item, and the receipt shows the IMEI and change.
+  - The manager sees no expected cash before closing, closes with a count of 0, and sees the expected cash and the shortage.
+  - The manager is refused a till with no name, then adds one.
+- **Verification:**
+  - staff e2e 25/25 on a fresh stack, including the 2 POS tests;
+  - staff typecheck, lint and build pass;
+  - format check clean.
+  - Not done: a visual review in a browser.
+- Stack stopped; ports 8080 and 4101 to 4105 are free.

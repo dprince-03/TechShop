@@ -152,3 +152,16 @@ func constraintHint(name string) string {
 	}
 	return strings.ReplaceAll(name, "_", " ")
 }
+
+// IsUnique reports whether err is a unique violation of the named constraint or index, so a
+// caller can turn it into a specific message instead of the generic 409.
+func IsUnique(err error, constraint string) bool {
+	var pg *pgconn.PgError
+	return errors.As(err, &pg) && pg.Code == "23505" && pg.ConstraintName == constraint
+}
+
+// IsForeignKey reports whether err is a foreign-key violation.
+func IsForeignKey(err error) bool {
+	var pg *pgconn.PgError
+	return errors.As(err, &pg) && pg.Code == "23503"
+}

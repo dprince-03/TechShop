@@ -598,19 +598,6 @@ export const modules: Record<string, ModuleConfig> = {
       },
     ],
   },
-  pos: {
-    title: "Point of sale",
-    description: "In-store sales, tills and shift reports for physical shops.",
-    kpis: [
-      { label: "Shops", value: "—", note: "No shops set up" },
-      { label: "Tills", value: "—" },
-      { label: "Sales today", value: "—" },
-      { label: "Open shifts", value: "—" },
-    ],
-    tabs: [ALL],
-    columns: ["Shop", "Till", "Cashier", "Sales today", "Status"],
-    rows: [],
-  },
   hr: {
     title: "HR & staff",
     description: "Staff directory, departments and attendance.",

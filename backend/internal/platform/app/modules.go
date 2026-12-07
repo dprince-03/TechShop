@@ -16,6 +16,7 @@ import (
 	"github.com/dprince-03/techshop/backend/internal/modules/notify"
 	"github.com/dprince-03/techshop/backend/internal/modules/payments"
 	"github.com/dprince-03/techshop/backend/internal/modules/payouts"
+	"github.com/dprince-03/techshop/backend/internal/modules/pos"
 	"github.com/dprince-03/techshop/backend/internal/modules/purchasing"
 	"github.com/dprince-03/techshop/backend/internal/modules/reviews"
 	"github.com/dprince-03/techshop/backend/internal/modules/risk"
@@ -70,5 +71,5 @@ func buildModules(d *kit.Deps) []kit.Module {
 	sel := sellers.New(d, pay, n, cat, sl, wh, po, rv)     // payments: bank name enquiries; catalog: listing rules; wms: drop-off labels
 	as := aftersales.New(d, pay, inv, rk, n, led, lg, sel) // refunds through payments, restock through inventory, checks through risk
 	Mods = Registry{Notify: n, Identity: id, Catalog: cat, Inventory: inv, Ledger: led, Marketing: mk, Sales: sl, Payments: pay, Logistics: lg, WMS: wh, Sellers: sel, Returns: as, Risk: rk}
-	return []kit.Module{n, id, files.New(d), cat, inv, content.New(d), tracking.New(d), led, mk, sl, pay, lg, wh, rv, po, sel, as, rk, support.New(d, n, sel), b2b.New(d, n, sl, led, pay), purchasing.New(d, inv, rk)}
+	return []kit.Module{n, id, files.New(d), cat, inv, content.New(d), tracking.New(d), led, mk, sl, pay, lg, wh, rv, po, sel, as, rk, support.New(d, n, sel), b2b.New(d, n, sl, led, pay), purchasing.New(d, inv, rk), pos.New(d, sl, led, n)}
 }

@@ -40,6 +40,7 @@ var codeTemplates = map[string]map[string]string{
 		"sms":  "Your TechShop delivery code for {{.order}} is {{.code}}. Give it to the rider only when you have your parcel.",
 		"push": "Your delivery code for {{.order}} is {{.code}}.",
 	},
+	"pos_receipt":            {"sms": "Thank you for shopping at TechShop {{.store}}. Receipt {{.order}}: {{.total}} paid by {{.tender}}. Keep this text with your warranty."},
 	"order_delivered":        {"push": "{{.order}} was delivered. Enjoy! How was it? Leave a review."},
 	"order_cancelled":        {"push": "{{.order}} was cancelled: {{.reason}}. Any payment will be refunded.", "sms": "TechShop: {{.order}} was cancelled. Any payment will be refunded."},
 	"refund_processed":       {"push": "We've refunded {{.amount}} for {{.order}}.", "email": "We've refunded {{.amount}} for {{.order}}. It can take 3-5 working days to reach you."},

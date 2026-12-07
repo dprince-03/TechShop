@@ -176,7 +176,7 @@ export const moduleGroups: ModuleGroup[] = [
         href: "/pos",
         icon: "card",
         permission: "pos.sell",
-        live: false,
+        live: true,
       },
     ],
   },
