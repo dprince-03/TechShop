@@ -108,3 +108,11 @@ from purchasing.goods_receipts r
 join identity.users u on u.id = r.received_by
 where r.purchase_order_id = $1
 order by r.received_at;
+
+-- name: PurchasingFindVariants :many
+select v.id, v.sku, v.name as variant_name, v.is_serialised, p.name as product_name
+from catalog.product_variants v
+join catalog.products p on p.id = v.product_id
+where v.sku ilike sqlc.arg('q')::text || '%' or p.name ilike '%' || sqlc.arg('q')::text || '%'
+order by p.name, v.name
+limit 20;

@@ -145,8 +145,33 @@ export function createBff(app: string, audience: Audience) {
     await clearSession();
   }
 
+  /**
+   * Streams a PDF the API renders (invoices, proformas) as the signed-in user. `path` is an API
+   * path whose dynamic parts the caller has already validated and encoded.
+   */
+  async function pdf(path: string, filename: string): Promise<Response> {
+    const s = await getSession({ refresh: true });
+    if (!s) return new Response("Sign in to open this document.", { status: 401 });
+    const r = await fetch(new URL(path, config().apiUrl), {
+      headers: { Authorization: `Bearer ${s.accessToken}`, Accept: "application/pdf", ...(await clientHeaders()) },
+      cache: "no-store",
+    });
+    if (!r.ok || !r.headers.get("content-type")?.includes("application/pdf")) {
+      return new Response("This document isn’t available.", { status: r.status === 404 || r.status === 403 ? 404 : 502 });
+    }
+    return new Response(r.body, {
+      headers: {
+        "Content-Type": "application/pdf",
+        "Content-Disposition": `inline; filename="${filename.replace(/[^\w.-]/g, "")}"`,
+        "Cache-Control": "private, no-store",
+        "X-Content-Type-Options": "nosniff",
+      },
+    });
+  }
+
   return {
     config,
+    pdf,
     publicApi,
     clientApi,
     api,

@@ -5365,6 +5365,26 @@ export interface paths {
     patch?: never;
     trace?: never;
   };
+  "/api/v1/staff/purchasing/variants": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /**
+     * Find products to order by SKU (prefix) or product name
+     * @description Requires permission `purchasing.manage`.
+     */
+    get: operations["staffPurchasableVariants"];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
   "/api/v1/staff/returns": {
     parameters: {
       query?: never;
@@ -10563,6 +10583,12 @@ export interface components {
       sellerResponseAt: string | null;
       title: string | null;
       verified: boolean;
+    };
+    PurchasableVariant: {
+      id: string;
+      name: string;
+      serialised: boolean;
+      sku: string;
     };
     PurchaseOrder: {
       approvedBy?: string;
@@ -23361,6 +23387,38 @@ export interface operations {
         };
         content: {
           "application/json": components["schemas"]["Supplier"];
+        };
+      };
+      /** @description Error */
+      default: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+    };
+  };
+  staffPurchasableVariants: {
+    parameters: {
+      query?: {
+        q?: string;
+      };
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description OK */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json":
+            components["schemas"]["PurchasableVariant"][] | null;
         };
       };
       /** @description Error */

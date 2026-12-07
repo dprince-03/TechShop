@@ -249,6 +249,49 @@ func (q *Queries) PurchasingCreateSupplier(ctx context.Context, arg PurchasingCr
 	return i, err
 }
 
+const purchasingFindVariants = `-- name: PurchasingFindVariants :many
+select v.id, v.sku, v.name as variant_name, v.is_serialised, p.name as product_name
+from catalog.product_variants v
+join catalog.products p on p.id = v.product_id
+where v.sku ilike $1::text || '%' or p.name ilike '%' || $1::text || '%'
+order by p.name, v.name
+limit 20
+`
+
+type PurchasingFindVariantsRow struct {
+	ID           uuid.UUID `json:"id"`
+	Sku          string    `json:"sku"`
+	VariantName  string    `json:"variantName"`
+	IsSerialised bool      `json:"isSerialised"`
+	ProductName  string    `json:"productName"`
+}
+
+func (q *Queries) PurchasingFindVariants(ctx context.Context, q_ string) ([]PurchasingFindVariantsRow, error) {
+	rows, err := q.db.Query(ctx, purchasingFindVariants, q_)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []PurchasingFindVariantsRow{}
+	for rows.Next() {
+		var i PurchasingFindVariantsRow
+		if err := rows.Scan(
+			&i.ID,
+			&i.Sku,
+			&i.VariantName,
+			&i.IsSerialised,
+			&i.ProductName,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const purchasingGetSupplier = `-- name: PurchasingGetSupplier :one
 select id, name, rc_number, contact_name, email, phone, status, created_at, updated_at from purchasing.suppliers where id = $1
 `

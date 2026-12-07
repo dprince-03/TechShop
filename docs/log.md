@@ -883,3 +883,18 @@ Format: `### YYYY-MM-DD` heading, then one bullet per action.
   - Local database checked: risk cases name the IMEIs; 8 goods-receipt movements; weighted cost ₦15,000 over 42 units.
   - Lint 0; unit tests pass; full backend e2e passed on a fresh stack (302 s).
   - Web typecheck 7/7; API client tests 5/5; mobile typecheck clean.
+
+## 2026-12-07 — M6 slice 7 (part 1): staff B2B and purchasing screens (actions)
+
+- **Backend:** `GET /api/v1/staff/purchasing/variants?q=`, to find products by SKU prefix or name for new purchase orders. Spec and types regenerated. Added a check to TestPurchasing, but not run yet: the stack's API container was built before the change.
+- **Shared BFF:** `bff.pdf(path, filename)` streams API PDFs as the signed-in user (invoices).
+- **Staff app:**
+  - `/b2b`, with tabs for businesses, quotes, credit and receivables (ageing figures and open invoices);
+  - business page: details, verify/reject/suspend, account manager, credit (propose, decide, hold/suspend/close), members, money received, record cheque or bank transfer;
+  - quote page: request details, pricing form (list price and stock shown), take/send/close;
+  - invoice page, with a PDF route;
+  - `/purchasing`, with tabs for orders and suppliers (add, hold, retire); new purchase order (product search, lines, total); order page (submit, approve/reject, cancel, book a delivery with IMEIs).
+  - Form feedback now asks for the authenticator code when the API wants a step-up (no staff form did before).
+  - Preview sample data for b2b and purchasing removed.
+- **Verification:** web typecheck 7/7 and backend lint 0. **Not yet done:** the screens haven't been run in a browser or against the stack, and there are no staff e2e tests for them yet.
+- **Still to do for M6:** the wholesale customer screens (sign-in, account and team, quotes, credit, invoices and payment, transfer account, checkout on account, approvals), then the docs update and push.

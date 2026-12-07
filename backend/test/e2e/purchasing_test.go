@@ -22,6 +22,9 @@ func TestPurchasing(t *testing.T) {
 	expect(t, sup, 201, "add supplier")
 	expectCode(t, post(t, base+"/suppliers", lead, map[string]any{"name": "ikeja gadgets ltd " + stamp}), 409, "supplier_exists", "same name")
 	supplier := sup.str("id")
+	if found := get(t, base+"/variants?q=P21-", lead); !strings.Contains(string(found.Raw), tablet) {
+		t.Fatalf("variant search by SKU: %s", found.Raw)
+	}
 
 	// Small order (₦300,000): straight to the supplier.
 	small := post(t, base+"/orders", lead, map[string]any{"supplierId": supplier, "warehouseId": wh,

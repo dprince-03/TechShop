@@ -9115,6 +9115,23 @@ components:
         - sellerResponseAt
         - createdAt
       type: object
+    PurchasableVariant:
+      additionalProperties: false
+      properties:
+        id:
+          type: string
+        name:
+          type: string
+        serialised:
+          type: boolean
+        sku:
+          type: string
+      required:
+        - id
+        - sku
+        - name
+        - serialised
+      type: object
     PurchaseOrder:
       additionalProperties: false
       properties:
@@ -24761,6 +24778,40 @@ paths:
       security:
         - bearer: []
       summary: Put a supplier on hold, retire or reactivate it
+      tags:
+        - Staff · Purchasing
+  /api/v1/staff/purchasing/variants:
+    get:
+      description: Requires permission `purchasing.manage`.
+      operationId: staffPurchasableVariants
+      parameters:
+        - explode: false
+          in: query
+          name: q
+          schema:
+            maxLength: 60
+            minLength: 2
+            type: string
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                items:
+                  $ref: "#/components/schemas/PurchasableVariant"
+                type:
+                  - array
+                  - "null"
+          description: OK
+        default:
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problem"
+          description: Error
+      security:
+        - bearer: []
+      summary: Find products to order by SKU (prefix) or product name
       tags:
         - Staff · Purchasing
   /api/v1/staff/returns:

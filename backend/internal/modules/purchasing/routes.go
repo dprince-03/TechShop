@@ -66,6 +66,14 @@ type PurchaseOrderRow struct {
 	CreatedAt     time.Time `json:"createdAt"`
 }
 
+// PurchasableVariant is a product variant that can go on a purchase order.
+type PurchasableVariant struct {
+	ID         uuid.UUID `json:"id"`
+	SKU        string    `json:"sku"`
+	Name       string    `json:"name"`
+	Serialised bool      `json:"serialised"`
+}
+
 // Order returns a purchase order by number.
 func (s *Service) Order(ctx context.Context, number string) (PurchaseOrder, error) {
 	po, err := s.d.Q.PurchasingOrderByNumber(ctx, strings.ToUpper(strings.TrimSpace(number)))
@@ -131,6 +139,19 @@ func (s *Service) Routes(r *kit.Routes) {
 			return &struct{ Body Supplier }{out}, err
 		})
 
+	httpx.Register(g, op(httpx.Op{ID: "staffPurchasableVariants", Method: http.MethodGet, Path: "/api/v1/staff/purchasing/variants", Perm: "purchasing.manage",
+		Summary: "Find products to order by SKU (prefix) or product name"}),
+		func(ctx context.Context, in *struct {
+			Q string `query:"q" minLength:"2" maxLength:"60"`
+		}) (*struct{ Body []PurchasableVariant }, error) {
+			q := strings.NewReplacer("%", "", "_", "").Replace(strings.TrimSpace(in.Q))
+			rows, err := s.d.Q.PurchasingFindVariants(ctx, q)
+			out := make([]PurchasableVariant, len(rows))
+			for i, x := range rows {
+				out[i] = PurchasableVariant{ID: x.ID, SKU: x.Sku, Name: x.ProductName + " " + x.VariantName, Serialised: x.IsSerialised}
+			}
+			return &struct{ Body []PurchasableVariant }{out}, err
+		})
 	httpx.Register(g, op(httpx.Op{ID: "staffPurchaseOrders", Method: http.MethodGet, Path: "/api/v1/staff/purchasing/orders", Perm: "purchasing.view", Summary: "Purchase orders (newest first)"}),
 		func(ctx context.Context, in *struct {
 			Status     string `query:"status" enum:"draft,awaiting_approval,sent,partially_received,received,cancelled,"`

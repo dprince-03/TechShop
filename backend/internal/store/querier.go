@@ -719,6 +719,7 @@ type Querier interface {
 	PurchasingCreateReceipt(ctx context.Context, arg PurchasingCreateReceiptParams) (PurchasingGoodsReceipt, error)
 	// Purchasing: suppliers, purchase orders, goods receipts.
 	PurchasingCreateSupplier(ctx context.Context, arg PurchasingCreateSupplierParams) (PurchasingSupplier, error)
+	PurchasingFindVariants(ctx context.Context, q_ string) ([]PurchasingFindVariantsRow, error)
 	PurchasingGetSupplier(ctx context.Context, id uuid.UUID) (PurchasingSupplier, error)
 	PurchasingOrderByNumber(ctx context.Context, poNumber string) (PurchasingPurchaseOrder, error)
 	PurchasingOrderForUpdate(ctx context.Context, poNumber string) (PurchasingPurchaseOrder, error)
