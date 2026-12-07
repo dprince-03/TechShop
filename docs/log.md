@@ -951,3 +951,8 @@ Format: `### YYYY-MM-DD` heading, then one bullet per action.
     - a manager can't close their own shift;
     - the trial balance stays balanced.
   - The full backend e2e suite passed apart from a second run of `TestPOS` on the same database, which is expected because the seeded units were already sold. Go unit tests all passed.
+
+## 2026-12-07 — M7 slice 1: SMS receipt
+
+- **SMS receipt:** a till sale with a customer phone now queues a `pos_receipt` text in the sale's transaction. Its key is `order:<number>:pos_receipt:sms`, so a retry doesn't send it twice. The text gives the store, receipt number, total and tender.
+- **Test:** `TestPOS` waits for the text in the dev outbox. It passed on a fresh stack.

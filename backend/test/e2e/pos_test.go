@@ -5,6 +5,7 @@ package e2e
 import (
 	"strings"
 	"testing"
+	"time"
 )
 
 // sell posts a till sale with a fresh idempotency key.
@@ -62,6 +63,7 @@ func TestPOS(t *testing.T) {
 	if int64(s1.num("totalKobo")) != total || int64(s1.num("changeKobo")) != 500_000 || !strings.Contains(string(s1.Raw), `"unit":"`+imei1+`"`) {
 		t.Fatalf("cash receipt: %s", s1.Raw)
 	}
+	waitForText(t, "+2348031234501", "Receipt "+s1.str("number"))
 	again := call(t, req{method: "POST", path: "/api/v1/staff/pos/sales", token: cashier, headers: map[string]string{"Idempotency-Key": key}, body: body})
 	if again.Status != 201 || again.str("number") != s1.str("number") || again.Header.Get("Idempotent-Replayed") != "true" {
 		t.Fatalf("replay: %d %s", again.Status, again.Raw)
@@ -112,4 +114,20 @@ func TestPOS(t *testing.T) {
 		t.Fatalf("closed shift not listed: %s", list.Raw)
 	}
 	trialBalanced(t)
+}
+
+// waitForText waits for a text message to a phone that contains the given words.
+func waitForText(t *testing.T, phone, about string) {
+	t.Helper()
+	deadline := time.Now().Add(20 * time.Second)
+	for time.Now().Before(deadline) {
+		for _, m := range get(t, "/dev/messages?to="+urlEncode(phone), "").List {
+			payload, _ := m.(map[string]any)["payload"].(map[string]any)
+			if body, _ := payload["body"].(string); strings.Contains(body, about) {
+				return
+			}
+		}
+		time.Sleep(300 * time.Millisecond)
+	}
+	t.Fatalf("no %q text to %s", about, phone)
 }

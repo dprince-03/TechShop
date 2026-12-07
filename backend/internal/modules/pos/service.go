@@ -13,6 +13,7 @@ import (
 	"github.com/jackc/pgx/v5"
 
 	"github.com/dprince-03/techshop/backend/internal/modules/ledger"
+	"github.com/dprince-03/techshop/backend/internal/modules/notify"
 	"github.com/dprince-03/techshop/backend/internal/modules/sales"
 	"github.com/dprince-03/techshop/backend/internal/platform/httpx"
 	"github.com/dprince-03/techshop/backend/internal/platform/jobs"
@@ -20,6 +21,7 @@ import (
 	"github.com/dprince-03/techshop/backend/internal/platform/outbox"
 	"github.com/dprince-03/techshop/backend/internal/platform/uow"
 	"github.com/dprince-03/techshop/backend/internal/store"
+	"github.com/dprince-03/techshop/backend/pkg/money"
 	"github.com/dprince-03/techshop/backend/pkg/validate"
 )
 
@@ -35,11 +37,12 @@ type Service struct {
 	d      *kit.Deps
 	sales  *sales.Service
 	ledger *ledger.Service
+	notify *notify.Service
 }
 
 // New builds the module.
-func New(d *kit.Deps, sl *sales.Service, led *ledger.Service) *Service {
-	return &Service{d: d, sales: sl, ledger: led}
+func New(d *kit.Deps, sl *sales.Service, led *ledger.Service, n *notify.Service) *Service {
+	return &Service{d: d, sales: sl, ledger: led, notify: n}
 }
 
 // Name implements kit.Module.
@@ -559,6 +562,14 @@ func (s *Service) Sell(ctx context.Context, key string, in PosSaleInput) (*PosSa
 			return httpx.DB(err, "sale")
 		}
 		number = o.OrderNumber
+		if phone != nil { // the receipt by text, when the customer gave a number
+			tender := map[string]string{"cash": "cash", "card_terminal": "card"}[in.Tender]
+			if err := s.notify.Send(ctx, tx, notify.Msg{To: *phone, Channel: "sms", Category: notify.CatOrders, Template: "pos_receipt",
+				Data: map[string]any{"store": info.StoreName, "order": o.OrderNumber, "total": money.Format(o.TotalKobo), "tender": tender},
+				Key:  "order:" + o.OrderNumber + ":pos_receipt:sms"}); err != nil {
+				return err
+			}
+		}
 		return tx.Audit("pos.sale", "order", o.ID.String(), map[string]any{"number": o.OrderNumber, "totalKobo": o.TotalKobo, "tender": in.Tender, "shiftId": shiftID})
 	})
 	if err != nil {
