@@ -5,7 +5,10 @@ import { Status, Table, humanise } from "@techshop/ui/components";
 
 import { PageHead } from "@/components/PageHead";
 import { Tabs } from "@/components/Tabs";
-import { SupplierForm, SupplierStatus } from "@/features/purchasing/components/SupplierControls";
+import {
+  SupplierForm,
+  SupplierStatus,
+} from "@/features/purchasing/components/SupplierControls";
 import { listOrders, listSuppliers } from "@/features/purchasing/server";
 import { poTone } from "@/features/purchasing/status";
 import { can, requireStaff } from "@/features/session/server";
@@ -31,7 +34,9 @@ const FILTERS: [string, string][] = [
 export default async function PurchasingPage(props: PageProps<"/purchasing">) {
   await connection();
   const sp = await props.searchParams;
-  const tab = TABS.some((t) => t.key === param(sp.tab)) ? param(sp.tab)! : "orders";
+  const tab = TABS.some((t) => t.key === param(sp.tab))
+    ? param(sp.tab)!
+    : "orders";
   const me = await requireStaff("purchasing.view");
   const manage = can(me, "purchasing.manage");
   return (
@@ -47,8 +52,16 @@ export default async function PurchasingPage(props: PageProps<"/purchasing">) {
           ) : null
         }
       />
-      <Tabs label="Purchasing sections" current={tab} items={TABS.map((t) => ({ ...t, href: `/purchasing?tab=${t.key}` }))} />
-      {tab === "orders" ? <Orders status={param(sp.status) ?? ""} /> : <Suppliers manage={manage} />}
+      <Tabs
+        label="Purchasing sections"
+        current={tab}
+        items={TABS.map((t) => ({ ...t, href: `/purchasing?tab=${t.key}` }))}
+      />
+      {tab === "orders" ? (
+        <Orders status={param(sp.status) ?? ""} />
+      ) : (
+        <Suppliers manage={manage} />
+      )}
     </div>
   );
 }
@@ -74,13 +87,25 @@ async function Orders({ status }: { status: string }) {
         rows={rows}
         rowKey={(o) => o.number}
         href={(o) => `/purchasing/${o.number}`}
-        empty={{ title: "No purchase orders", body: "Raise one with “New purchase order”." }}
+        empty={{
+          title: "No purchase orders",
+          body: "Raise one with “New purchase order”.",
+        }}
         columns={[
           { label: "PO", cell: (o) => o.number },
           { label: "Supplier", cell: (o) => o.supplierName },
           { label: "Deliver to", cell: (o) => o.warehouseName },
-          { label: "Status", cell: (o) => <Status label={humanise(o.status)} tone={poTone(o.status)} /> },
-          { label: "Total", numeric: true, cell: (o) => formatKobo(o.totalKobo) },
+          {
+            label: "Status",
+            cell: (o) => (
+              <Status label={humanise(o.status)} tone={poTone(o.status)} />
+            ),
+          },
+          {
+            label: "Total",
+            numeric: true,
+            cell: (o) => formatKobo(o.totalKobo),
+          },
           { label: "Raised", cell: (o) => formatDate(o.createdAt) },
         ]}
       />
@@ -96,13 +121,44 @@ async function Suppliers({ manage }: { manage: boolean }) {
         caption="Suppliers"
         rows={rows}
         rowKey={(s) => s.id}
-        empty={{ title: "No suppliers yet", body: "Add the companies TechShop buys stock from." }}
+        empty={{
+          title: "No suppliers yet",
+          body: "Add the companies TechShop buys stock from.",
+        }}
         columns={[
           { label: "Supplier", cell: (s) => s.name },
           { label: "RC number", cell: (s) => s.rcNumber ?? "—" },
-          { label: "Contact", cell: (s) => [s.contactName, s.phone, s.email].filter(Boolean).join(" · ") || "—" },
-          { label: "Status", cell: (s) => <Status label={humanise(s.status)} tone={s.status === "active" ? "success" : s.status === "on_hold" ? "warning" : "neutral"} /> },
-          ...(manage ? [{ label: "Change", cell: (s: (typeof rows)[number]) => <SupplierStatus id={s.id} status={s.status} /> }] : []),
+          {
+            label: "Contact",
+            cell: (s) =>
+              [s.contactName, s.phone, s.email].filter(Boolean).join(" · ") ||
+              "—",
+          },
+          {
+            label: "Status",
+            cell: (s) => (
+              <Status
+                label={humanise(s.status)}
+                tone={
+                  s.status === "active"
+                    ? "success"
+                    : s.status === "on_hold"
+                      ? "warning"
+                      : "neutral"
+                }
+              />
+            ),
+          },
+          ...(manage
+            ? [
+                {
+                  label: "Change",
+                  cell: (s: (typeof rows)[number]) => (
+                    <SupplierStatus id={s.id} status={s.status} />
+                  ),
+                },
+              ]
+            : []),
         ]}
       />
       {manage ? (

@@ -7,7 +7,10 @@ import { Status, Table, humanise } from "@techshop/ui/components";
 
 import { Details } from "@/components/Details";
 import { PageHead } from "@/components/PageHead";
-import { PricingForm, QuoteActions } from "@/features/b2b/components/QuoteControls";
+import {
+  PricingForm,
+  QuoteActions,
+} from "@/features/b2b/components/QuoteControls";
 import { quoteDetail } from "@/features/b2b/server";
 import { statusTone } from "@/features/b2b/status";
 import { can, requireStaff } from "@/features/session/server";
@@ -15,14 +18,21 @@ import { formatDate, formatDateTime, formatKobo } from "@/lib/format";
 
 export const metadata = { title: "Quote | TechShop Staff" };
 
-const lagosDate = (d: Date) => new Intl.DateTimeFormat("en-CA", { timeZone: "Africa/Lagos" }).format(d);
+/** A Lagos calendar date (YYYY-MM-DD) `days` from now: today, or a default quote expiry. */
+const lagosDateIn = (days: number) =>
+  new Intl.DateTimeFormat("en-CA", { timeZone: "Africa/Lagos" }).format(
+    new Date(Date.now() + days * 86_400_000),
+  );
 
-export default async function QuotePage(props: PageProps<"/b2b/quotes/[number]">) {
+export default async function QuotePage(
+  props: PageProps<"/b2b/quotes/[number]">,
+) {
   await connection();
   const me = await requireStaff("business.view");
   const { number } = await props.params;
   const q = await quoteDetail(number).catch((e) => {
-    if (e instanceof ApiError && (e.status === 404 || e.status === 422)) notFound();
+    if (e instanceof ApiError && (e.status === 404 || e.status === 422))
+      notFound();
     throw e;
   });
   const open = q.status === "requested" || q.status === "drafting";
@@ -33,7 +43,8 @@ export default async function QuotePage(props: PageProps<"/b2b/quotes/[number]">
         title={`Quote ${q.number}`}
         description={
           <>
-            <Status label={humanise(q.status)} tone={statusTone(q.status)} /> · {q.businessName ?? q.companyName ?? q.contactName} · requested{" "}
+            <Status label={humanise(q.status)} tone={statusTone(q.status)} /> ·{" "}
+            {q.businessName ?? q.companyName ?? q.contactName} · requested{" "}
             {formatDateTime(q.createdAt)}
           </>
         }
@@ -45,9 +56,27 @@ export default async function QuotePage(props: PageProps<"/b2b/quotes/[number]">
           </h2>
           <Details
             items={[
-              ["Business", q.businessId ? <Link className="link" href={`/b2b/businesses/${q.businessId}`}>{q.businessName}</Link> : undefined],
-              ["Company (not registered)", q.businessId ? undefined : q.companyName],
-              ["Contact", [q.contactName, q.contactPhone, q.contactEmail].filter(Boolean).join(" · ")],
+              [
+                "Business",
+                q.businessId ? (
+                  <Link
+                    className="link"
+                    href={`/b2b/businesses/${q.businessId}`}
+                  >
+                    {q.businessName}
+                  </Link>
+                ) : undefined,
+              ],
+              [
+                "Company (not registered)",
+                q.businessId ? undefined : q.companyName,
+              ],
+              [
+                "Contact",
+                [q.contactName, q.contactPhone, q.contactEmail]
+                  .filter(Boolean)
+                  .join(" · "),
+              ],
               ["Deliver to", q.deliveryState],
               ["Needed by", q.neededBy ? formatDate(q.neededBy) : undefined],
               ["VAT invoice", q.needsVatInvoice ? "Yes" : "No"],
@@ -64,17 +93,39 @@ export default async function QuotePage(props: PageProps<"/b2b/quotes/[number]">
           <Details
             items={[
               ["Items", q.itemsKobo ? formatKobo(q.itemsKobo) : undefined],
-              ["Delivery", q.deliveryFeeKobo !== undefined && q.totalKobo ? formatKobo(q.deliveryFeeKobo) : undefined],
+              [
+                "Delivery",
+                q.deliveryFeeKobo !== undefined && q.totalKobo
+                  ? formatKobo(q.deliveryFeeKobo)
+                  : undefined,
+              ],
               ["VAT included", q.vatKobo ? formatKobo(q.vatKobo) : undefined],
-              ["Total", q.totalKobo ? <strong className="tabular-nums">{formatKobo(q.totalKobo)}</strong> : "Not priced yet"],
-              ["Valid until", q.validUntil ? formatDate(q.validUntil) : undefined],
+              [
+                "Total",
+                q.totalKobo ? (
+                  <strong className="tabular-nums">
+                    {formatKobo(q.totalKobo)}
+                  </strong>
+                ) : (
+                  "Not priced yet"
+                ),
+              ],
+              [
+                "Valid until",
+                q.validUntil ? formatDate(q.validUntil) : undefined,
+              ],
               ["Sent", q.sentAt ? formatDateTime(q.sentAt) : undefined],
               ["Order", q.orderNumber],
               ["Why declined or closed", q.declineReason],
             ]}
           />
           {can(me, "business.quotes") ? (
-            <QuoteActions number={q.number} status={q.status} assigned={Boolean(q.assignedTo)} priced={q.status === "drafting" && Boolean(q.totalKobo)} />
+            <QuoteActions
+              number={q.number}
+              status={q.status}
+              assigned={Boolean(q.assignedTo)}
+              priced={q.status === "drafting" && Boolean(q.totalKobo)}
+            />
           ) : null}
         </section>
       </div>
@@ -86,14 +137,16 @@ export default async function QuotePage(props: PageProps<"/b2b/quotes/[number]">
           </h2>
           <PricingForm
             number={q.number}
-            minDate={lagosDate(new Date())}
+            minDate={lagosDateIn(0)}
             deliveryFeeKobo={q.deliveryFeeKobo}
-            validUntil={q.validUntil ?? lagosDate(new Date(Date.now() + 7 * 86_400_000))}
+            validUntil={q.validUntil ?? lagosDateIn(7)}
             staffNote={q.staffNote}
             lines={lines.map((l) => ({
               listingId: l.listingId,
               description: l.description,
-              name: l.productName ? `${l.productName}${l.variantName ? ` ${l.variantName}` : ""}` : (l.description ?? "Requested item"),
+              name: l.productName
+                ? `${l.productName}${l.variantName ? ` ${l.variantName}` : ""}`
+                : (l.description ?? "Requested item"),
               sku: l.sku,
               quantity: l.quantity,
               available: l.available,
@@ -113,11 +166,27 @@ export default async function QuotePage(props: PageProps<"/b2b/quotes/[number]">
             rows={lines}
             rowKey={(l) => l.id}
             columns={[
-              { label: "Item", cell: (l) => (l.productName ? `${l.productName} ${l.variantName ?? ""}` : l.description) },
+              {
+                label: "Item",
+                cell: (l) =>
+                  l.productName
+                    ? `${l.productName} ${l.variantName ?? ""}`
+                    : l.description,
+              },
               { label: "SKU", cell: (l) => l.sku ?? "—" },
               { label: "Quantity", numeric: true, cell: (l) => l.quantity },
-              { label: "Unit price", numeric: true, cell: (l) => (l.unitPriceKobo ? formatKobo(l.unitPriceKobo) : "—") },
-              { label: "Line total", numeric: true, cell: (l) => (l.lineTotalKobo ? formatKobo(l.lineTotalKobo) : "—") },
+              {
+                label: "Unit price",
+                numeric: true,
+                cell: (l) =>
+                  l.unitPriceKobo ? formatKobo(l.unitPriceKobo) : "—",
+              },
+              {
+                label: "Line total",
+                numeric: true,
+                cell: (l) =>
+                  l.lineTotalKobo ? formatKobo(l.lineTotalKobo) : "—",
+              },
             ]}
           />
         </section>

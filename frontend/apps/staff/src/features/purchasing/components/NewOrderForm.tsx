@@ -7,13 +7,20 @@ import type { StaffResult } from "@/lib/actions";
 import { createOrder, findVariants, type DraftLine } from "../actions";
 
 type Found = { id: string; sku: string; name: string; serialised: boolean };
-type Line = Found & { condition: DraftLine["condition"]; quantity: string; cost: string };
+type Line = Found & {
+  condition: DraftLine["condition"];
+  quantity: string;
+  cost: string;
+};
 
 const toKobo = (raw: string) => {
   const n = Number(raw.replace(/[,\s₦]/g, ""));
   return Number.isFinite(n) && n > 0 ? Math.round(n * 100) : NaN;
 };
-const naira = new Intl.NumberFormat("en-NG", { style: "currency", currency: "NGN" });
+const naira = new Intl.NumberFormat("en-NG", {
+  style: "currency",
+  currency: "NGN",
+});
 
 /** Supplier, warehouse and lines; products are found by SKU or name. */
 export function NewOrderForm({
@@ -33,8 +40,12 @@ export function NewOrderForm({
   const [result, setResult] = useState<StaffResult | null>(null);
   const [pending, start] = useTransition();
 
-  const total = lines.reduce((t, l) => t + (Number(l.quantity) || 0) * (toKobo(l.cost) || 0), 0);
-  const update = (i: number, patch: Partial<Line>) => setLines((ls) => ls.map((l, j) => (j === i ? { ...l, ...patch } : l)));
+  const total = lines.reduce(
+    (t, l) => t + (Number(l.quantity) || 0) * (toKobo(l.cost) || 0),
+    0,
+  );
+  const update = (i: number, patch: Partial<Line>) =>
+    setLines((ls) => ls.map((l, j) => (j === i ? { ...l, ...patch } : l)));
 
   return (
     <div className="stack stack--lg">
@@ -46,7 +57,11 @@ export function NewOrderForm({
       <div className="grid" style={{ ["--grid-min" as string]: "13rem" }}>
         <label className="field">
           <span className="field__label">Supplier</span>
-          <select className="input" value={supplierId} onChange={(e) => setSupplierId(e.target.value)}>
+          <select
+            className="input"
+            value={supplierId}
+            onChange={(e) => setSupplierId(e.target.value)}
+          >
             {suppliers.map((s) => (
               <option key={s.id} value={s.id}>
                 {s.name}
@@ -56,7 +71,11 @@ export function NewOrderForm({
         </label>
         <label className="field">
           <span className="field__label">Deliver to</span>
-          <select className="input" value={warehouseId} onChange={(e) => setWarehouseId(e.target.value)}>
+          <select
+            className="input"
+            value={warehouseId}
+            onChange={(e) => setWarehouseId(e.target.value)}
+          >
             {warehouses.map((w) => (
               <option key={w.id} value={w.id}>
                 {w.name}
@@ -66,7 +85,12 @@ export function NewOrderForm({
         </label>
         <label className="field">
           <span className="field__label">Expected on (optional)</span>
-          <input className="input" type="date" value={expectedOn} onChange={(e) => setExpectedOn(e.target.value)} />
+          <input
+            className="input"
+            type="date"
+            value={expectedOn}
+            onChange={(e) => setExpectedOn(e.target.value)}
+          />
         </label>
       </div>
 
@@ -84,9 +108,17 @@ export function NewOrderForm({
         >
           <label className="field">
             <span className="field__label">SKU or product name</span>
-            <input className="input" value={q} minLength={2} onChange={(e) => setQ(e.target.value)} />
+            <input
+              className="input"
+              value={q}
+              minLength={2}
+              onChange={(e) => setQ(e.target.value)}
+            />
           </label>
-          <button className="btn btn--secondary btn--sm" disabled={pending || q.trim().length < 2}>
+          <button
+            className="btn btn--secondary btn--sm"
+            disabled={pending || q.trim().length < 2}
+          >
             Find
           </button>
         </form>
@@ -96,13 +128,22 @@ export function NewOrderForm({
               <li key={v.id} className="cluster cluster--between">
                 <span>
                   {v.name} <span className="text-muted text-sm">{v.sku}</span>
-                  {v.serialised ? <span className="badge badge--outline">Serialised</span> : null}
+                  {v.serialised ? (
+                    <span className="badge badge--outline">Serialised</span>
+                  ) : null}
                 </span>
                 <button
                   type="button"
                   className="btn btn--ghost btn--sm"
-                  disabled={lines.some((l) => l.id === v.id && l.condition === "new")}
-                  onClick={() => setLines((ls) => [...ls, { ...v, condition: "new", quantity: "1", cost: "" }])}
+                  disabled={lines.some(
+                    (l) => l.id === v.id && l.condition === "new",
+                  )}
+                  onClick={() =>
+                    setLines((ls) => [
+                      ...ls,
+                      { ...v, condition: "new", quantity: "1", cost: "" },
+                    ])
+                  }
                 >
                   Add
                 </button>
@@ -120,12 +161,24 @@ export function NewOrderForm({
           {lines.map((l, i) => (
             <fieldset key={`${l.id}-${i}`} className="card stack stack--sm">
               <legend className="text-sm">
-                <strong>{l.name}</strong> <span className="text-muted">{l.sku}</span>
+                <strong>{l.name}</strong>{" "}
+                <span className="text-muted">{l.sku}</span>
               </legend>
-              <div className="grid" style={{ ["--grid-min" as string]: "10rem" }}>
+              <div
+                className="grid"
+                style={{ ["--grid-min" as string]: "10rem" }}
+              >
                 <label className="field">
                   <span className="field__label">Condition</span>
-                  <select className="input" value={l.condition} onChange={(e) => update(i, { condition: e.target.value as Line["condition"] })}>
+                  <select
+                    className="input"
+                    value={l.condition}
+                    onChange={(e) =>
+                      update(i, {
+                        condition: e.target.value as Line["condition"],
+                      })
+                    }
+                  >
                     <option value="new">New</option>
                     <option value="uk_used">UK-used</option>
                     <option value="refurbished">Refurbished</option>
@@ -134,28 +187,50 @@ export function NewOrderForm({
                 </label>
                 <label className="field">
                   <span className="field__label">Quantity</span>
-                  <input className="input" inputMode="numeric" value={l.quantity} onChange={(e) => update(i, { quantity: e.target.value })} />
+                  <input
+                    className="input"
+                    inputMode="numeric"
+                    value={l.quantity}
+                    onChange={(e) => update(i, { quantity: e.target.value })}
+                  />
                 </label>
                 <label className="field">
                   <span className="field__label">Unit cost (₦, VAT incl.)</span>
-                  <input className="input" inputMode="decimal" value={l.cost} onChange={(e) => update(i, { cost: e.target.value })} />
+                  <input
+                    className="input"
+                    inputMode="decimal"
+                    value={l.cost}
+                    onChange={(e) => update(i, { cost: e.target.value })}
+                  />
                 </label>
               </div>
-              <button type="button" className="btn btn--ghost btn--sm" onClick={() => setLines((ls) => ls.filter((_, j) => j !== i))}>
+              <button
+                type="button"
+                className="btn btn--ghost btn--sm"
+                onClick={() => setLines((ls) => ls.filter((_, j) => j !== i))}
+              >
                 Remove
               </button>
             </fieldset>
           ))}
           <p className="tabular-nums">
             Total <strong>{naira.format(total / 100)}</strong>
-            <span className="text-muted text-sm"> · large orders go to finance for approval when submitted</span>
+            <span className="text-muted text-sm">
+              {" "}
+              · large orders go to finance for approval when submitted
+            </span>
           </p>
         </section>
       ) : null}
 
       <label className="field">
         <span className="field__label">Notes (optional)</span>
-        <input className="input" maxLength={500} value={notes} onChange={(e) => setNotes(e.target.value)} />
+        <input
+          className="input"
+          maxLength={500}
+          value={notes}
+          onChange={(e) => setNotes(e.target.value)}
+        />
       </label>
       <div>
         <button
@@ -170,7 +245,12 @@ export function NewOrderForm({
                   warehouseId,
                   expectedOn,
                   notes,
-                  lines: lines.map((l) => ({ variantId: l.id, condition: l.condition, quantity: Number(l.quantity), unitCostKobo: toKobo(l.cost) })),
+                  lines: lines.map((l) => ({
+                    variantId: l.id,
+                    condition: l.condition,
+                    quantity: Number(l.quantity),
+                    unitCostKobo: toKobo(l.cost),
+                  })),
                 }),
               ),
             )

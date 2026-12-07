@@ -11,6 +11,8 @@ import {
 import { sites } from "@techshop/ui/sites";
 import "@techshop/ui/styles.css";
 
+import { bff } from "@/lib/bff";
+
 const geistSans = Geist({
   variable: "--font-geist-sans",
   subsets: ["latin"],
@@ -27,7 +29,8 @@ export const metadata: Metadata = {
     "Buy TechShop stock at retail, or in bulk at trade prices for your business.",
 };
 
-export default function RootLayout({ children }: LayoutProps<"/">) {
+export default async function RootLayout({ children }: LayoutProps<"/">) {
+  const signedIn = Boolean(await bff.getSession());
   return (
     <html
       lang="en-NG"
@@ -39,8 +42,8 @@ export default function RootLayout({ children }: LayoutProps<"/">) {
           Skip to content
         </a>
         <SampleDataNotice>
-          Preview: wholesale prices, quantity tiers and business accounts are
-          sample data until B2B launches (backend M6).
+          Preview: the products, prices and quantity tiers shown here are sample
+          data. Business accounts, quotes and invoices are live.
         </SampleDataNotice>
         <SiteHeader
           product="Wholesale"
@@ -52,20 +55,26 @@ export default function RootLayout({ children }: LayoutProps<"/">) {
             { label: "Help", href: "/help" },
           ]}
           actions={
-            <>
-              <Link
-                href="/business/sign-in"
-                className="btn btn--ghost btn--sm hide-mobile"
-              >
-                Business sign in
+            signedIn ? (
+              <Link href="/account" className="btn btn--inverse btn--sm">
+                Your account
               </Link>
-              <Link
-                href="/business/register"
-                className="btn btn--inverse btn--sm"
-              >
-                Open account
-              </Link>
-            </>
+            ) : (
+              <>
+                <Link
+                  href="/business/sign-in"
+                  className="btn btn--ghost btn--sm hide-mobile"
+                >
+                  Business sign in
+                </Link>
+                <Link
+                  href="/business/register"
+                  className="btn btn--inverse btn--sm"
+                >
+                  Open account
+                </Link>
+              </>
+            )
           }
         />
         {children}
@@ -85,7 +94,7 @@ export default function RootLayout({ children }: LayoutProps<"/">) {
               links: [
                 { label: "Open an account", href: "/business/register" },
                 { label: "Credit terms", href: "/business/credit" },
-                { label: "Invoices", href: "/business/invoices" },
+                { label: "Invoices", href: "/account" },
               ],
             },
             {

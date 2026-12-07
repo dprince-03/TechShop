@@ -59,7 +59,10 @@ export function Feedback({ state }: { state: StaffResult }) {
     );
   }
   return (
-    <p className={`alert ${state.ok ? "alert--success" : "alert--error"}`} role="alert">
+    <p
+      className={`alert ${state.ok ? "alert--success" : "alert--error"}`}
+      role="alert"
+    >
       {state.message}
     </p>
   );
@@ -77,7 +80,11 @@ export function Field({
   label: string;
   hint?: string;
   state: StaffResult;
-  children: (a11y: { id: string; "aria-invalid"?: true; "aria-describedby"?: string }) => ReactNode;
+  children: (a11y: {
+    id: string;
+    "aria-invalid"?: true;
+    "aria-describedby"?: string;
+  }) => ReactNode;
 }) {
   const id = `f-${name.replace(/\W/g, "-")}`;
   const error = state.errors?.[name];
@@ -86,7 +93,15 @@ export function Field({
       <label htmlFor={id} className="field__label">
         {label}
       </label>
-      {children({ id, "aria-invalid": error ? true : undefined, "aria-describedby": error ? `${id}-err` : hint ? `${id}-hint` : undefined })}
+      {children({
+        id,
+        "aria-invalid": error ? true : undefined,
+        "aria-describedby": error
+          ? `${id}-err`
+          : hint
+            ? `${id}-hint`
+            : undefined,
+      })}
       {hint && !error ? (
         <span id={`${id}-hint`} className="field__hint">
           {hint}

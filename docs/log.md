@@ -898,3 +898,22 @@ Format: `### YYYY-MM-DD` heading, then one bullet per action.
   - Preview sample data for b2b and purchasing removed.
 - **Verification:** web typecheck 7/7 and backend lint 0. **Not yet done:** the screens haven't been run in a browser or against the stack, and there are no staff e2e tests for them yet.
 - **Still to do for M6:** the wholesale customer screens (sign-in, account and team, quotes, credit, invoices and payment, transfer account, checkout on account, approvals), then the docs update and push.
+
+## 2026-12-07 — M6 slice 7 (part 2): wholesale customer screens and tests (actions)
+
+- **Wholesale app:**
+  - real business sign-in (`/business/sign-in`, `/sign-in` forwards to it) and sign-out;
+  - register a business; request a quote (members for their business, others with contact details, honeypot field kept);
+  - accept an invitation (`/invite?token=`);
+  - account area: overview figures, quotes (accept with address and payment, decline), invoices (to pay or all, detail, PDF download through `bff.pdf`, pay by card or one-time transfer), payments (money received, transfer account), approvals (approve or reject with a reason), credit (status, apply), team (invite, change role and limit, remove or leave, resend or cancel invitations);
+  - forms ask for the authenticator code when the API wants a step-up;
+  - `/business/invoices` forwards to `/account`; header is session-aware; sample-data notice reworded.
+- **Bug found by the new test and fixed:** registering without an email sent `""`, which the API refuses; the form now requires the CAC number and email (the API already did).
+- **Staff app:** fixed a lint error from part 1 (`Date.now` during render on the quote page); an older test expected `/b2b` to be a preview and now checks `/analytics` instead, plus that `/b2b` is live.
+- **New tests:**
+  - `apps/wholesale/test/wholesale.test.ts` (6 tests): sign-in redirect; a buyer's pages and 404s for another business, an unknown invoice and its PDF; quote requests (member and public, with validation); accepting a quote to payment; an order above the limit waits and the approver approves it; a new person registers a business and becomes its admin.
+  - `apps/staff/test/b2b.test.ts` (3 tests): a B2B manager claims, prices (with validation) and sends a quote; finance sees receivables and the business page; a warehouse lead adds a supplier, finds a product, raises a PO, submits it, is refused an over-receipt and receives the goods.
+- **Verification (local stack, `next dev`):**
+  - wholesale e2e 6/6; staff e2e 25/25 (all files);
+  - TestPurchasing with the variant search passed (31 s);
+  - web format check, lint 7/7, typecheck 7/7, build 5/5.

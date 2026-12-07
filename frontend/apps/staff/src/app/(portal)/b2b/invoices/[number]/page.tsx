@@ -14,12 +14,15 @@ import { formatDate, formatKobo } from "@/lib/format";
 
 export const metadata = { title: "Invoice | TechShop Staff" };
 
-export default async function InvoicePage(props: PageProps<"/b2b/invoices/[number]">) {
+export default async function InvoicePage(
+  props: PageProps<"/b2b/invoices/[number]">,
+) {
   await connection();
   await requireStaff("business.view");
   const { number } = await props.params;
   const inv = await invoiceDetail(number).catch((e) => {
-    if (e instanceof ApiError && (e.status === 404 || e.status === 422)) notFound();
+    if (e instanceof ApiError && (e.status === 404 || e.status === 422))
+      notFound();
     throw e;
   });
   return (
@@ -28,11 +31,20 @@ export default async function InvoicePage(props: PageProps<"/b2b/invoices/[numbe
         title={`Invoice ${inv.number}`}
         description={
           <>
-            <Status label={humanise(inv.status)} tone={statusTone(inv.status)} /> · {humanise(inv.kind)} invoice · issued {formatDate(inv.issuedAt)}
+            <Status
+              label={humanise(inv.status)}
+              tone={statusTone(inv.status)}
+            />{" "}
+            · {humanise(inv.kind)} invoice · issued {formatDate(inv.issuedAt)}
           </>
         }
         actions={
-          <a className="btn btn--secondary btn--sm" href={`/b2b/invoices/${inv.number}/pdf`} target="_blank" rel="noopener">
+          <a
+            className="btn btn--secondary btn--sm"
+            href={`/b2b/invoices/${inv.number}/pdf`}
+            target="_blank"
+            rel="noopener"
+          >
             Open PDF
           </a>
         }
@@ -40,16 +52,36 @@ export default async function InvoicePage(props: PageProps<"/b2b/invoices/[numbe
       <section className="card stack" aria-label="Summary">
         <Details
           items={[
-            ["Business", <Link key="b" className="link" href={`/b2b/businesses/${inv.businessId}`}>{inv.businessName}</Link>],
+            [
+              "Business",
+              <Link
+                key="b"
+                className="link"
+                href={`/b2b/businesses/${inv.businessId}`}
+              >
+                {inv.businessName}
+              </Link>,
+            ],
             ["Order", inv.orderNumber],
             ["Due", formatDate(inv.dueAt)],
-            ["Days late", inv.daysOverdue ? String(inv.daysOverdue) : undefined],
+            [
+              "Days late",
+              inv.daysOverdue ? String(inv.daysOverdue) : undefined,
+            ],
             ["Subtotal", formatKobo(inv.subtotalKobo)],
             ["VAT", formatKobo(inv.vatKobo)],
-            ["Delivery", inv.deliveryFeeKobo ? formatKobo(inv.deliveryFeeKobo) : undefined],
+            [
+              "Delivery",
+              inv.deliveryFeeKobo ? formatKobo(inv.deliveryFeeKobo) : undefined,
+            ],
             ["Total", formatKobo(inv.totalKobo)],
             ["Paid", formatKobo(inv.paidKobo)],
-            ["Still owed", <strong key="o" className="tabular-nums">{formatKobo(inv.balanceKobo)}</strong>],
+            [
+              "Still owed",
+              <strong key="o" className="tabular-nums">
+                {formatKobo(inv.balanceKobo)}
+              </strong>,
+            ],
             ["IRN", inv.irn],
           ]}
         />
@@ -62,9 +94,17 @@ export default async function InvoicePage(props: PageProps<"/b2b/invoices/[numbe
           { label: "Item", cell: (l) => l.description },
           { label: "SKU", cell: (l) => l.sku ?? "—" },
           { label: "Quantity", numeric: true, cell: (l) => l.quantity },
-          { label: "Unit price", numeric: true, cell: (l) => formatKobo(l.unitPriceKobo) },
+          {
+            label: "Unit price",
+            numeric: true,
+            cell: (l) => formatKobo(l.unitPriceKobo),
+          },
           { label: "VAT", numeric: true, cell: (l) => formatKobo(l.vatKobo) },
-          { label: "Line total", numeric: true, cell: (l) => formatKobo(l.lineTotalKobo) },
+          {
+            label: "Line total",
+            numeric: true,
+            cell: (l) => formatKobo(l.lineTotalKobo),
+          },
         ]}
       />
     </div>

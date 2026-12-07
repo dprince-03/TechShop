@@ -151,13 +151,20 @@ export function createBff(app: string, audience: Audience) {
    */
   async function pdf(path: string, filename: string): Promise<Response> {
     const s = await getSession({ refresh: true });
-    if (!s) return new Response("Sign in to open this document.", { status: 401 });
+    if (!s)
+      return new Response("Sign in to open this document.", { status: 401 });
     const r = await fetch(new URL(path, config().apiUrl), {
-      headers: { Authorization: `Bearer ${s.accessToken}`, Accept: "application/pdf", ...(await clientHeaders()) },
+      headers: {
+        Authorization: `Bearer ${s.accessToken}`,
+        Accept: "application/pdf",
+        ...(await clientHeaders()),
+      },
       cache: "no-store",
     });
     if (!r.ok || !r.headers.get("content-type")?.includes("application/pdf")) {
-      return new Response("This document isn’t available.", { status: r.status === 404 || r.status === 403 ? 404 : 502 });
+      return new Response("This document isn’t available.", {
+        status: r.status === 404 || r.status === 403 ? 404 : 502,
+      });
     }
     return new Response(r.body, {
       headers: {
