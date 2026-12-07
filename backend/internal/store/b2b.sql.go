@@ -7,6 +7,7 @@ package store
 
 import (
 	"context"
+	"encoding/json"
 	"time"
 
 	"github.com/google/uuid"
@@ -358,6 +359,62 @@ func (q *Queries) B2BApproveCredit(ctx context.Context, arg B2BApproveCreditPara
 	return i, err
 }
 
+const b2BAutoHold = `-- name: B2BAutoHold :many
+update b2b.credit_accounts ca set status = 'on_hold', auto_hold = true, hold_reason = 'An invoice is more than 30 days overdue', updated_at = now()
+where ca.status = 'approved' and exists (select 1 from finance.invoices i where i.business_id = ca.business_id
+  and i.status in ('issued', 'partially_paid', 'overdue') and i.due_at < now() - interval '30 days')
+returning ca.business_id
+`
+
+// Approved lines of businesses with an invoice 30+ days overdue go on hold.
+func (q *Queries) B2BAutoHold(ctx context.Context) ([]uuid.UUID, error) {
+	rows, err := q.db.Query(ctx, b2BAutoHold)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []uuid.UUID{}
+	for rows.Next() {
+		var business_id uuid.UUID
+		if err := rows.Scan(&business_id); err != nil {
+			return nil, err
+		}
+		items = append(items, business_id)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const b2BAutoRelease = `-- name: B2BAutoRelease :many
+update b2b.credit_accounts ca set status = 'approved', auto_hold = false, hold_reason = null, updated_at = now()
+where ca.status = 'on_hold' and ca.auto_hold and not exists (select 1 from finance.invoices i where i.business_id = ca.business_id
+  and i.status in ('issued', 'partially_paid', 'overdue') and i.due_at < now() - interval '30 days')
+returning ca.business_id
+`
+
+// Holds placed by the job lift once nothing is 30+ days overdue.
+func (q *Queries) B2BAutoRelease(ctx context.Context) ([]uuid.UUID, error) {
+	rows, err := q.db.Query(ctx, b2BAutoRelease)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []uuid.UUID{}
+	for rows.Next() {
+		var business_id uuid.UUID
+		if err := rows.Scan(&business_id); err != nil {
+			return nil, err
+		}
+		items = append(items, business_id)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const b2BBusinessesForUser = `-- name: B2BBusinessesForUser :many
 select b.id, b.legal_name, b.rc_number, b.tin, b.type, b.size_band, b.status, b.account_manager_id, b.created_at, b.updated_at, b.email, b.phone, b.state_code, b.city, b.address_line, b.created_by, b.verified_by, b.verified_at, b.status_reason, m.role as member_role, m.approval_limit_kobo as member_limit_kobo
 from b2b.business_members m join b2b.businesses b on b.id = m.business_id
@@ -627,6 +684,63 @@ func (q *Queries) B2BCreateInvite(ctx context.Context, arg B2BCreateInviteParams
 	return i, err
 }
 
+const b2BCreateInvoice = `-- name: B2BCreateInvoice :one
+
+insert into finance.invoices (business_id, order_id, kind, due_at, subtotal_kobo, vat_kobo, total_kobo, amount_paid_kobo, status, bill_to)
+values ($1, $2, 'tax', $3, $4, $5, $6, $7, $8, $9)
+on conflict (order_id) do nothing
+returning id, invoice_number, business_id, order_id, kind, issued_at, due_at, subtotal_kobo, vat_kobo, total_kobo, amount_paid_kobo, currency, status, pdf_file_id, created_at, updated_at, bill_to, irn
+`
+
+type B2BCreateInvoiceParams struct {
+	BusinessID     uuid.UUID       `json:"businessId"`
+	OrderID        uuid.UUID       `json:"orderId"`
+	DueAt          time.Time       `json:"dueAt"`
+	SubtotalKobo   int64           `json:"subtotalKobo"`
+	VatKobo        int64           `json:"vatKobo"`
+	TotalKobo      int64           `json:"totalKobo"`
+	AmountPaidKobo int64           `json:"amountPaidKobo"`
+	Status         string          `json:"status"`
+	BillTo         json.RawMessage `json:"billTo"`
+}
+
+// ---- Invoices
+func (q *Queries) B2BCreateInvoice(ctx context.Context, arg B2BCreateInvoiceParams) (FinanceInvoice, error) {
+	row := q.db.QueryRow(ctx, b2BCreateInvoice,
+		arg.BusinessID,
+		arg.OrderID,
+		arg.DueAt,
+		arg.SubtotalKobo,
+		arg.VatKobo,
+		arg.TotalKobo,
+		arg.AmountPaidKobo,
+		arg.Status,
+		arg.BillTo,
+	)
+	var i FinanceInvoice
+	err := row.Scan(
+		&i.ID,
+		&i.InvoiceNumber,
+		&i.BusinessID,
+		&i.OrderID,
+		&i.Kind,
+		&i.IssuedAt,
+		&i.DueAt,
+		&i.SubtotalKobo,
+		&i.VatKobo,
+		&i.TotalKobo,
+		&i.AmountPaidKobo,
+		&i.Currency,
+		&i.Status,
+		&i.PdfFileID,
+		&i.CreatedAt,
+		&i.UpdatedAt,
+		&i.BillTo,
+		&i.Irn,
+	)
+	return i, err
+}
+
 const b2BCreateQuote = `-- name: B2BCreateQuote :one
 
 insert into b2b.quotes (business_id, requested_by, contact_name, contact_email, contact_phone, company_name, delivery_state, needed_by,
@@ -892,6 +1006,21 @@ func (q *Queries) B2BDeleteQuoteLines(ctx context.Context, quoteID uuid.UUID) er
 	return err
 }
 
+const b2BDevBackdateInvoice = `-- name: B2BDevBackdateInvoice :exec
+update finance.invoices set issued_at = issued_at - make_interval(days => $2::int), due_at = due_at - make_interval(days => $2::int) where id = $1
+`
+
+type B2BDevBackdateInvoiceParams struct {
+	ID   uuid.UUID `json:"id"`
+	Days int32     `json:"days"`
+}
+
+// Development and tests only: move an invoice's dates back to exercise dunning.
+func (q *Queries) B2BDevBackdateInvoice(ctx context.Context, arg B2BDevBackdateInvoiceParams) error {
+	_, err := q.db.Exec(ctx, b2BDevBackdateInvoice, arg.ID, arg.Days)
+	return err
+}
+
 const b2BExpireApprovals = `-- name: B2BExpireApprovals :many
 update b2b.order_approvals a set status = 'expired', decided_at = now()
 from sales.orders o
@@ -1147,6 +1276,233 @@ func (q *Queries) B2BInviteByToken(ctx context.Context, tokenHash []byte) (B2BIn
 	return i, err
 }
 
+const b2BInvoiceByNumber = `-- name: B2BInvoiceByNumber :one
+select i.id, i.invoice_number, i.business_id, i.order_id, i.kind, i.issued_at, i.due_at, i.subtotal_kobo, i.vat_kobo, i.total_kobo, i.amount_paid_kobo, i.currency, i.status, i.pdf_file_id, i.created_at, i.updated_at, i.bill_to, i.irn, o.order_number from finance.invoices i join sales.orders o on o.id = i.order_id where i.invoice_number = $1
+`
+
+type B2BInvoiceByNumberRow struct {
+	ID             uuid.UUID       `json:"id"`
+	InvoiceNumber  string          `json:"invoiceNumber"`
+	BusinessID     uuid.UUID       `json:"businessId"`
+	OrderID        uuid.UUID       `json:"orderId"`
+	Kind           string          `json:"kind"`
+	IssuedAt       time.Time       `json:"issuedAt"`
+	DueAt          time.Time       `json:"dueAt"`
+	SubtotalKobo   int64           `json:"subtotalKobo"`
+	VatKobo        int64           `json:"vatKobo"`
+	TotalKobo      int64           `json:"totalKobo"`
+	AmountPaidKobo int64           `json:"amountPaidKobo"`
+	Currency       string          `json:"currency"`
+	Status         string          `json:"status"`
+	PdfFileID      *uuid.UUID      `json:"pdfFileId"`
+	CreatedAt      time.Time       `json:"createdAt"`
+	UpdatedAt      time.Time       `json:"updatedAt"`
+	BillTo         json.RawMessage `json:"billTo"`
+	Irn            *string         `json:"irn"`
+	OrderNumber    string          `json:"orderNumber"`
+}
+
+func (q *Queries) B2BInvoiceByNumber(ctx context.Context, invoiceNumber string) (B2BInvoiceByNumberRow, error) {
+	row := q.db.QueryRow(ctx, b2BInvoiceByNumber, invoiceNumber)
+	var i B2BInvoiceByNumberRow
+	err := row.Scan(
+		&i.ID,
+		&i.InvoiceNumber,
+		&i.BusinessID,
+		&i.OrderID,
+		&i.Kind,
+		&i.IssuedAt,
+		&i.DueAt,
+		&i.SubtotalKobo,
+		&i.VatKobo,
+		&i.TotalKobo,
+		&i.AmountPaidKobo,
+		&i.Currency,
+		&i.Status,
+		&i.PdfFileID,
+		&i.CreatedAt,
+		&i.UpdatedAt,
+		&i.BillTo,
+		&i.Irn,
+		&i.OrderNumber,
+	)
+	return i, err
+}
+
+const b2BInvoiceForOrder = `-- name: B2BInvoiceForOrder :one
+select id, invoice_number, business_id, order_id, kind, issued_at, due_at, subtotal_kobo, vat_kobo, total_kobo, amount_paid_kobo, currency, status, pdf_file_id, created_at, updated_at, bill_to, irn from finance.invoices where order_id = $1
+`
+
+func (q *Queries) B2BInvoiceForOrder(ctx context.Context, orderID uuid.UUID) (FinanceInvoice, error) {
+	row := q.db.QueryRow(ctx, b2BInvoiceForOrder, orderID)
+	var i FinanceInvoice
+	err := row.Scan(
+		&i.ID,
+		&i.InvoiceNumber,
+		&i.BusinessID,
+		&i.OrderID,
+		&i.Kind,
+		&i.IssuedAt,
+		&i.DueAt,
+		&i.SubtotalKobo,
+		&i.VatKobo,
+		&i.TotalKobo,
+		&i.AmountPaidKobo,
+		&i.Currency,
+		&i.Status,
+		&i.PdfFileID,
+		&i.CreatedAt,
+		&i.UpdatedAt,
+		&i.BillTo,
+		&i.Irn,
+	)
+	return i, err
+}
+
+const b2BInvoices = `-- name: B2BInvoices :many
+select i.id, i.invoice_number, i.business_id, i.order_id, i.kind, i.issued_at, i.due_at, i.subtotal_kobo, i.vat_kobo, i.total_kobo, i.amount_paid_kobo, i.currency, i.status, i.pdf_file_id, i.created_at, i.updated_at, i.bill_to, i.irn, o.order_number from finance.invoices i join sales.orders o on o.id = i.order_id
+where i.business_id = $1 and ($2::text is null
+  or ($2 = 'open' and i.status in ('issued', 'partially_paid', 'overdue')) or i.status = $2)
+order by i.issued_at desc limit 200
+`
+
+type B2BInvoicesParams struct {
+	BusinessID uuid.UUID `json:"businessId"`
+	Status     *string   `json:"status"`
+}
+
+type B2BInvoicesRow struct {
+	ID             uuid.UUID       `json:"id"`
+	InvoiceNumber  string          `json:"invoiceNumber"`
+	BusinessID     uuid.UUID       `json:"businessId"`
+	OrderID        uuid.UUID       `json:"orderId"`
+	Kind           string          `json:"kind"`
+	IssuedAt       time.Time       `json:"issuedAt"`
+	DueAt          time.Time       `json:"dueAt"`
+	SubtotalKobo   int64           `json:"subtotalKobo"`
+	VatKobo        int64           `json:"vatKobo"`
+	TotalKobo      int64           `json:"totalKobo"`
+	AmountPaidKobo int64           `json:"amountPaidKobo"`
+	Currency       string          `json:"currency"`
+	Status         string          `json:"status"`
+	PdfFileID      *uuid.UUID      `json:"pdfFileId"`
+	CreatedAt      time.Time       `json:"createdAt"`
+	UpdatedAt      time.Time       `json:"updatedAt"`
+	BillTo         json.RawMessage `json:"billTo"`
+	Irn            *string         `json:"irn"`
+	OrderNumber    string          `json:"orderNumber"`
+}
+
+func (q *Queries) B2BInvoices(ctx context.Context, arg B2BInvoicesParams) ([]B2BInvoicesRow, error) {
+	rows, err := q.db.Query(ctx, b2BInvoices, arg.BusinessID, arg.Status)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []B2BInvoicesRow{}
+	for rows.Next() {
+		var i B2BInvoicesRow
+		if err := rows.Scan(
+			&i.ID,
+			&i.InvoiceNumber,
+			&i.BusinessID,
+			&i.OrderID,
+			&i.Kind,
+			&i.IssuedAt,
+			&i.DueAt,
+			&i.SubtotalKobo,
+			&i.VatKobo,
+			&i.TotalKobo,
+			&i.AmountPaidKobo,
+			&i.Currency,
+			&i.Status,
+			&i.PdfFileID,
+			&i.CreatedAt,
+			&i.UpdatedAt,
+			&i.BillTo,
+			&i.Irn,
+			&i.OrderNumber,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const b2BInvoicesDueOn = `-- name: B2BInvoicesDueOn :many
+select i.id, i.invoice_number, i.business_id, i.order_id, i.kind, i.issued_at, i.due_at, i.subtotal_kobo, i.vat_kobo, i.total_kobo, i.amount_paid_kobo, i.currency, i.status, i.pdf_file_id, i.created_at, i.updated_at, i.bill_to, i.irn, b.legal_name, b.email from finance.invoices i join b2b.businesses b on b.id = i.business_id
+where i.status in ('issued', 'partially_paid', 'overdue') and (i.due_at at time zone 'Africa/Lagos')::date = $1::date
+`
+
+type B2BInvoicesDueOnRow struct {
+	ID             uuid.UUID       `json:"id"`
+	InvoiceNumber  string          `json:"invoiceNumber"`
+	BusinessID     uuid.UUID       `json:"businessId"`
+	OrderID        uuid.UUID       `json:"orderId"`
+	Kind           string          `json:"kind"`
+	IssuedAt       time.Time       `json:"issuedAt"`
+	DueAt          time.Time       `json:"dueAt"`
+	SubtotalKobo   int64           `json:"subtotalKobo"`
+	VatKobo        int64           `json:"vatKobo"`
+	TotalKobo      int64           `json:"totalKobo"`
+	AmountPaidKobo int64           `json:"amountPaidKobo"`
+	Currency       string          `json:"currency"`
+	Status         string          `json:"status"`
+	PdfFileID      *uuid.UUID      `json:"pdfFileId"`
+	CreatedAt      time.Time       `json:"createdAt"`
+	UpdatedAt      time.Time       `json:"updatedAt"`
+	BillTo         json.RawMessage `json:"billTo"`
+	Irn            *string         `json:"irn"`
+	LegalName      string          `json:"legalName"`
+	Email          *string         `json:"email"`
+}
+
+// Open invoices whose due date (Lagos) is the given day: for reminders.
+func (q *Queries) B2BInvoicesDueOn(ctx context.Context, day time.Time) ([]B2BInvoicesDueOnRow, error) {
+	rows, err := q.db.Query(ctx, b2BInvoicesDueOn, day)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []B2BInvoicesDueOnRow{}
+	for rows.Next() {
+		var i B2BInvoicesDueOnRow
+		if err := rows.Scan(
+			&i.ID,
+			&i.InvoiceNumber,
+			&i.BusinessID,
+			&i.OrderID,
+			&i.Kind,
+			&i.IssuedAt,
+			&i.DueAt,
+			&i.SubtotalKobo,
+			&i.VatKobo,
+			&i.TotalKobo,
+			&i.AmountPaidKobo,
+			&i.Currency,
+			&i.Status,
+			&i.PdfFileID,
+			&i.CreatedAt,
+			&i.UpdatedAt,
+			&i.BillTo,
+			&i.Irn,
+			&i.LegalName,
+			&i.Email,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const b2BIsTradeBuyer = `-- name: B2BIsTradeBuyer :one
 select exists (select 1 from b2b.business_members m join b2b.businesses b on b.id = m.business_id
                where m.user_id = $1 and b.status = 'active')::boolean
@@ -1201,6 +1557,31 @@ func (q *Queries) B2BLinkQuote(ctx context.Context, arg B2BLinkQuoteParams) (B2b
 		&i.DeliveryFeeKobo,
 	)
 	return i, err
+}
+
+const b2BMarkOverdue = `-- name: B2BMarkOverdue :many
+update finance.invoices set status = 'overdue', updated_at = now()
+where status in ('issued', 'partially_paid') and due_at < now() returning id
+`
+
+func (q *Queries) B2BMarkOverdue(ctx context.Context) ([]uuid.UUID, error) {
+	rows, err := q.db.Query(ctx, b2BMarkOverdue)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []uuid.UUID{}
+	for rows.Next() {
+		var id uuid.UUID
+		if err := rows.Scan(&id); err != nil {
+			return nil, err
+		}
+		items = append(items, id)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
 }
 
 const b2BMember = `-- name: B2BMember :one
@@ -1668,6 +2049,55 @@ func (q *Queries) B2BRCTaken(ctx context.Context, rcNumber *string) (bool, error
 	return column_1, err
 }
 
+const b2BReceivablesAgeing = `-- name: B2BReceivablesAgeing :many
+select b.id as business_id, b.legal_name,
+  coalesce(sum(i.total_kobo - i.amount_paid_kobo) filter (where i.due_at >= now()), 0)::bigint as current_kobo,
+  coalesce(sum(i.total_kobo - i.amount_paid_kobo) filter (where i.due_at < now() and i.due_at >= now() - interval '30 days'), 0)::bigint as days_1_30_kobo,
+  coalesce(sum(i.total_kobo - i.amount_paid_kobo) filter (where i.due_at < now() - interval '30 days' and i.due_at >= now() - interval '60 days'), 0)::bigint as days_31_60_kobo,
+  coalesce(sum(i.total_kobo - i.amount_paid_kobo) filter (where i.due_at < now() - interval '60 days'), 0)::bigint as days_over_60_kobo
+from finance.invoices i join b2b.businesses b on b.id = i.business_id
+where i.status in ('issued', 'partially_paid', 'overdue')
+group by b.id, b.legal_name
+order by sum(i.total_kobo - i.amount_paid_kobo) desc
+`
+
+type B2BReceivablesAgeingRow struct {
+	BusinessID     uuid.UUID `json:"businessId"`
+	LegalName      string    `json:"legalName"`
+	CurrentKobo    int64     `json:"currentKobo"`
+	Days130Kobo    int64     `json:"days130Kobo"`
+	Days3160Kobo   int64     `json:"days3160Kobo"`
+	DaysOver60Kobo int64     `json:"daysOver60Kobo"`
+}
+
+// Open balances by business in ageing buckets (days past due).
+func (q *Queries) B2BReceivablesAgeing(ctx context.Context) ([]B2BReceivablesAgeingRow, error) {
+	rows, err := q.db.Query(ctx, b2BReceivablesAgeing)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []B2BReceivablesAgeingRow{}
+	for rows.Next() {
+		var i B2BReceivablesAgeingRow
+		if err := rows.Scan(
+			&i.BusinessID,
+			&i.LegalName,
+			&i.CurrentKobo,
+			&i.Days130Kobo,
+			&i.Days3160Kobo,
+			&i.DaysOver60Kobo,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const b2BRemoveMember = `-- name: B2BRemoveMember :execrows
 delete from b2b.business_members where business_id = $1 and user_id = $2
 `
@@ -2032,6 +2462,85 @@ func (q *Queries) B2BStaffCredit(ctx context.Context, status *string) ([]B2BStaf
 	return items, nil
 }
 
+const b2BStaffInvoices = `-- name: B2BStaffInvoices :many
+select i.id, i.invoice_number, i.business_id, i.order_id, i.kind, i.issued_at, i.due_at, i.subtotal_kobo, i.vat_kobo, i.total_kobo, i.amount_paid_kobo, i.currency, i.status, i.pdf_file_id, i.created_at, i.updated_at, i.bill_to, i.irn, o.order_number, b.legal_name from finance.invoices i
+join sales.orders o on o.id = i.order_id
+join b2b.businesses b on b.id = i.business_id
+where ($1::text is null
+       or ($1 = 'open' and i.status in ('issued', 'partially_paid', 'overdue')) or i.status = $1)
+  and ($2::uuid is null or i.business_id = $2)
+order by (i.status = 'overdue') desc, i.due_at limit 300
+`
+
+type B2BStaffInvoicesParams struct {
+	Status   *string    `json:"status"`
+	Business *uuid.UUID `json:"business"`
+}
+
+type B2BStaffInvoicesRow struct {
+	ID             uuid.UUID       `json:"id"`
+	InvoiceNumber  string          `json:"invoiceNumber"`
+	BusinessID     uuid.UUID       `json:"businessId"`
+	OrderID        uuid.UUID       `json:"orderId"`
+	Kind           string          `json:"kind"`
+	IssuedAt       time.Time       `json:"issuedAt"`
+	DueAt          time.Time       `json:"dueAt"`
+	SubtotalKobo   int64           `json:"subtotalKobo"`
+	VatKobo        int64           `json:"vatKobo"`
+	TotalKobo      int64           `json:"totalKobo"`
+	AmountPaidKobo int64           `json:"amountPaidKobo"`
+	Currency       string          `json:"currency"`
+	Status         string          `json:"status"`
+	PdfFileID      *uuid.UUID      `json:"pdfFileId"`
+	CreatedAt      time.Time       `json:"createdAt"`
+	UpdatedAt      time.Time       `json:"updatedAt"`
+	BillTo         json.RawMessage `json:"billTo"`
+	Irn            *string         `json:"irn"`
+	OrderNumber    string          `json:"orderNumber"`
+	LegalName      string          `json:"legalName"`
+}
+
+func (q *Queries) B2BStaffInvoices(ctx context.Context, arg B2BStaffInvoicesParams) ([]B2BStaffInvoicesRow, error) {
+	rows, err := q.db.Query(ctx, b2BStaffInvoices, arg.Status, arg.Business)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []B2BStaffInvoicesRow{}
+	for rows.Next() {
+		var i B2BStaffInvoicesRow
+		if err := rows.Scan(
+			&i.ID,
+			&i.InvoiceNumber,
+			&i.BusinessID,
+			&i.OrderID,
+			&i.Kind,
+			&i.IssuedAt,
+			&i.DueAt,
+			&i.SubtotalKobo,
+			&i.VatKobo,
+			&i.TotalKobo,
+			&i.AmountPaidKobo,
+			&i.Currency,
+			&i.Status,
+			&i.PdfFileID,
+			&i.CreatedAt,
+			&i.UpdatedAt,
+			&i.BillTo,
+			&i.Irn,
+			&i.OrderNumber,
+			&i.LegalName,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const b2BStaffList = `-- name: B2BStaffList :many
 select b.id, b.legal_name, b.rc_number, b.tin, b.type, b.size_band, b.status, b.account_manager_id, b.created_at, b.updated_at, b.email, b.phone, b.state_code, b.city, b.address_line, b.created_by, b.verified_by, b.verified_at, b.status_reason,
   (select count(*) from b2b.business_members m where m.business_id = b.id)::int as member_count,
@@ -2280,6 +2789,36 @@ func (q *Queries) B2BUpdateBusiness(ctx context.Context, arg B2BUpdateBusinessPa
 		&i.VerifiedBy,
 		&i.VerifiedAt,
 		&i.StatusReason,
+	)
+	return i, err
+}
+
+const b2BVoidInvoice = `-- name: B2BVoidInvoice :one
+update finance.invoices set status = 'void', updated_at = now() where id = $1 and amount_paid_kobo = 0 and status in ('issued', 'overdue') returning id, invoice_number, business_id, order_id, kind, issued_at, due_at, subtotal_kobo, vat_kobo, total_kobo, amount_paid_kobo, currency, status, pdf_file_id, created_at, updated_at, bill_to, irn
+`
+
+func (q *Queries) B2BVoidInvoice(ctx context.Context, id uuid.UUID) (FinanceInvoice, error) {
+	row := q.db.QueryRow(ctx, b2BVoidInvoice, id)
+	var i FinanceInvoice
+	err := row.Scan(
+		&i.ID,
+		&i.InvoiceNumber,
+		&i.BusinessID,
+		&i.OrderID,
+		&i.Kind,
+		&i.IssuedAt,
+		&i.DueAt,
+		&i.SubtotalKobo,
+		&i.VatKobo,
+		&i.TotalKobo,
+		&i.AmountPaidKobo,
+		&i.Currency,
+		&i.Status,
+		&i.PdfFileID,
+		&i.CreatedAt,
+		&i.UpdatedAt,
+		&i.BillTo,
+		&i.Irn,
 	)
 	return i, err
 }

@@ -48,6 +48,10 @@ type Querier interface {
 	B2BApprovalForUpdate(ctx context.Context, arg B2BApprovalForUpdateParams) (B2BApprovalForUpdateRow, error)
 	B2BApprovals(ctx context.Context, arg B2BApprovalsParams) ([]B2BApprovalsRow, error)
 	B2BApproveCredit(ctx context.Context, arg B2BApproveCreditParams) (B2bCreditAccount, error)
+	// Approved lines of businesses with an invoice 30+ days overdue go on hold.
+	B2BAutoHold(ctx context.Context) ([]uuid.UUID, error)
+	// Holds placed by the job lift once nothing is 30+ days overdue.
+	B2BAutoRelease(ctx context.Context) ([]uuid.UUID, error)
 	B2BBusinessesForUser(ctx context.Context, userID uuid.UUID) ([]B2BBusinessesForUserRow, error)
 	B2BClaimQuote(ctx context.Context, arg B2BClaimQuoteParams) (B2bQuote, error)
 	B2BCountAdmins(ctx context.Context, businessID uuid.UUID) (int64, error)
@@ -57,6 +61,8 @@ type Querier interface {
 	B2BCreateBusiness(ctx context.Context, arg B2BCreateBusinessParams) (B2bBusiness, error)
 	// ---- Invites
 	B2BCreateInvite(ctx context.Context, arg B2BCreateInviteParams) (B2bBusinessInvite, error)
+	// ---- Invoices
+	B2BCreateInvoice(ctx context.Context, arg B2BCreateInvoiceParams) (FinanceInvoice, error)
 	// ---- Quotes
 	B2BCreateQuote(ctx context.Context, arg B2BCreateQuoteParams) (B2bQuote, error)
 	B2BCredit(ctx context.Context, businessID uuid.UUID) (B2bCreditAccount, error)
@@ -69,6 +75,8 @@ type Querier interface {
 	// Declining a first application closes it; declining a change keeps the current terms.
 	B2BDeclineCredit(ctx context.Context, arg B2BDeclineCreditParams) (B2bCreditAccount, error)
 	B2BDeleteQuoteLines(ctx context.Context, quoteID uuid.UUID) error
+	// Development and tests only: move an invoice's dates back to exercise dunning.
+	B2BDevBackdateInvoice(ctx context.Context, arg B2BDevBackdateInvoiceParams) error
 	B2BExpireApprovals(ctx context.Context) ([]B2BExpireApprovalsRow, error)
 	B2BExpireQuotes(ctx context.Context) ([]B2bQuote, error)
 	B2BGetBusiness(ctx context.Context, id uuid.UUID) (B2bBusiness, error)
@@ -76,9 +84,15 @@ type Querier interface {
 	B2BGetBusinessForUpdate(ctx context.Context, id uuid.UUID) (B2bBusiness, error)
 	B2BGetInvite(ctx context.Context, arg B2BGetInviteParams) (B2bBusinessInvite, error)
 	B2BInviteByToken(ctx context.Context, tokenHash []byte) (B2BInviteByTokenRow, error)
+	B2BInvoiceByNumber(ctx context.Context, invoiceNumber string) (B2BInvoiceByNumberRow, error)
+	B2BInvoiceForOrder(ctx context.Context, orderID uuid.UUID) (FinanceInvoice, error)
+	B2BInvoices(ctx context.Context, arg B2BInvoicesParams) ([]B2BInvoicesRow, error)
+	// Open invoices whose due date (Lagos) is the given day: for reminders.
+	B2BInvoicesDueOn(ctx context.Context, day time.Time) ([]B2BInvoicesDueOnRow, error)
 	// Trade (tier) prices are for members of an active business.
 	B2BIsTradeBuyer(ctx context.Context, userID uuid.UUID) (bool, error)
 	B2BLinkQuote(ctx context.Context, arg B2BLinkQuoteParams) (B2bQuote, error)
+	B2BMarkOverdue(ctx context.Context) ([]uuid.UUID, error)
 	B2BMember(ctx context.Context, arg B2BMemberParams) (B2bBusinessMember, error)
 	B2BMembers(ctx context.Context, businessID uuid.UUID) ([]B2BMembersRow, error)
 	B2BOpenInvites(ctx context.Context, businessID uuid.UUID) ([]B2BOpenInvitesRow, error)
@@ -90,6 +104,8 @@ type Querier interface {
 	B2BQuoteLines(ctx context.Context, quoteID uuid.UUID) ([]B2BQuoteLinesRow, error)
 	B2BQuotesForBusiness(ctx context.Context, businessID *uuid.UUID) ([]B2BQuotesForBusinessRow, error)
 	B2BRCTaken(ctx context.Context, rcNumber *string) (bool, error)
+	// Open balances by business in ageing buckets (days past due).
+	B2BReceivablesAgeing(ctx context.Context) ([]B2BReceivablesAgeingRow, error)
 	B2BRemoveMember(ctx context.Context, arg B2BRemoveMemberParams) (int64, error)
 	B2BRenewInvite(ctx context.Context, arg B2BRenewInviteParams) (B2bBusinessInvite, error)
 	// An accepted quote whose order lapsed unpaid (or was turned down by an approver) can be
@@ -102,9 +118,11 @@ type Querier interface {
 	B2BSetMember(ctx context.Context, arg B2BSetMemberParams) (int64, error)
 	B2BSetStatus(ctx context.Context, arg B2BSetStatusParams) (B2bBusiness, error)
 	B2BStaffCredit(ctx context.Context, status *string) ([]B2BStaffCreditRow, error)
+	B2BStaffInvoices(ctx context.Context, arg B2BStaffInvoicesParams) ([]B2BStaffInvoicesRow, error)
 	B2BStaffList(ctx context.Context, arg B2BStaffListParams) ([]B2BStaffListRow, error)
 	B2BStaffQuotes(ctx context.Context, arg B2BStaffQuotesParams) ([]B2BStaffQuotesRow, error)
 	B2BUpdateBusiness(ctx context.Context, arg B2BUpdateBusinessParams) (B2bBusiness, error)
+	B2BVoidInvoice(ctx context.Context, id uuid.UUID) (FinanceInvoice, error)
 	CatalogAddCompatibility(ctx context.Context, arg CatalogAddCompatibilityParams) error
 	CatalogAddImage(ctx context.Context, arg CatalogAddImageParams) (CatalogProductImage, error)
 	CatalogAddStockAlert(ctx context.Context, arg CatalogAddStockAlertParams) error

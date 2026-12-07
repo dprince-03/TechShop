@@ -772,3 +772,19 @@ Format: `### YYYY-MM-DD` heading, then one bullet per action.
   - TestCreditTerms passes, alongside TestQuotesAndApprovals, TestBusinessAccountAndTeam and TestTradePricesNeedVerifiedBusiness. It covers no credit, apply, dual control both ways, an on-account order paid at once, the credit limit, a hold, and closing while money is owed.
   - The test database shows debit entries on `receivable:b2b:<business>` for the two on-account orders (₦600,000 and ₦200,000).
   - Lint 0 issues; unit tests pass.
+
+## 2026-12-07 — M6 slice 4: invoices and dunning
+
+- **b2b:**
+  - Invoices are issued on `order.paid` and voided on `order.cancelled` (unpaid on-account invoices only).
+  - Business endpoints: list, detail, PDF, proforma. Staff endpoints: list, detail, PDF, ageing.
+  - Dunning runs in the hourly job.
+  - Dev-only `POST /dev/invoices/{number}/age/{days}` (development only, like `/dev/sla`) ages an invoice and runs dunning now.
+- **Config:** `INVOICE_ISSUER_NAME/ADDRESS/TIN/RC` added (placeholders), documented in `backend/.env.example`.
+- **Templates:** invoice_issued, invoice_paid, invoice_due, invoice_overdue (replacing the unused placeholders quote_ready and invoice_due).
+- **No dependency change:** maroto was already in go.mod. `go mod tidy` was tried and reverted to keep go.mod and go.sum unchanged.
+- **Verification:**
+  - TestInvoicesAndDunning (e2e) covers on-account invoices issued from the event; bill-to and VAT arithmetic; the PDF (`%PDF`, application/pdf); another business gets 404; staff receivables; a proforma for an order waiting for approval; 7 days overdue sends the "7 days overdue" email to the accounts address; 30+ days overdue puts credit on hold and refuses an on-account order; the ageing report.
+  - Unit tests: rendering and amount formatting. A sample PDF was rendered to an image and checked by eye.
+  - Full backend e2e passed on a fresh stack (241 s). The run before failed once in TestSellerTeam ("finance otp verify", code_invalid): a timing flake in reading the newest texted code. It passed alone and in the next full run.
+  - Lint 0 issues.

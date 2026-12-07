@@ -29,6 +29,8 @@ func (s *Service) Routes(r *kit.Routes) {
 	s.creditRoutes(r)
 	s.staffRoutes(r)
 	s.staffQuoteRoutes(r)
+	s.invoiceRoutes(r)
+	s.devInvoiceRoutes(r)
 }
 
 func (s *Service) accountRoutes(r *kit.Routes) {

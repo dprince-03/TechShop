@@ -19,7 +19,6 @@ import (
 	"github.com/dprince-03/techshop/backend/internal/platform/httpx"
 	"github.com/dprince-03/techshop/backend/internal/platform/jobs"
 	"github.com/dprince-03/techshop/backend/internal/platform/kit"
-	"github.com/dprince-03/techshop/backend/internal/platform/outbox"
 	"github.com/dprince-03/techshop/backend/internal/platform/uow"
 	"github.com/dprince-03/techshop/backend/internal/store"
 	"github.com/dprince-03/techshop/backend/pkg/validate"
@@ -40,8 +39,8 @@ func New(d *kit.Deps, n *notify.Service, sl *sales.Service) *Service {
 // Name implements kit.Module.
 func (s *Service) Name() string { return "b2b" }
 
-// Jobs implements kit.Module: hourly, close lapsed approval requests and reopen their quotes;
-// daily (the hourly run is cheap), lapse quotes past their validity date.
+// Jobs implements kit.Module: hourly, close lapsed approval requests and reopen their quotes,
+// lapse quotes past their validity date, and run invoice dunning (each step is safe to repeat).
 func (s *Service) Jobs(reg *jobs.Registry) {
 	river.AddWorker(reg.Workers, &housekeepWorker{s: s})
 	reg.Every(time.Hour, func() (river.JobArgs, *river.InsertOpts) { return housekeepArgs{}, nil })
@@ -58,11 +57,8 @@ type housekeepWorker struct {
 }
 
 func (w *housekeepWorker) Work(ctx context.Context, _ *river.Job[housekeepArgs]) error {
-	return errors.Join(w.s.ExpireApprovals(ctx), w.s.ExpireQuotes(ctx))
+	return errors.Join(w.s.ExpireApprovals(ctx), w.s.ExpireQuotes(ctx), w.s.Dunning(ctx))
 }
-
-// Events implements kit.Module.
-func (s *Service) Events(*outbox.Relay) {}
 
 // Member roles (identity-access.md §7.3).
 var (

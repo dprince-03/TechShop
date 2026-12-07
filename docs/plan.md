@@ -871,3 +871,13 @@ Owner: "do m6". M6 = businesses, credit, quotes → orders → invoices (PDF), b
 - **Finance managers get read-only `business.view`** so they can see the business and its credit before approving. They still can't verify businesses or price quotes.
 - **Limits:** at least ₦10,000, at most ₦500,000,000 per line (typo guard). Terms are 7, 14, 30, 60 or 90 days.
 - **Holds:** finance can put a line on hold, suspend it, reinstate it, or close it. Closing needs nothing outstanding. On hold, pay-on-account is refused and card or transfer still work. The dunning job's automatic hold comes with invoices (slice 4).
+
+## 2026-12-07 — M6 slice 4: invoices and dunning (decisions)
+
+- **When:** a tax invoice is issued when a business order is paid (the `order.paid` event), once per order. On account, it is due after the line's credit term. Paid up front by card or transfer, it is issued already paid, for the business's VAT records.
+- **What's on it:** the buyer's legal name, CAC number, TIN, address and email are copied onto the invoice when it is issued. Later edits to the business don't change it. Totals are VAT-inclusive, with VAT shown separately (subtotal + VAT = total). Delivery is shown as its own line.
+- **Issuer details are placeholders** (`INVOICE_ISSUER_NAME/ADDRESS/TIN/RC`). TechShop's registered name, address, CAC number and TIN must be set before go-live; a tax invoice without the seller's TIN isn't valid for the buyer's VAT claim.
+- **PDF:** rendered on request with maroto (approved M0 package), not stored. Amounts read "NGN 1,234.00" because the built-in PDF fonts have no ₦ sign. A proforma is rendered on request for any of the business's orders still waiting for payment or approval.
+- **Cancelled orders:** an on-account invoice with nothing paid on it is voided. Invoices with money paid are left for credit notes, which come with receipts (slice 5).
+- **Dunning** runs hourly; each step is safe to repeat. Unpaid invoices go overdue after their due time. Reminders go out 3 days before, on, 7 days after and 14 days after the due date (Lagos dates), to admins in the app and by email to the accounts address. When any invoice is 30+ days overdue, the credit line goes on an automatic hold, which lifts by itself once nothing is that late. Holds placed by staff never lift automatically.
+- **Receivables:** staff see open invoices (overdue first) and an ageing report (current, 1–30, 31–60, 60+ days).

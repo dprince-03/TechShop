@@ -360,3 +360,81 @@ func TestCreditTerms(t *testing.T) {
 	expectCode(t, post(t, staff+"/status", finance, map[string]any{"status": "closed", "reason": "Customer asked"}), 409, "credit_in_use", "close with balance")
 	expect(t, acceptQuote(t, approver, biz, small, addr, "credit"), 201, "on account after hold lifted")
 }
+
+// messageTo reports whether the dev outbox holds a message to addr containing text.
+func messageTo(t *testing.T, addr, text string) bool {
+	t.Helper()
+	for _, m := range get(t, "/dev/messages?to="+urlEncode(addr), "").List {
+		payload, _ := m.(map[string]any)["payload"].(map[string]any)
+		if body, _ := payload["body"].(string); strings.Contains(body, text) {
+			return true
+		}
+	}
+	return false
+}
+
+// TestInvoicesAndDunning runs after TestCreditTerms, which left two on-account orders.
+func TestInvoicesAndDunning(t *testing.T) {
+	listing, biz := seed.Extra["tierListingId"], seed.Extra["businessId"]
+	if listing == "" || biz == "" {
+		t.Skip("seed has no business or tier listing")
+	}
+	buyer, approver := businessLogin(t, "business_buyer"), businessLogin(t, "business_approver")
+	mgr := staffLogin(t, "b2b_manager")
+	base := "/api/v1/business/" + biz + "/invoices"
+
+	var list resp
+	waitFor(t, "invoices for on-account orders", 20*time.Second, func() bool {
+		list = get(t, base+"?status=open", buyer)
+		return len(list.List) >= 2
+	})
+	first := list.List[len(list.List)-1].(map[string]any) // oldest: the ₦600,000 order
+	number := first["number"].(string)
+	if first["status"] != "issued" || first["balanceKobo"].(float64) != 60_000_000 || first["daysOverdue"].(float64) != 0 {
+		t.Fatalf("on-account invoice: %v", first)
+	}
+	inv := get(t, base+"/"+number, buyer)
+	expect(t, inv, 200, "invoice")
+	if inv.str("billTo", "legalName") != "Dev Office Supplies Ltd" || inv.str("billTo", "tin") == "" || len(inv.get("lines").([]any)) == 0 {
+		t.Fatalf("invoice detail: %s", inv.Raw)
+	}
+	if v, s := inv.num("vatKobo"), inv.num("subtotalKobo"); v <= 0 || v+s != inv.num("totalKobo") {
+		t.Fatalf("subtotal + VAT should equal total: %s", inv.Raw)
+	}
+	p := get(t, base+"/"+number+"/pdf", buyer)
+	expect(t, p, 200, "invoice pdf")
+	if !strings.HasPrefix(string(p.Raw), "%PDF") || p.Header.Get("Content-Type") != "application/pdf" {
+		t.Fatalf("not a PDF: %q %s", p.Header.Get("Content-Type"), truncate(string(p.Raw)))
+	}
+	stranger, _ := wholesaleSignupPhone(t, "Nosy", "Neighbour")
+	expect(t, get(t, base+"/"+number, stranger), 404, "another business's invoice")
+	if s := get(t, "/api/v1/staff/b2b/invoices?status=open&businessId="+biz, mgr); !strings.Contains(string(s.Raw), number) {
+		t.Fatalf("staff receivables missing %s: %s", number, truncate(string(s.Raw)))
+	}
+
+	// Proforma for an order waiting for approval.
+	q := sentQuote(t, buyer, mgr, biz, listing, 2, 30_000_000)
+	placed := acceptQuote(t, buyer, biz, q, lagosAddress(t, buyer), "paystack")
+	expect(t, placed, 201, "order for proforma")
+	pf := get(t, "/api/v1/business/"+biz+"/orders/"+placed.str("orderNumber")+"/proforma", approver)
+	expect(t, pf, 200, "proforma")
+	if !strings.HasPrefix(string(pf.Raw), "%PDF") {
+		t.Fatal("proforma is not a PDF")
+	}
+
+	// Dunning: 7 days overdue sends a reminder; 30+ days overdue holds credit.
+	expect(t, post(t, "/dev/invoices/"+number+"/age/37", "", nil), 200, "age invoice")
+	if v := get(t, base+"/"+number, buyer); v.str("status") != "overdue" || v.num("daysOverdue") != 7 {
+		t.Fatalf("overdue invoice: %s", v.Raw)
+	}
+	waitFor(t, "overdue reminder", 20*time.Second, func() bool { return messageTo(t, "accounts@devoffice.ng", number+" is 7 days overdue") })
+	expect(t, post(t, "/dev/invoices/"+number+"/age/24", "", nil), 200, "age past 30 days")
+	if c := get(t, "/api/v1/business/"+biz+"/credit", buyer); c.str("status") != "on_hold" || c.num("availableKobo") != 0 {
+		t.Fatalf("credit should be on hold: %s", c.Raw)
+	}
+	small := sentQuote(t, buyer, mgr, biz, listing, 1, 10_000_000)
+	expectCode(t, acceptQuote(t, approver, biz, small, lagosAddress(t, approver), "credit"), 409, "credit_on_hold", "auto hold")
+	if a := get(t, "/api/v1/staff/b2b/receivables/ageing", mgr); !strings.Contains(string(a.Raw), "Dev Office Supplies Ltd") {
+		t.Fatalf("ageing: %s", truncate(string(a.Raw)))
+	}
+}

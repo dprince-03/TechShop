@@ -279,3 +279,74 @@ where (sqlc.narg('status')::text is null
        or (sqlc.narg('status') = 'waiting' and (ca.status in ('applied', 'proposed') or ca.proposed_limit_kobo is not null))
        or ca.status = sqlc.narg('status'))
 order by ca.updated_at desc limit 200;
+
+-- ---- Invoices
+
+-- name: B2BCreateInvoice :one
+insert into finance.invoices (business_id, order_id, kind, due_at, subtotal_kobo, vat_kobo, total_kobo, amount_paid_kobo, status, bill_to)
+values ($1, $2, 'tax', $3, $4, $5, $6, $7, $8, $9)
+on conflict (order_id) do nothing
+returning *;
+
+-- name: B2BInvoiceForOrder :one
+select * from finance.invoices where order_id = $1;
+
+-- name: B2BInvoices :many
+select i.*, o.order_number from finance.invoices i join sales.orders o on o.id = i.order_id
+where i.business_id = $1 and (sqlc.narg('status')::text is null
+  or (sqlc.narg('status') = 'open' and i.status in ('issued', 'partially_paid', 'overdue')) or i.status = sqlc.narg('status'))
+order by i.issued_at desc limit 200;
+
+-- name: B2BInvoiceByNumber :one
+select i.*, o.order_number from finance.invoices i join sales.orders o on o.id = i.order_id where i.invoice_number = $1;
+
+-- name: B2BStaffInvoices :many
+select i.*, o.order_number, b.legal_name from finance.invoices i
+join sales.orders o on o.id = i.order_id
+join b2b.businesses b on b.id = i.business_id
+where (sqlc.narg('status')::text is null
+       or (sqlc.narg('status') = 'open' and i.status in ('issued', 'partially_paid', 'overdue')) or i.status = sqlc.narg('status'))
+  and (sqlc.narg('business')::uuid is null or i.business_id = sqlc.narg('business'))
+order by (i.status = 'overdue') desc, i.due_at limit 300;
+
+-- name: B2BReceivablesAgeing :many
+-- Open balances by business in ageing buckets (days past due).
+select b.id as business_id, b.legal_name,
+  coalesce(sum(i.total_kobo - i.amount_paid_kobo) filter (where i.due_at >= now()), 0)::bigint as current_kobo,
+  coalesce(sum(i.total_kobo - i.amount_paid_kobo) filter (where i.due_at < now() and i.due_at >= now() - interval '30 days'), 0)::bigint as days_1_30_kobo,
+  coalesce(sum(i.total_kobo - i.amount_paid_kobo) filter (where i.due_at < now() - interval '30 days' and i.due_at >= now() - interval '60 days'), 0)::bigint as days_31_60_kobo,
+  coalesce(sum(i.total_kobo - i.amount_paid_kobo) filter (where i.due_at < now() - interval '60 days'), 0)::bigint as days_over_60_kobo
+from finance.invoices i join b2b.businesses b on b.id = i.business_id
+where i.status in ('issued', 'partially_paid', 'overdue')
+group by b.id, b.legal_name
+order by sum(i.total_kobo - i.amount_paid_kobo) desc;
+
+-- name: B2BVoidInvoice :one
+update finance.invoices set status = 'void', updated_at = now() where id = $1 and amount_paid_kobo = 0 and status in ('issued', 'overdue') returning *;
+
+-- name: B2BMarkOverdue :many
+update finance.invoices set status = 'overdue', updated_at = now()
+where status in ('issued', 'partially_paid') and due_at < now() returning id;
+
+-- name: B2BInvoicesDueOn :many
+-- Open invoices whose due date (Lagos) is the given day: for reminders.
+select i.*, b.legal_name, b.email from finance.invoices i join b2b.businesses b on b.id = i.business_id
+where i.status in ('issued', 'partially_paid', 'overdue') and (i.due_at at time zone 'Africa/Lagos')::date = @day::date;
+
+-- name: B2BAutoHold :many
+-- Approved lines of businesses with an invoice 30+ days overdue go on hold.
+update b2b.credit_accounts ca set status = 'on_hold', auto_hold = true, hold_reason = 'An invoice is more than 30 days overdue', updated_at = now()
+where ca.status = 'approved' and exists (select 1 from finance.invoices i where i.business_id = ca.business_id
+  and i.status in ('issued', 'partially_paid', 'overdue') and i.due_at < now() - interval '30 days')
+returning ca.business_id;
+
+-- name: B2BAutoRelease :many
+-- Holds placed by the job lift once nothing is 30+ days overdue.
+update b2b.credit_accounts ca set status = 'approved', auto_hold = false, hold_reason = null, updated_at = now()
+where ca.status = 'on_hold' and ca.auto_hold and not exists (select 1 from finance.invoices i where i.business_id = ca.business_id
+  and i.status in ('issued', 'partially_paid', 'overdue') and i.due_at < now() - interval '30 days')
+returning ca.business_id;
+
+-- name: B2BDevBackdateInvoice :exec
+-- Development and tests only: move an invoice's dates back to exercise dunning.
+update finance.invoices set issued_at = issued_at - make_interval(days => @days::int), due_at = due_at - make_interval(days => @days::int) where id = $1;
