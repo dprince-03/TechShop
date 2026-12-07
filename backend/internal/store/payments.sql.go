@@ -167,7 +167,7 @@ func (q *Queries) PaymentsCreateRefund(ctx context.Context, arg PaymentsCreateRe
 
 const paymentsCreateVirtualAccount = `-- name: PaymentsCreateVirtualAccount :one
 insert into payments.virtual_accounts (provider, account_number, bank_name, owner_type, order_id, business_id, expected_kobo, expires_at)
-values ($1, $2, $3, $4, $5, $6, $7, $8) returning id, provider, account_number, bank_name, owner_type, order_id, business_id, expected_kobo, received_kobo, expires_at, status, created_at, updated_at
+values ($1, $2, $3, $4, $5, $6, $7, $8) returning id, provider, account_number, bank_name, owner_type, order_id, business_id, expected_kobo, received_kobo, expires_at, status, created_at, updated_at, account_reference
 `
 
 type PaymentsCreateVirtualAccountParams struct {
@@ -207,6 +207,7 @@ func (q *Queries) PaymentsCreateVirtualAccount(ctx context.Context, arg Payments
 		&i.Status,
 		&i.CreatedAt,
 		&i.UpdatedAt,
+		&i.AccountReference,
 	)
 	return i, err
 }
@@ -1222,7 +1223,7 @@ func (q *Queries) PaymentsSucceededForOrder(ctx context.Context, orderID *uuid.U
 }
 
 const paymentsVirtualAccountForOrder = `-- name: PaymentsVirtualAccountForOrder :one
-select id, provider, account_number, bank_name, owner_type, order_id, business_id, expected_kobo, received_kobo, expires_at, status, created_at, updated_at from payments.virtual_accounts where order_id = $1 and status = 'active' order by created_at desc limit 1
+select id, provider, account_number, bank_name, owner_type, order_id, business_id, expected_kobo, received_kobo, expires_at, status, created_at, updated_at, account_reference from payments.virtual_accounts where order_id = $1 and status = 'active' order by created_at desc limit 1
 `
 
 func (q *Queries) PaymentsVirtualAccountForOrder(ctx context.Context, orderID *uuid.UUID) (PaymentsVirtualAccount, error) {
@@ -1242,6 +1243,7 @@ func (q *Queries) PaymentsVirtualAccountForOrder(ctx context.Context, orderID *u
 		&i.Status,
 		&i.CreatedAt,
 		&i.UpdatedAt,
+		&i.AccountReference,
 	)
 	return i, err
 }

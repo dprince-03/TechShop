@@ -37,6 +37,37 @@ type Querier interface {
 	AftersalesStaffList(ctx context.Context, arg AftersalesStaffListParams) ([]AftersalesStaffListRow, error)
 	// Returns vs delivered orders in the last 90 days, and open risk cases: "good standing" for auto-approval.
 	AftersalesStanding(ctx context.Context, userID uuid.UUID) (AftersalesStandingRow, error)
+	B2BAcceptInvite(ctx context.Context, arg B2BAcceptInviteParams) (int64, error)
+	// Active staff who can price quotes (account managers).
+	B2BAccountManagers(ctx context.Context) ([]B2BAccountManagersRow, error)
+	B2BAddMember(ctx context.Context, arg B2BAddMemberParams) error
+	B2BAdmins(ctx context.Context, businessID uuid.UUID) ([]uuid.UUID, error)
+	B2BBusinessesForUser(ctx context.Context, userID uuid.UUID) ([]B2BBusinessesForUserRow, error)
+	B2BCountAdmins(ctx context.Context, businessID uuid.UUID) (int64, error)
+	B2BCountCreatedBy(ctx context.Context, createdBy *uuid.UUID) (int64, error)
+	// ---- Businesses
+	B2BCreateBusiness(ctx context.Context, arg B2BCreateBusinessParams) (B2bBusiness, error)
+	// ---- Invites
+	B2BCreateInvite(ctx context.Context, arg B2BCreateInviteParams) (B2bBusinessInvite, error)
+	B2BGetBusiness(ctx context.Context, id uuid.UUID) (B2bBusiness, error)
+	B2BGetBusinessByRC(ctx context.Context, rcNumber *string) (B2bBusiness, error)
+	B2BGetBusinessForUpdate(ctx context.Context, id uuid.UUID) (B2bBusiness, error)
+	B2BGetInvite(ctx context.Context, arg B2BGetInviteParams) (B2bBusinessInvite, error)
+	B2BInviteByToken(ctx context.Context, tokenHash []byte) (B2BInviteByTokenRow, error)
+	// Trade (tier) prices are for members of an active business.
+	B2BIsTradeBuyer(ctx context.Context, userID uuid.UUID) (bool, error)
+	B2BMember(ctx context.Context, arg B2BMemberParams) (B2bBusinessMember, error)
+	B2BMembers(ctx context.Context, businessID uuid.UUID) ([]B2BMembersRow, error)
+	B2BOpenInvites(ctx context.Context, businessID uuid.UUID) ([]B2BOpenInvitesRow, error)
+	B2BRCTaken(ctx context.Context, rcNumber *string) (bool, error)
+	B2BRemoveMember(ctx context.Context, arg B2BRemoveMemberParams) (int64, error)
+	B2BRenewInvite(ctx context.Context, arg B2BRenewInviteParams) (B2bBusinessInvite, error)
+	B2BRevokeInvite(ctx context.Context, arg B2BRevokeInviteParams) (int64, error)
+	B2BSetAccountManager(ctx context.Context, arg B2BSetAccountManagerParams) (B2bBusiness, error)
+	B2BSetMember(ctx context.Context, arg B2BSetMemberParams) (int64, error)
+	B2BSetStatus(ctx context.Context, arg B2BSetStatusParams) (B2bBusiness, error)
+	B2BStaffList(ctx context.Context, arg B2BStaffListParams) ([]B2BStaffListRow, error)
+	B2BUpdateBusiness(ctx context.Context, arg B2BUpdateBusinessParams) (B2bBusiness, error)
 	CatalogAddCompatibility(ctx context.Context, arg CatalogAddCompatibilityParams) error
 	CatalogAddImage(ctx context.Context, arg CatalogAddImageParams) (CatalogProductImage, error)
 	CatalogAddStockAlert(ctx context.Context, arg CatalogAddStockAlertParams) error
