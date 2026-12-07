@@ -823,3 +823,15 @@ Format: `### YYYY-MM-DD` heading, then one bullet per action.
   - after a clean `npm ci`: `expo-doctor` 21/21 in every workspace; lint and typecheck clean; unit tests 9/9;
   - `npx expo export --platform android` for the customer app built the production bundle (2.9 MB Hermes bytecode).
 - **Branch:** done on `chore/expo-sdk57-patches`, then cherry-picked into `feat/m6-b2b` (PR #10) at the owner's request, so M6 carries the fix.
+
+## 2026-12-07 — Decisions guide written
+
+- **Asked for:** the owner wanted one document explaining every decision so far and why it was chosen over the alternatives.
+- **Written:** `docs/decisions-explained.md`. Its sources are `architecture-decisions.md` #1–#30 and every `plan.md` entry from 2026-10-01 to 2026-12-07; nothing in it is new.
+- **Contents:**
+  - each decision is marked Owner, Owner-approved, Plan (built on but not confirmed by the owner) or Researched;
+  - a section lists mistakes and how they were corrected;
+  - a section lists decisions still waiting for the owner.
+- **Gaps it flags:**
+  - the modular monolith was never confirmed by the owner;
+  - `recommendations.md` §4.2 still describes Python pushing results to Go, which the 2026-10-06 decision reversed.
