@@ -830,3 +830,18 @@ M5 (after-sales, support, risk) is complete: backend, web, Seller Centre and bot
 - Paid out-of-warranty repairs (charged at the till; POS is M7).
 - Tracking when a seller collects a returned item at the hub.
 - A pending-customer reminder before auto-resolve.
+
+## 2026-12-07 — Mobile dependency audit: accepted risks until Expo SDK 58 (decision)
+
+The owner approved bringing the SDK 57 packages up to the patch versions expo-doctor expects, and running the non-breaking `npm audit fix`. Two findings remain. Fixing either one needs Expo SDK 58, so both are **accepted until that upgrade**:
+
+1. **`decode-uri-component` 0.2.2 (high), via `query-string` 7.1.3 in `expo-router`.**
+   - **Risk:** this ships in the apps. A deliberately malformed link with percent-encoding could freeze the app for the person who opens it (denial of service). It can't expose data or run code.
+   - **Why not forced:** there is no patched `query-string` 7.x. The patched `query-string` 9.4.2+ and `decode-uri-component` 0.5.1 are ES-module-only, and `expo-router` 57 loads them as CommonJS, so an npm `overrides` entry would most likely break routing.
+   - **Advisories:** GHSA-vcc3-ghjq-m6fr, GHSA-qr28-fpjm-wq7f.
+2. **`minimatch` 10.2.6 (moderate), via `@expo/fingerprint`.**
+   - **Risk:** build tooling only. It reads glob patterns we write ourselves.
+   - **Why not fixed:** no patched 10.x exists. npm's suggested fix (downgrade to Expo 52) is wrong.
+   - **Advisories:** GHSA-g3hv-75wg-m249, GHSA-c859-jr93-m5j4.
+
+**Action:** upgrade both apps to Expo SDK 58 (`expo-router` 58.0.34 or later) as a separate task, tested on both apps. Re-check `npm audit` after every Expo patch update.
