@@ -881,3 +881,25 @@ Owner: "do m6". M6 = businesses, credit, quotes → orders → invoices (PDF), b
 - **Cancelled orders:** an on-account invoice with nothing paid on it is voided. Invoices with money paid are left for credit notes, which come with receipts (slice 5).
 - **Dunning** runs hourly; each step is safe to repeat. Unpaid invoices go overdue after their due time. Reminders go out 3 days before, on, 7 days after and 14 days after the due date (Lagos dates), to admins in the app and by email to the accounts address. When any invoice is 30+ days overdue, the credit line goes on an automatic hold, which lifts by itself once nothing is that late. Holds placed by staff never lift automatically.
 - **Receivables:** staff see open invoices (overdue first) and an ageing report (current, 1–30, 31–60, 60+ days).
+
+## 2026-12-07 — M6 slice 5: paying invoices (decisions)
+
+- **Three ways to pay an invoice:**
+  - by card (Paystack or OPay);
+  - by one-time transfer account (Monnify), for the balance or part of it;
+  - by transfer into the business's own **permanent account** (a Monnify reserved account, any amount, any time).
+  - Each card or one-time payment is a payment row tied to the invoice, not an order, and is idempotent (`Idempotency-Key`). An unpaid invoice payment is cancelled 1 hour after its window. The invoice itself stays open.
+- **Every payment becomes a receipt:**
+  - **Matching:** a card or one-time payment goes to its own invoice first. A deposit goes first to any invoice whose number appears in the narration ("INV-000123", "inv 123"); everything else is paid oldest first.
+  - **Leftover:** whatever is left stays on the business's account and pays the next invoice. Money held on account doesn't raise the credit limit; credit in use is floored at zero.
+  - **Ledger:** Dr provider clearing, Cr the business's receivable (new journal kind `receipt`). A receivable in credit means money held on account.
+  - **Repeats:** a webhook delivered twice makes one receipt (the provider reference is unique).
+- **Automatic holds** lift as soon as a payment leaves nothing 30+ days overdue. Staff holds don't lift by themselves.
+- **Permanent account:**
+  - Opened by a business admin with an authenticator.
+  - Monnify needs a director's BVN or NIN. It is passed to Monnify and **never stored, logged or returned**; the audit records only which kind of ID was used.
+  - One account per business, Moniepoint MFB only (`preferredBanks: 50515`), with `accountReference = TSB-<businessId>`.
+  - Deposits arrive as `SUCCESSFUL_TRANSACTION` webhooks with `product.type = RESERVED_ACCOUNT` and are re-verified with the provider before use. A deposit into an unknown account goes on the reconciliation exceptions list (`unmatched_deposit`).
+  - **Sources:** Monnify "Reserve An Account (V2)" (teamapt.atlassian.net/wiki/spaces/MON/pages/289046549) and "Customer Reserved Account" (developers.monnify.com/docs/collections/customer-reserved-account).
+  - **Must confirm against the sandbox before go-live:** the webhook's `product` field shape, which comes from community SDKs rather than official docs.
+- **Still to do (next slice):** credit notes and refunds for on-account orders, and staff recording an offline payment (cheque or direct bank transfer) by hand.

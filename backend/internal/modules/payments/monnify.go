@@ -302,6 +302,10 @@ func (m *Monnify) ParseWebhook(body []byte) (WebhookEvent, error) {
 			RefundReference      string `json:"refundReference"`
 			PaidOn               string `json:"paidOn"`
 			CompletedOn          string `json:"completedOn"`
+			Product              struct {
+				Type      string `json:"type"`
+				Reference string `json:"reference"`
+			} `json:"product"`
 		} `json:"eventData"`
 	}
 	if err := json.Unmarshal(body, &e); err != nil {
@@ -316,6 +320,72 @@ func (m *Monnify) ParseWebhook(body []byte) (WebhookEvent, error) {
 	if !ok {
 		t = "monnify." + strings.ToLower(e.EventType)
 	}
+	if e.EventType == "SUCCESSFUL_TRANSACTION" && e.EventData.Product.Type == "RESERVED_ACCOUNT" {
+		t = DepositEvent // a transfer into a business's permanent account (no payment row)
+	}
 	id := strings.Join([]string{e.EventType, e.EventData.TransactionReference, e.EventData.RefundReference, e.EventData.PaidOn, e.EventData.CompletedOn}, ":")
 	return WebhookEvent{ID: id, Type: t, Reference: e.EventData.TransactionReference}, nil
+}
+
+// ---- Reserved accounts (POST /api/v2/bank-transfer/reserved-accounts). Sources: Monnify's
+// "Reserve An Account (V2)" and "Customer Reserved Account" docs (teamapt.atlassian.net/wiki/
+// spaces/MON/pages/289046549, developers.monnify.com/docs/collections/customer-reserved-account).
+// The webhook's eventData.product {type: RESERVED_ACCOUNT, reference: accountReference} comes
+// from community SDKs: confirm against a sandbox webhook before go-live.
+
+// moniepointBankCode asks Monnify for a Moniepoint MFB account only (one account per business).
+const moniepointBankCode = "50515"
+
+// CreateReserved implements ReservedAccounts. The BVN or NIN is sent to Monnify and not kept.
+func (m *Monnify) CreateReserved(ctx context.Context, r ReservedRequest) (ReservedAccount, error) {
+	var b struct {
+		Accounts []struct {
+			AccountNumber string `json:"accountNumber"`
+			BankName      string `json:"bankName"`
+		} `json:"accounts"`
+	}
+	in := map[string]any{"accountReference": r.AccountReference, "accountName": r.AccountName, "currencyCode": "NGN", "contractCode": m.contract,
+		"customerEmail": r.Email, "customerName": r.AccountName, "getAllAvailableBanks": false, "preferredBanks": []string{moniepointBankCode}}
+	if r.BVN != "" {
+		in["bvn"] = r.BVN
+	}
+	if r.NIN != "" {
+		in["nin"] = r.NIN
+	}
+	env, err := m.call(ctx, http.MethodPost, "/api/v2/bank-transfer/reserved-accounts", in, &b)
+	if err != nil {
+		return ReservedAccount{}, err
+	}
+	if !env.RequestSuccessful || len(b.Accounts) == 0 {
+		return ReservedAccount{}, fmt.Errorf("monnify reserved account: %s", env.ResponseMessage)
+	}
+	return ReservedAccount{AccountNumber: b.Accounts[0].AccountNumber, BankName: b.Accounts[0].BankName}, nil
+}
+
+// VerifyDeposit implements ReservedAccounts with the transaction query Verify uses.
+func (m *Monnify) VerifyDeposit(ctx context.Context, reference string) (Deposit, error) {
+	var b struct {
+		PaymentStatus      string  `json:"paymentStatus"`
+		AmountPaid         float64 `json:"amountPaid"`
+		Currency           string  `json:"currency"`
+		CurrencyCode       string  `json:"currencyCode"`
+		PaymentDescription string  `json:"paymentDescription"`
+		Product            struct {
+			Type      string `json:"type"`
+			Reference string `json:"reference"`
+		} `json:"product"`
+	}
+	env, err := m.call(ctx, http.MethodGet, "/api/v2/merchant/transactions/query?transactionReference="+url.QueryEscape(reference), nil, &b)
+	if err != nil {
+		return Deposit{}, err
+	}
+	if !env.RequestSuccessful || b.Product.Type != "RESERVED_ACCOUNT" {
+		return Deposit{Status: "failed"}, nil
+	}
+	cur := b.Currency
+	if cur == "" {
+		cur = b.CurrencyCode
+	}
+	return Deposit{AccountReference: b.Product.Reference, Status: monnifyStatus(b.PaymentStatus), AmountKobo: kobo(b.AmountPaid), Currency: cur,
+		Narration: b.PaymentDescription}, nil
 }

@@ -75,7 +75,7 @@ func loadCredit(ctx context.Context, q *store.Queries, businessID uuid.UUID) (Cr
 	if err != nil {
 		return Credit{}, err
 	}
-	used, err := q.B2BCreditUsed(ctx, businessID)
+	used, err := creditUsed(ctx, q, businessID)
 	return creditView(c, used), err
 }
 
@@ -135,7 +135,7 @@ func (s *Service) StaffCredits(ctx context.Context, status string) ([]StaffCredi
 	}
 	out := make([]StaffCredit, len(rows))
 	for i, r := range rows {
-		used, err := s.d.Q.B2BCreditUsed(ctx, r.BusinessID)
+		used, err := creditUsed(ctx, s.d.Q, r.BusinessID)
 		if err != nil {
 			return nil, err
 		}
@@ -165,7 +165,7 @@ func staffCredit(ctx context.Context, q *store.Queries, businessID uuid.UUID) (S
 	if err != nil {
 		return StaffCredit{}, err
 	}
-	used, err := q.B2BCreditUsed(ctx, businessID)
+	used, err := creditUsed(ctx, q, businessID)
 	return staffCreditView(c, used, b.LegalName), err
 }
 
@@ -284,7 +284,7 @@ func (s *Service) SetCreditStatus(ctx context.Context, businessID uuid.UUID, in 
 			return httpx.Conflict("bad_status", "A "+strings.ReplaceAll(c.Status, "_", " ")+" credit line can't become "+strings.ReplaceAll(in.Status, "_", " ")+".")
 		}
 		if in.Status == "closed" {
-			used, err := tx.Q.B2BCreditUsed(ctx, businessID)
+			used, err := creditUsed(ctx, tx.Q, businessID)
 			if err != nil {
 				return err
 			}
@@ -301,4 +301,11 @@ func (s *Service) SetCreditStatus(ctx context.Context, businessID uuid.UUID, in 
 		}
 		return tx.Audit("credit."+in.Status, "business", businessID.String(), map[string]any{"from": c.Status, "reason": reason})
 	})
+}
+
+// creditUsed is the credit in use, never below zero (money held on account doesn't raise the
+// limit; it is applied to the next invoice instead).
+func creditUsed(ctx context.Context, q *store.Queries, businessID uuid.UUID) (int64, error) {
+	used, err := q.B2BCreditUsed(ctx, businessID)
+	return max(used, 0), err
 }

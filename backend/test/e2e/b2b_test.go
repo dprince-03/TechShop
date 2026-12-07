@@ -4,6 +4,7 @@ package e2e
 
 import (
 	"fmt"
+	"net/url"
 	"strings"
 	"sync"
 	"testing"
@@ -436,5 +437,105 @@ func TestInvoicesAndDunning(t *testing.T) {
 	expectCode(t, acceptQuote(t, approver, biz, small, lagosAddress(t, approver), "credit"), 409, "credit_on_hold", "auto hold")
 	if a := get(t, "/api/v1/staff/b2b/receivables/ageing", mgr); !strings.Contains(string(a.Raw), "Dev Office Supplies Ltd") {
 		t.Fatalf("ageing: %s", truncate(string(a.Raw)))
+	}
+}
+
+// TestInvoicePayments runs after dunning: the oldest invoice is 61 days overdue and credit is
+// on hold. Part-pay by card, then a reserved-account deposit settles everything, lifts the hold
+// and leaves the rest on account.
+func TestInvoicePayments(t *testing.T) {
+	biz := seed.Extra["businessId"]
+	if biz == "" {
+		t.Skip("seed has no business")
+	}
+	admin, buyer := businessLogin(t, "business_admin"), businessLogin(t, "business_buyer")
+	mgr := staffLogin(t, "b2b_manager")
+	base := "/api/v1/business/" + biz
+	open := get(t, base+"/invoices?status=open", buyer)
+	expect(t, open, 200, "open invoices")
+	oldest := open.List[len(open.List)-1].(map[string]any)
+	number, balance := oldest["number"].(string), int64(oldest["balanceKobo"].(float64))
+	if oldest["status"] != "overdue" {
+		t.Fatalf("expected the dunning test's overdue invoice: %v", oldest)
+	}
+	if c := get(t, base+"/credit", buyer); c.str("status") != "on_hold" {
+		t.Fatalf("credit should start on hold: %s", c.Raw)
+	}
+
+	// Card, part payment; the same key replays the same payment.
+	pay := func(key string, body map[string]any) resp {
+		return call(t, req{method: "POST", path: base + "/invoices/" + number + "/payments", token: buyer, headers: map[string]string{"Idempotency-Key": key}, body: body})
+	}
+	expectCode(t, pay(newKey(), map[string]any{"provider": "paystack", "amountKobo": balance + 1}), 422, "invalid_amount", "more than the balance")
+	key := newKey()
+	card := pay(key, map[string]any{"provider": "paystack", "amountKobo": 10_000_000})
+	expect(t, card, 201, "pay by card")
+	if card.str("checkoutUrl") == "" || card.str("reference") == "" {
+		t.Fatalf("card payment action: %s", card.Raw)
+	}
+	if again := pay(key, map[string]any{"provider": "paystack", "amountKobo": 10_000_000}); again.str("paymentId") != card.str("paymentId") || again.Header.Get("Idempotent-Replayed") != "true" {
+		t.Fatalf("replay should return the same payment: %s", again.Raw)
+	}
+	expect(t, post(t, "/dev/pay/paystack/"+card.str("reference")+"/success", "", nil), 200, "card webhook")
+	waitFor(t, "card payment applied", 20*time.Second, func() bool {
+		v := get(t, base+"/invoices/"+number, buyer)
+		return v.num("paidKobo") == 10_000_000 && v.num("balanceKobo") == float64(balance-10_000_000) && v.str("status") == "overdue"
+	})
+
+	// Reserved account: admins only, needs a BVN or NIN, one per business.
+	acct := base + "/transfer-account"
+	if r := get(t, acct, buyer); r.Status != 200 || strings.TrimSpace(string(r.Raw)) != "null" {
+		t.Fatalf("no transfer account yet: %d %s", r.Status, r.Raw)
+	}
+	expect(t, post(t, acct, buyer, map[string]any{"bvn": "22222222222"}), 403, "buyer opens account")
+	expectCode(t, post(t, acct, admin, map[string]any{}), 422, "bvn_or_nin_required", "no BVN or NIN")
+	opened := post(t, acct, admin, map[string]any{"bvn": "22222222222"})
+	expect(t, opened, 201, "open transfer account")
+	accountNumber := opened.str("accountNumber")
+	if len(accountNumber) != 10 || opened.str("hint") == "" {
+		t.Fatalf("transfer account: %s", opened.Raw)
+	}
+	expectCode(t, post(t, acct, admin, map[string]any{"nin": "33333333333"}), 409, "account_exists", "second account")
+	if strings.Contains(string(get(t, acct, buyer).Raw), "22222222222") {
+		t.Fatal("the BVN must never be returned")
+	}
+
+	// A deposit naming the invoice pays it first, then the rest oldest first; the remainder
+	// stays on account. The 30-day hold lifts.
+	open = get(t, base+"/invoices?status=open", buyer)
+	var owed int64
+	for _, x := range open.List {
+		owed += int64(x.(map[string]any)["balanceKobo"].(float64))
+	}
+	dep := post(t, "/dev/reserved/"+accountNumber+"/deposit?amount="+fmt.Sprint(owed+1_000_000)+"&narration="+url.QueryEscape("Payment for "+number), "", nil)
+	expect(t, dep, 200, "deposit")
+	waitFor(t, "deposit applied", 20*time.Second, func() bool {
+		return len(get(t, base+"/invoices?status=open", buyer).List) == 0
+	})
+	if v := get(t, base+"/invoices/"+number, buyer); v.str("status") != "paid" || v.num("balanceKobo") != 0 {
+		t.Fatalf("named invoice should be paid: %s", v.Raw)
+	}
+	rc := get(t, base+"/receipts", buyer)
+	expect(t, rc, 200, "receipts")
+	if len(rc.List) < 2 {
+		t.Fatalf("expected card and deposit receipts: %s", rc.Raw)
+	}
+	latest := rc.List[0].(map[string]any)
+	if latest["source"] != "reserved_account" || latest["onAccountKobo"].(float64) != 1_000_000 || !strings.HasPrefix(latest["invoices"].(string), number) {
+		t.Fatalf("deposit receipt: %v", latest)
+	}
+	if c := get(t, base+"/credit", buyer); c.str("status") != "approved" || c.num("usedKobo") != 0 {
+		t.Fatalf("hold should lift once paid: %s", c.Raw)
+	}
+	waitFor(t, "payment receipt email", 20*time.Second, func() bool { return messageTo(t, "accounts@devoffice.ng", "We've received") })
+	if s := get(t, "/api/v1/staff/b2b/businesses/"+biz+"/receipts", mgr); len(s.List) != len(rc.List) {
+		t.Fatalf("staff receipts: %s", truncate(string(s.Raw)))
+	}
+
+	// The same webhook delivered twice is applied once.
+	expect(t, post(t, "/dev/pay/paystack/"+card.str("reference")+"/success", "", nil), 200, "card webhook again")
+	time.Sleep(2 * time.Second)
+	if n := len(get(t, base+"/receipts", buyer).List); n != len(rc.List) {
+		t.Fatalf("a repeated webhook made a new receipt (%d → %d)", len(rc.List), n)
 	}
 }

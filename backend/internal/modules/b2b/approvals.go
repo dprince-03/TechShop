@@ -72,7 +72,7 @@ func (s *Service) checkCredit(ctx context.Context, tx *uow.Tx, businessID uuid.U
 	default:
 		return httpx.Conflict("no_credit", "Your business doesn't have approved credit. Pay by card or transfer.")
 	}
-	used, err := tx.Q.B2BCreditUsed(ctx, businessID)
+	used, err := creditUsed(ctx, tx.Q, businessID)
 	if err != nil {
 		return err
 	}

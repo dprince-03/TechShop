@@ -30,6 +30,7 @@ func (s *Service) Routes(r *kit.Routes) {
 	s.staffRoutes(r)
 	s.staffQuoteRoutes(r)
 	s.invoiceRoutes(r)
+	s.receiptRoutes(r)
 	s.devInvoiceRoutes(r)
 }
 

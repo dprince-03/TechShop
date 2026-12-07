@@ -303,6 +303,30 @@ func (s *Service) devRoutes(e *gin.Engine) {
 		code, body := s.FakeComplete(c.Request.Context(), c.Param("provider"), c.Param("reference"), c.Param("outcome"), c.Query("amount"))
 		c.JSON(code, body)
 	})
+	// A transfer into a business's reserved account: ?amount= (kobo) and &narration=.
+	e.POST("/dev/reserved/:account/deposit", func(c *gin.Context) {
+		prov, ok := s.providers[ReservedProvider].(*Fake)
+		amount, err := strconv.ParseInt(c.Query("amount"), 10, 64)
+		if !ok || err != nil || amount <= 0 {
+			c.JSON(http.StatusBadRequest, gin.H{"error": "use /dev/reserved/{accountNumber}/deposit?amount=KOBO&narration= with the fake moniepoint"})
+			return
+		}
+		va, err := s.d.Q.PaymentsReservedAccountByNumber(c.Request.Context(), c.Param("account"))
+		if err != nil || va.AccountReference == nil {
+			c.JSON(http.StatusNotFound, gin.H{"error": "unknown reserved account"})
+			return
+		}
+		now := time.Now().UTC()
+		ref := fmt.Sprintf("MNFY|DEP|%d", now.UnixNano())
+		body, _ := json.Marshal(map[string]any{"event": DepositEvent, "data": map[string]any{"id": now.UnixNano(), "reference": ref, "status": "success",
+			"amount": amount, "currency": "NGN", "channel": "bank_transfer", "paid_at": now, "account_reference": *va.AccountReference, "narration": c.Query("narration")}})
+		dup, err := s.ReceiveWebhook(c.Request.Context(), ReservedProvider, body, prov.Sign(body))
+		if err != nil {
+			c.JSON(http.StatusInternalServerError, gin.H{"error": fmt.Sprint(err)})
+			return
+		}
+		c.JSON(http.StatusOK, gin.H{"duplicate": dup, "reference": ref})
+	})
 	// Runs the pending-refund sweep now (it otherwise runs every 10 minutes).
 	e.POST("/dev/refunds/sweep", func(c *gin.Context) {
 		if err := s.SweepRefunds(c.Request.Context(), nil); err != nil {

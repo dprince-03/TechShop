@@ -14,7 +14,9 @@ import (
 	"github.com/jackc/pgx/v5"
 	"github.com/riverqueue/river"
 
+	"github.com/dprince-03/techshop/backend/internal/modules/ledger"
 	"github.com/dprince-03/techshop/backend/internal/modules/notify"
+	"github.com/dprince-03/techshop/backend/internal/modules/payments"
 	"github.com/dprince-03/techshop/backend/internal/modules/sales"
 	"github.com/dprince-03/techshop/backend/internal/platform/httpx"
 	"github.com/dprince-03/techshop/backend/internal/platform/jobs"
@@ -29,11 +31,16 @@ type Service struct {
 	d      *kit.Deps
 	notify *notify.Service
 	sales  *sales.Service
+	ledger *ledger.Service
+	pay    *payments.Service
 }
 
-// New builds the module. Orders from quotes and approvals go through sales checkout.
-func New(d *kit.Deps, n *notify.Service, sl *sales.Service) *Service {
-	return &Service{d: d, notify: n, sales: sl}
+// New builds the module. Orders from quotes and approvals go through sales checkout; invoice
+// payments go through payments, which hands received money back here (InvoicePort).
+func New(d *kit.Deps, n *notify.Service, sl *sales.Service, led *ledger.Service, pay *payments.Service) *Service {
+	s := &Service{d: d, notify: n, sales: sl, ledger: led, pay: pay}
+	pay.Invoices = s
+	return s
 }
 
 // Name implements kit.Module.

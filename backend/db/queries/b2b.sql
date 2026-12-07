@@ -196,13 +196,15 @@ returning *;
 select * from b2b.credit_accounts where business_id = $1 for update;
 
 -- name: B2BCreditUsed :one
--- Credit in use: unpaid invoice balances plus on-account orders not yet invoiced.
+-- Credit in use: unpaid invoice balances plus on-account orders not yet invoiced, less money
+-- received and not yet applied (can be negative: the caller floors it at zero).
 select (coalesce((select sum(i.total_kobo - i.amount_paid_kobo) from finance.invoices i
                   where i.business_id = $1 and i.status in ('issued', 'partially_paid', 'overdue')), 0)
       + coalesce((select sum(o.total_kobo) from sales.orders o
                   join payments.payments p on p.order_id = o.id and p.provider = 'credit' and p.status = 'succeeded'
                   where o.business_id = $1 and o.status not in ('cancelled', 'refunded')
-                    and not exists (select 1 from finance.invoices i where i.order_id = o.id)), 0))::bigint as used_kobo;
+                    and not exists (select 1 from finance.invoices i where i.order_id = o.id)), 0)
+      - coalesce((select sum(r.unapplied_kobo) from b2b.receipts r where r.business_id = $1), 0))::bigint as used_kobo;
 
 -- name: B2BCreateApproval :exec
 insert into b2b.order_approvals (order_id, business_id, requested_by, provider, limit_kobo) values ($1, $2, $3, $4, $5);
@@ -350,3 +352,37 @@ returning ca.business_id;
 -- name: B2BDevBackdateInvoice :exec
 -- Development and tests only: move an invoice's dates back to exercise dunning.
 update finance.invoices set issued_at = issued_at - make_interval(days => @days::int), due_at = due_at - make_interval(days => @days::int) where id = $1;
+
+-- ---- Receipts
+
+-- name: B2BInvoiceGet :one
+select * from finance.invoices where id = $1;
+
+-- name: B2BCreateReceipt :one
+insert into b2b.receipts (business_id, source, payment_id, provider, provider_reference, amount_kobo, unapplied_kobo, narration)
+values ($1, $2, $3, $4, $5, $6, $6, $7)
+on conflict (provider, provider_reference) do nothing
+returning *;
+
+-- name: B2BOpenInvoicesForUpdate :many
+select * from finance.invoices where business_id = $1 and status in ('issued', 'partially_paid', 'overdue') order by issued_at, invoice_number for update;
+
+-- name: B2BApplyToInvoice :one
+update finance.invoices set amount_paid_kobo = amount_paid_kobo + @amount::bigint, updated_at = now(),
+  status = case when amount_paid_kobo + @amount::bigint >= total_kobo then 'paid' when status = 'overdue' then 'overdue' else 'partially_paid' end
+where id = $1 returning *;
+
+-- name: B2BAddAllocation :exec
+insert into b2b.invoice_allocations (receipt_id, invoice_id, amount_kobo) values ($1, $2, $3)
+on conflict (receipt_id, invoice_id) do update set amount_kobo = b2b.invoice_allocations.amount_kobo + excluded.amount_kobo;
+
+-- name: B2BSetUnapplied :exec
+update b2b.receipts set unapplied_kobo = $2 where id = $1;
+
+-- name: B2BUnappliedReceipts :many
+select * from b2b.receipts where business_id = $1 and unapplied_kobo > 0 order by received_at for update;
+
+-- name: B2BReceipts :many
+select r.*, coalesce((select string_agg(i.invoice_number, ', ' order by i.invoice_number) from b2b.invoice_allocations a
+  join finance.invoices i on i.id = a.invoice_id where a.receipt_id = r.id), '')::text as invoices
+from b2b.receipts r where r.business_id = $1 order by r.received_at desc limit 200;

@@ -788,3 +788,25 @@ Format: `### YYYY-MM-DD` heading, then one bullet per action.
   - Unit tests: rendering and amount formatting. A sample PDF was rendered to an image and checked by eye.
   - Full backend e2e passed on a fresh stack (241 s). The run before failed once in TestSellerTeam ("finance otp verify", code_invalid): a timing flake in reading the newest texted code. It passed alone and in the next full run.
   - Lint 0 issues.
+
+## 2026-12-07 — M6 slice 5: paying invoices (actions)
+
+- **Migration 00038** adds the ledger journal kind `receipt`. The rewritten constraint keeps `trade_in` from 00035; the first draft lost it and broke trade-in acceptance, which the e2e run caught.
+- **Payments module** (`payments/invoices.go`):
+  - `InvoicePort`, implemented by b2b and set at wiring, so payments never imports b2b.
+  - Invoice payment intents. `apply` hands invoice payments to b2b instead of `sales.MarkPaid`.
+  - Expiry for stale invoice payments in the 10-minute sweep.
+  - Deposit events (`deposit.reserved`), verified with the provider before use.
+  - Monnify `CreateReserved` and `VerifyDeposit`. The fake provider can issue accounts and send deposits.
+- **Dev only:** `POST /dev/reserved/{account}/deposit?amount=&narration=` (fake providers only).
+- **B2B module** (`b2b/receipts.go`):
+  - Receipts, allocation to invoices, ledger posting, the payment-received notice and auto-hold release.
+  - Business endpoints: pay an invoice (idempotent), receipts, get and open the transfer account.
+  - Staff endpoint: a business's receipts.
+- **Template:** payment_received.
+- **No dependency change.**
+- **Verification:**
+  - TestInvoicePayments (e2e): an amount over the balance is refused; part-pay by card with an idempotent replay; the card webhook is applied; transfer account rules (buyer 403, BVN/NIN required, one per business, BVN never returned); a deposit naming an invoice pays it, then the rest; ₦10,000 stays on account; the hold lifts; an email to the accounts address; staff receipts; a repeated webhook makes no new receipt.
+  - Ledger checked in the local database: clearing:paystack ₦100,000, clearing:moniepoint ₦710,000, the business receivable at −₦10,000 (held on account).
+  - Unit test: allocation order and narration matching.
+  - Lint 0 issues. Full backend e2e passed on a fresh stack (241 s).

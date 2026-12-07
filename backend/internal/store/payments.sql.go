@@ -13,6 +13,20 @@ import (
 	"github.com/google/uuid"
 )
 
+const paymentsAddReceived = `-- name: PaymentsAddReceived :exec
+update payments.virtual_accounts set received_kobo = received_kobo + $2, updated_at = now() where id = $1
+`
+
+type PaymentsAddReceivedParams struct {
+	ID           uuid.UUID `json:"id"`
+	ReceivedKobo int64     `json:"receivedKobo"`
+}
+
+func (q *Queries) PaymentsAddReceived(ctx context.Context, arg PaymentsAddReceivedParams) error {
+	_, err := q.db.Exec(ctx, paymentsAddReceived, arg.ID, arg.ReceivedKobo)
+	return err
+}
+
 const paymentsCountForOrder = `-- name: PaymentsCountForOrder :one
 select count(*)::int from payments.payments where order_id = $1
 `
@@ -165,6 +179,47 @@ func (q *Queries) PaymentsCreateRefund(ctx context.Context, arg PaymentsCreateRe
 	return i, err
 }
 
+const paymentsCreateReservedAccount = `-- name: PaymentsCreateReservedAccount :one
+insert into payments.virtual_accounts (provider, account_number, bank_name, owner_type, business_id, account_reference)
+values ($1, $2, $3, 'business', $4, $5) returning id, provider, account_number, bank_name, owner_type, order_id, business_id, expected_kobo, received_kobo, expires_at, status, created_at, updated_at, account_reference
+`
+
+type PaymentsCreateReservedAccountParams struct {
+	Provider         string     `json:"provider"`
+	AccountNumber    string     `json:"accountNumber"`
+	BankName         string     `json:"bankName"`
+	BusinessID       *uuid.UUID `json:"businessId"`
+	AccountReference *string    `json:"accountReference"`
+}
+
+func (q *Queries) PaymentsCreateReservedAccount(ctx context.Context, arg PaymentsCreateReservedAccountParams) (PaymentsVirtualAccount, error) {
+	row := q.db.QueryRow(ctx, paymentsCreateReservedAccount,
+		arg.Provider,
+		arg.AccountNumber,
+		arg.BankName,
+		arg.BusinessID,
+		arg.AccountReference,
+	)
+	var i PaymentsVirtualAccount
+	err := row.Scan(
+		&i.ID,
+		&i.Provider,
+		&i.AccountNumber,
+		&i.BankName,
+		&i.OwnerType,
+		&i.OrderID,
+		&i.BusinessID,
+		&i.ExpectedKobo,
+		&i.ReceivedKobo,
+		&i.ExpiresAt,
+		&i.Status,
+		&i.CreatedAt,
+		&i.UpdatedAt,
+		&i.AccountReference,
+	)
+	return i, err
+}
+
 const paymentsCreateVirtualAccount = `-- name: PaymentsCreateVirtualAccount :one
 insert into payments.virtual_accounts (provider, account_number, bank_name, owner_type, order_id, business_id, expected_kobo, expires_at)
 values ($1, $2, $3, $4, $5, $6, $7, $8) returning id, provider, account_number, bank_name, owner_type, order_id, business_id, expected_kobo, received_kobo, expires_at, status, created_at, updated_at, account_reference
@@ -272,6 +327,25 @@ type PaymentsFakeLatestChargeParams struct {
 // Development fake provider: its "server state" is the last signed charge event it sent.
 func (q *Queries) PaymentsFakeLatestCharge(ctx context.Context, arg PaymentsFakeLatestChargeParams) (json.RawMessage, error) {
 	row := q.db.QueryRow(ctx, paymentsFakeLatestCharge, arg.Provider, arg.Reference)
+	var payload json.RawMessage
+	err := row.Scan(&payload)
+	return payload, err
+}
+
+const paymentsFakeLatestDeposit = `-- name: PaymentsFakeLatestDeposit :one
+select payload from payments.payment_events
+where provider = $1 and payload -> 'data' ->> 'reference' = $2::text and signature_valid and event_type = 'deposit.reserved'
+order by received_at desc limit 1
+`
+
+type PaymentsFakeLatestDepositParams struct {
+	Provider  string `json:"provider"`
+	Reference string `json:"reference"`
+}
+
+// Development fake provider: the deposit it reported for a transaction reference.
+func (q *Queries) PaymentsFakeLatestDeposit(ctx context.Context, arg PaymentsFakeLatestDepositParams) (json.RawMessage, error) {
+	row := q.db.QueryRow(ctx, paymentsFakeLatestDeposit, arg.Provider, arg.Reference)
 	var payload json.RawMessage
 	err := row.Scan(&payload)
 	return payload, err
@@ -955,6 +1029,84 @@ func (q *Queries) PaymentsRefundedTotal(ctx context.Context, paymentID uuid.UUID
 	var column_1 int64
 	err := row.Scan(&column_1)
 	return column_1, err
+}
+
+const paymentsReservedAccountByNumber = `-- name: PaymentsReservedAccountByNumber :one
+select id, provider, account_number, bank_name, owner_type, order_id, business_id, expected_kobo, received_kobo, expires_at, status, created_at, updated_at, account_reference from payments.virtual_accounts where account_number = $1 and owner_type = 'business'
+`
+
+func (q *Queries) PaymentsReservedAccountByNumber(ctx context.Context, accountNumber string) (PaymentsVirtualAccount, error) {
+	row := q.db.QueryRow(ctx, paymentsReservedAccountByNumber, accountNumber)
+	var i PaymentsVirtualAccount
+	err := row.Scan(
+		&i.ID,
+		&i.Provider,
+		&i.AccountNumber,
+		&i.BankName,
+		&i.OwnerType,
+		&i.OrderID,
+		&i.BusinessID,
+		&i.ExpectedKobo,
+		&i.ReceivedKobo,
+		&i.ExpiresAt,
+		&i.Status,
+		&i.CreatedAt,
+		&i.UpdatedAt,
+		&i.AccountReference,
+	)
+	return i, err
+}
+
+const paymentsReservedAccountByReference = `-- name: PaymentsReservedAccountByReference :one
+select id, provider, account_number, bank_name, owner_type, order_id, business_id, expected_kobo, received_kobo, expires_at, status, created_at, updated_at, account_reference from payments.virtual_accounts where account_reference = $1 and owner_type = 'business'
+`
+
+func (q *Queries) PaymentsReservedAccountByReference(ctx context.Context, accountReference *string) (PaymentsVirtualAccount, error) {
+	row := q.db.QueryRow(ctx, paymentsReservedAccountByReference, accountReference)
+	var i PaymentsVirtualAccount
+	err := row.Scan(
+		&i.ID,
+		&i.Provider,
+		&i.AccountNumber,
+		&i.BankName,
+		&i.OwnerType,
+		&i.OrderID,
+		&i.BusinessID,
+		&i.ExpectedKobo,
+		&i.ReceivedKobo,
+		&i.ExpiresAt,
+		&i.Status,
+		&i.CreatedAt,
+		&i.UpdatedAt,
+		&i.AccountReference,
+	)
+	return i, err
+}
+
+const paymentsReservedAccountForBusiness = `-- name: PaymentsReservedAccountForBusiness :one
+select id, provider, account_number, bank_name, owner_type, order_id, business_id, expected_kobo, received_kobo, expires_at, status, created_at, updated_at, account_reference from payments.virtual_accounts where owner_type = 'business' and business_id = $1 and status = 'active' order by created_at desc limit 1
+`
+
+func (q *Queries) PaymentsReservedAccountForBusiness(ctx context.Context, businessID *uuid.UUID) (PaymentsVirtualAccount, error) {
+	row := q.db.QueryRow(ctx, paymentsReservedAccountForBusiness, businessID)
+	var i PaymentsVirtualAccount
+	err := row.Scan(
+		&i.ID,
+		&i.Provider,
+		&i.AccountNumber,
+		&i.BankName,
+		&i.OwnerType,
+		&i.OrderID,
+		&i.BusinessID,
+		&i.ExpectedKobo,
+		&i.ReceivedKobo,
+		&i.ExpiresAt,
+		&i.Status,
+		&i.CreatedAt,
+		&i.UpdatedAt,
+		&i.AccountReference,
+	)
+	return i, err
 }
 
 const paymentsResolveException = `-- name: PaymentsResolveException :one

@@ -43,6 +43,9 @@ type Service struct {
 	notify    *notify.Service
 	providers map[string]Provider
 	banks     bankCache
+
+	// Invoices receives business money (the b2b module; set at wiring).
+	Invoices InvoicePort
 }
 
 // New creates the payments service and its provider adapters (fakes unless PAYMENTS_FAKE=false).
@@ -50,7 +53,9 @@ func New(d *kit.Deps, sl *sales.Service, led *ledger.Service, n *notify.Service)
 	s := &Service{d: d, sales: sl, ledger: led, notify: n, providers: map[string]Provider{}}
 	for _, name := range d.Cfg.PaymentsEnabledProviders {
 		if d.Cfg.PaymentsFake {
-			s.providers[name] = NewFake(name, s.fakeSecret(name), d.Cfg.AppBaseURL, s.fakeState)
+			f := NewFake(name, s.fakeSecret(name), d.Cfg.AppBaseURL, s.fakeState)
+			f.deposits = s.fakeDeposit
+			s.providers[name] = f
 		} else {
 			switch name {
 			case "paystack":
@@ -201,25 +206,14 @@ func (s *Service) Open(ctx context.Context, paymentID uuid.UUID) (sales.PaymentA
 	if err != nil {
 		return sales.PaymentAction{}, err
 	}
-	o, err := s.d.Q.PaymentsOrderWithCustomer(ctx, *p.OrderID)
+	email, phone, callback, err := s.payerFor(ctx, p)
 	if err != nil {
 		return sales.PaymentAction{}, err
-	}
-	email := ""
-	if o.CustomerEmail != nil {
-		email = *o.CustomerEmail
-	} else if o.CustomerPhone != nil {
-		// Providers require an email; customers who sign in by phone get a non-deliverable alias.
-		email = strings.TrimPrefix(*o.CustomerPhone, "+") + "@customers.techshop.ng"
-	}
-	phone := ""
-	if o.CustomerPhone != nil {
-		phone = *o.CustomerPhone
 	}
 	ref := reference(p.ID)
 	transfer := p.Provider == "moniepoint"
 	res, err := prov.Initialize(ctx, InitRequest{Reference: ref, AmountKobo: p.AmountKobo, Email: email, Phone: phone,
-		CallbackURL: s.d.Cfg.PaymentCallbackURL + "?order=" + o.OrderNumber, Transfer: transfer, ExpiresAt: deref(p.ExpiresAt)})
+		CallbackURL: callback, Transfer: transfer, ExpiresAt: deref(p.ExpiresAt)})
 	if err != nil {
 		_, _ = s.d.Q.PaymentsRecordFailure(ctx, p.Provider)
 		_, _ = s.d.Q.PaymentsSetStatus(ctx, store.PaymentsSetStatusParams{ID: p.ID, Status: "failed", FailureReason: ptr("provider initialise failed")})
@@ -235,7 +229,9 @@ func (s *Service) Open(ctx context.Context, paymentID uuid.UUID) (sales.PaymentA
 		if _, err := tx.Q.PaymentsSetOpened(ctx, store.PaymentsSetOpenedParams{ID: p.ID, ProviderReference: &res.Reference, CheckoutUrl: &res.CheckoutURL, Channel: ch}); err != nil {
 			return err
 		}
-		if res.AccountNumber != "" && p.ExpiresAt != nil {
+		if res.AccountNumber != "" && p.ExpiresAt != nil && p.InvoiceID != nil { // invoice transfers: no per-order account row
+			act.Transfer = &sales.TransferAccount{AccountNumber: res.AccountNumber, BankName: res.BankName, AmountKobo: p.AmountKobo, ExpiresAt: *p.ExpiresAt}
+		} else if res.AccountNumber != "" && p.ExpiresAt != nil {
 			va, err := tx.Q.PaymentsCreateVirtualAccount(ctx, store.PaymentsCreateVirtualAccountParams{Provider: p.Provider, AccountNumber: res.AccountNumber, BankName: res.BankName,
 				OwnerType: "order", OrderID: p.OrderID, ExpectedKobo: &p.AmountKobo, ExpiresAt: p.ExpiresAt})
 			if err != nil {
@@ -333,6 +329,9 @@ func (s *Service) ProcessEvent(ctx context.Context, eventID uuid.UUID) error {
 	if ev.ProcessedAt != nil {
 		return nil
 	}
+	if ev.EventType == DepositEvent {
+		return s.processDeposit(ctx, ev)
+	}
 	if strings.HasPrefix(ev.EventType, "charge.") && ev.PaymentID != nil {
 		if err := s.Reconcile(ctx, *ev.PaymentID); err != nil {
 			return err
@@ -409,6 +408,9 @@ func (s *Service) apply(ctx context.Context, tx *uow.Tx, paymentID uuid.UUID, v 
 	}
 	if v.Currency != "" && v.Currency != "NGN" {
 		return s.review(ctx, tx, p, v, "currency "+v.Currency)
+	}
+	if p.InvoiceID != nil {
+		return s.applyInvoice(ctx, tx, p, v)
 	}
 	excess := v.AmountKobo - p.AmountKobo
 	if excess < 0 {
@@ -587,6 +589,12 @@ func (s *Service) Sweep(ctx context.Context) error {
 	for _, p := range pays {
 		if err := s.Reconcile(ctx, p.ID); err != nil {
 			s.d.Logger.Warn("sweep: verify failed", "payment", p.ID, "err", err)
+			continue
+		}
+		if p.InvoiceID != nil && p.ExpiresAt != nil && time.Since(*p.ExpiresAt) > invoicePaymentGrace {
+			if err := s.expireInvoicePayment(ctx, p.ID); err != nil {
+				s.d.Logger.Warn("sweep: expire invoice payment failed", "payment", p.ID, "err", err)
+			}
 		}
 	}
 	return nil

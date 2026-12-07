@@ -136,7 +136,15 @@ create index invoice_allocations_invoice_id_idx on b2b.invoice_allocations (invo
 
 alter table payments.virtual_accounts add column account_reference text unique;
 
+-- Money received from a business against its invoices (Dr provider clearing, Cr receivable).
+alter table finance.ledger_journals drop constraint ledger_journals_kind_check;
+alter table finance.ledger_journals add constraint ledger_journals_kind_check check (kind in ('sale', 'delivery_fee', 'commission', 'payout',
+  'refund', 'chargeback', 'adjustment', 'reversal', 'settlement', 'fee', 'cogs', 'store_credit', 'write_off', 'trade_in', 'receipt'));
+
 -- +goose Down
+alter table finance.ledger_journals drop constraint ledger_journals_kind_check;
+alter table finance.ledger_journals add constraint ledger_journals_kind_check check (kind in ('sale', 'delivery_fee', 'commission', 'payout',
+  'refund', 'chargeback', 'adjustment', 'reversal', 'settlement', 'fee', 'cogs', 'store_credit', 'write_off', 'trade_in'));
 alter table payments.virtual_accounts drop column if exists account_reference;
 drop table if exists b2b.invoice_allocations, b2b.receipts, b2b.order_approvals, b2b.business_invites;
 alter table finance.invoices drop column if exists irn, drop column if exists bill_to;
