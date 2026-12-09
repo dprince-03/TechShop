@@ -463,6 +463,15 @@ type Querier interface {
 	InventorySetTransferStatus(ctx context.Context, arg InventorySetTransferStatusParams) (InventoryStockTransfer, error)
 	InventoryTransferLines(ctx context.Context, transferID uuid.UUID) ([]InventoryStockTransferLine, error)
 	InventoryUpsertCost(ctx context.Context, arg InventoryUpsertCostParams) error
+	ItFlagEnabled(ctx context.Context, key string) (bool, error)
+	// Jobs waiting to run, and how long the oldest has waited.
+	ItJobBacklog(ctx context.Context) (ItJobBacklogRow, error)
+	// Jobs that failed in the last 24 hours (retrying or given up), by kind.
+	ItJobProblems(ctx context.Context) ([]ItJobProblemsRow, error)
+	// IT tools: feature flags and job health for staff with it.flags. Job errors are not returned:
+	// their text can echo payloads, so the screen shows kinds, counts and times only.
+	ItListFlags(ctx context.Context) ([]ItListFlagsRow, error)
+	ItSetFlag(ctx context.Context, arg ItSetFlagParams) (ItSetFlagRow, error)
 	LogisticsAddRiderZone(ctx context.Context, arg LogisticsAddRiderZoneParams) error
 	LogisticsApproveDevice(ctx context.Context, arg LogisticsApproveDeviceParams) (LogisticsRiderDevice, error)
 	LogisticsAssignJob(ctx context.Context, arg LogisticsAssignJobParams) (LogisticsDeliveryJob, error)

@@ -1068,3 +1068,10 @@ Sources: [Legit.ng on verifying ownership via FRSC](https://www.legit.ng/people/
 - **Go's rules:** similar = same category or its parent, deepest match first, then same brand, damped rating, recent sales; bought together = products in the same paid orders in the last 180 days; trending = sales in the last 30 days.
 - **Market site:** product pages show "Often bought together" and "Similar products" (replacing the category best-seller row); the home page band becomes "Trending now", linking to best sellers.
 - **Not done here:** the Python side of the contract (its dependencies are not installed; installing them needs the owner's approval), the export endpoints, and "for you" shelves.
+
+## 2026-12-09 — M7 slice 5: IT tools decisions
+
+- **Who:** everything needs `it.flags`. No proposed role holds it, so today only the admin role does; a dedicated IT role can be added from the role templates later.
+- **Feature flags:** created only by migrations, so every flag is one the code reads; staff can switch them on or off but not create, rename or delete them. Each change is written to the audit log in the same transaction (before and after values, who). The server reads flags through `ittools.Service.Enabled`, which caches for 30 seconds (so other API instances see a change within that time) and fails closed: an unknown flag or a database error reads as off. Rule-based targeting (`rules` column) is not exposed yet.
+- **Connected services:** reported from the server's settings only, with no live calls: provider, mode (live, stand-in or off) and whether the settings that mode needs are present. Values are never returned. "manual" KYC counts as live, because it is a real staff process.
+- **Health:** database reachability and latency, outbox backlog, jobs waiting, job counts by state, and failed jobs in the last 24 hours by kind. Job error text is not shown, because it can echo job payloads; the logs hold the detail. The recommender section shows the result set in use, freshness and recent pulls, with "Pull results now" for `recs.manage`.

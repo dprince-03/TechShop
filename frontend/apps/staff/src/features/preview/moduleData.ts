@@ -590,44 +590,4 @@ export const modules: Record<string, ModuleConfig> = {
       },
     ],
   },
-  it: {
-    title: "IT tools",
-    description: "Feature flags, integrations and system health.",
-    kpis: [
-      { label: "API status", value: "—", note: "Connect to Go API /health" },
-      { label: "Feature flags", value: "4" },
-      { label: "Integrations", value: "3", note: "Paystack, OPay, Moniepoint" },
-      { label: "Incidents (30d)", value: "0" },
-    ],
-    tabs: [
-      ALL,
-      { key: "flags", label: "Feature flags" },
-      { key: "integrations", label: "Integrations" },
-    ],
-    columns: ["Name", "Type", "Environment", "Updated", "Status"],
-    statusColumn: 4,
-    tones: { On: "success", Off: "neutral", "Not connected": "warning" },
-    rows: [
-      {
-        tab: "flags",
-        cells: ["Guest checkout", "Feature flag", "Production", "—", "Off"],
-      },
-      {
-        tab: "flags",
-        cells: ["Trade-in estimates", "Feature flag", "Staging", "—", "On"],
-      },
-      {
-        tab: "integrations",
-        cells: ["Paystack", "Payments", "—", "—", "Not connected"],
-      },
-      {
-        tab: "integrations",
-        cells: ["OPay", "Payments", "—", "—", "Not connected"],
-      },
-      {
-        tab: "integrations",
-        cells: ["Moniepoint", "Payments", "—", "—", "Not connected"],
-      },
-    ],
-  },
 };

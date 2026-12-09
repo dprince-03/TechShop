@@ -1020,3 +1020,9 @@ Format: `### YYYY-MM-DD` heading, then one bullet per action.
 - **Fix during testing:** similar products first matched on any shared category, including the top level. Now they must share the anchor's category or its parent. In the seed data accessories sit in one flat category, so earbuds still show an SSD there.
 - **Market:** product page shelves and the home "Trending now" band from the API; e2e catalogue tests (5) pass, including that a product is never recommended on its own page.
 - Spec and client types regenerated.
+
+## 2026-12-09 — M7 slice 5: IT tools
+
+- **Backend:** queries in `db/queries/it.sql`; module `ittools` with `GET /api/v1/staff/it/flags`, `PUT /api/v1/staff/it/flags/{key}` (audited) and `GET /api/v1/staff/it/health`; `Enabled` for server-side flag checks. Unit test: the integration report never contains a secret and reports modes correctly. E2e `TestITTools`: permission, switching a flag on and back off with who changed it, unknown flag 404, health with no leaked secrets. Passes.
+- **Staff:** `/it` screen with headline health figures, feature flags with switch buttons, connected services, the recommender's status and pulls, and failed jobs. Marked live, and its preview data removed. E2e `test/it.test.ts` (2 tests) passes.
+- Spec and client types regenerated.

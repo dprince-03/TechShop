@@ -5110,6 +5110,66 @@ export interface paths {
     patch?: never;
     trace?: never;
   };
+  "/api/v1/staff/it/flags": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /**
+     * Feature flags
+     * @description Requires permission `it.flags`.
+     */
+    get: operations["itFlags"];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/api/v1/staff/it/flags/{key}": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    /**
+     * Switch a feature flag on or off (audited)
+     * @description Requires permission `it.flags`.
+     */
+    put: operations["itSetFlag"];
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/api/v1/staff/it/health": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /**
+     * Database, outbox, jobs, recommender and which integrations are configured (no secrets)
+     * @description Requires permission `it.flags`.
+     */
+    get: operations["itHealth"];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
   "/api/v1/staff/marketing/campaigns": {
     parameters: {
       query?: never;
@@ -9224,6 +9284,15 @@ export interface components {
       /** Format: int64 */
       weight: number;
     };
+    Flag: {
+      description: string;
+      enabled: boolean;
+      key: string;
+      /** Format: date-time */
+      updatedAt: string;
+      /** @description Name of the staff member who last changed it */
+      updatedBy?: string;
+    };
     FulfilmentCarrier: {
       code: string;
       /** Format: date-time */
@@ -9444,6 +9513,19 @@ export interface components {
       sellerId: string;
       sellerName: string;
     };
+    Health: {
+      /** Format: date-time */
+      checkedAt: string;
+      database: components["schemas"]["Probe"];
+      environment: string;
+      integrations: components["schemas"]["Integration"][] | null;
+      jobBacklog: components["schemas"]["ItJobBacklogRow"];
+      /** @description Failed jobs in the last 24 hours, by kind (no error text) */
+      jobProblems: components["schemas"]["ItJobProblemsRow"][] | null;
+      jobStates: components["schemas"]["PlatformListJobsSummaryRow"][] | null;
+      outbox: components["schemas"]["PlatformOutboxLagRow"];
+      recommender: components["schemas"]["Status"];
+    };
     HistoryItem: {
       /** Format: date-time */
       createdAt: string;
@@ -9625,6 +9707,18 @@ export interface components {
       note?: string;
       /** @enum {string} */
       result: "ok" | "attention" | "fail";
+    };
+    Integration: {
+      /** @description Credentials or settings the mode needs are present */
+      configured: boolean;
+      /**
+       * @description live: real calls; fake: local stand-in; off: not used
+       * @enum {string}
+       */
+      mode: "live" | "fake" | "off";
+      name: string;
+      provider: string;
+      purpose: string;
     };
     InventoryDeviceUnit: {
       acquiredVia: string;
@@ -9843,6 +9937,23 @@ export interface components {
       amountKobo?: number;
       /** @enum {string} */
       provider: "paystack" | "moniepoint" | "opay";
+    };
+    ItJobBacklogRow: {
+      /** Format: double */
+      oldestSeconds: number;
+      /** Format: int32 */
+      waiting: number;
+    };
+    ItJobProblemsRow: {
+      /** Format: int32 */
+      jobs: number;
+      kind: string;
+      /** Format: date-time */
+      lastAttempt: string;
+      state: string;
+    };
+    ItSetFlagRequest: {
+      enabled: boolean;
     };
     Item: {
       /** @enum {string} */
@@ -11232,6 +11343,17 @@ export interface components {
       /** Format: int32 */
       width: number | null;
     };
+    PlatformListJobsSummaryRow: {
+      /** Format: int32 */
+      count: number;
+      state: string;
+    };
+    PlatformOutboxLagRow: {
+      /** Format: double */
+      oldestSeconds: number;
+      /** Format: int32 */
+      pending: number;
+    };
     Point: {
       /** Format: float */
       accuracyM?: number;
@@ -11458,6 +11580,11 @@ export interface components {
        * @description VAT-inclusive
        */
       unitPriceKobo: number;
+    };
+    Probe: {
+      /** Format: int64 */
+      latencyMs: number;
+      up: boolean;
     };
     Problem: {
       /** @description Stable machine-readable error code, e.g. out_of_stock */
@@ -24175,6 +24302,99 @@ export interface operations {
         };
         content: {
           "application/json": components["schemas"]["InventoryWarehouse"];
+        };
+      };
+      /** @description Error */
+      default: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+    };
+  };
+  itFlags: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description OK */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["Flag"][] | null;
+        };
+      };
+      /** @description Error */
+      default: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+    };
+  };
+  itSetFlag: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        key: string;
+      };
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        "application/json": components["schemas"]["ItSetFlagRequest"];
+      };
+    };
+    responses: {
+      /** @description OK */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["Flag"][] | null;
+        };
+      };
+      /** @description Error */
+      default: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+    };
+  };
+  itHealth: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description OK */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["Health"];
         };
       };
       /** @description Error */

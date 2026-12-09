@@ -202,7 +202,7 @@ export const moduleGroups: ModuleGroup[] = [
         href: "/it",
         icon: "settings",
         permission: "it.flags",
-        live: false,
+        live: true,
       },
     ],
   },
