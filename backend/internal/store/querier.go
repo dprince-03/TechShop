@@ -134,6 +134,48 @@ type Querier interface {
 	B2BUnappliedReceipts(ctx context.Context, businessID uuid.UUID) ([]B2bReceipt, error)
 	B2BUpdateBusiness(ctx context.Context, arg B2BUpdateBusinessParams) (B2bBusiness, error)
 	B2BVoidInvoice(ctx context.Context, id uuid.UUID) (FinanceInvoice, error)
+	CarsAddDocument(ctx context.Context, arg CarsAddDocumentParams) (CarsCarDocument, error)
+	CarsAddImage(ctx context.Context, arg CarsAddImageParams) (CarsCarImage, error)
+	CarsAddInspection(ctx context.Context, arg CarsAddInspectionParams) (CarsCarInspection, error)
+	// Cars: staff car listings with photos, documents and inspections; public car pages; viewing
+	// bookings and financing enquiries (M7 slice 2).
+	CarsCreate(ctx context.Context, arg CarsCreateParams) (CarsCarListing, error)
+	CarsCreateFinancing(ctx context.Context, arg CarsCreateFinancingParams) (CarsFinancingEnquiry, error)
+	CarsCreateViewing(ctx context.Context, arg CarsCreateViewingParams) (CarsViewingBooking, error)
+	CarsDocumentForUpdate(ctx context.Context, arg CarsDocumentForUpdateParams) (CarsCarDocument, error)
+	CarsDocuments(ctx context.Context, carListingID uuid.UUID) ([]CarsDocumentsRow, error)
+	CarsFinancing(ctx context.Context, status *string) ([]CarsFinancingRow, error)
+	CarsFinancingForUpdate(ctx context.Context, id uuid.UUID) (CarsFinancingEnquiry, error)
+	CarsForUpdate(ctx context.Context, id uuid.UUID) (CarsCarListing, error)
+	CarsImages(ctx context.Context, carListingID uuid.UUID) ([]CarsImagesRow, error)
+	CarsLatestInspection(ctx context.Context, carListingID uuid.UUID) (CarsLatestInspectionRow, error)
+	// Open requests from one phone for one car (a second request for the same car is a repeat).
+	CarsOpenViewingsForPhone(ctx context.Context, arg CarsOpenViewingsForPhoneParams) (int32, error)
+	CarsPublicBySlug(ctx context.Context, slug string) (CarsPublicBySlugRow, error)
+	// Cars the public can see (active and reserved), filtered and sorted. count(*) over () gives the total.
+	CarsPublicList(ctx context.Context, arg CarsPublicListParams) ([]CarsPublicListRow, error)
+	CarsPublicMakes(ctx context.Context) ([]CarsPublicMakesRow, error)
+	CarsRemoveDocument(ctx context.Context, arg CarsRemoveDocumentParams) (int64, error)
+	CarsRemoveImage(ctx context.Context, arg CarsRemoveImageParams) (int64, error)
+	CarsSellerActive(ctx context.Context, id uuid.UUID) (bool, error)
+	// Who a car can be listed for: TechShop itself and active marketplace sellers.
+	CarsSellers(ctx context.Context) ([]CarsSellersRow, error)
+	CarsSetFinancing(ctx context.Context, arg CarsSetFinancingParams) (CarsFinancingEnquiry, error)
+	CarsSetStatus(ctx context.Context, arg CarsSetStatusParams) (CarsCarListing, error)
+	CarsSetViewing(ctx context.Context, arg CarsSetViewingParams) (CarsViewingBooking, error)
+	// Similar cars (recommendations.md similar_cars): same body type or make, year within 2 and price
+	// within 20%, nearest price first.
+	CarsSimilar(ctx context.Context, arg CarsSimilarParams) ([]CarsSimilarRow, error)
+	CarsSlugTaken(ctx context.Context, slug string) (bool, error)
+	CarsStaffGet(ctx context.Context, id uuid.UUID) (CarsStaffGetRow, error)
+	// The staff list: one status (or all), newest first, with what each listing still needs.
+	CarsStaffList(ctx context.Context, arg CarsStaffListParams) ([]CarsStaffListRow, error)
+	// Facts and price. The slug and seller never change once listed.
+	CarsUpdate(ctx context.Context, arg CarsUpdateParams) (CarsCarListing, error)
+	CarsVerifiedDocumentKinds(ctx context.Context, carListingID uuid.UUID) ([]string, error)
+	CarsVerifyDocument(ctx context.Context, arg CarsVerifyDocumentParams) (CarsCarDocument, error)
+	CarsViewingForUpdate(ctx context.Context, id uuid.UUID) (CarsViewingForUpdateRow, error)
+	CarsViewings(ctx context.Context, arg CarsViewingsParams) ([]CarsViewingsRow, error)
 	CatalogAddCompatibility(ctx context.Context, arg CatalogAddCompatibilityParams) error
 	CatalogAddImage(ctx context.Context, arg CatalogAddImageParams) (CatalogProductImage, error)
 	CatalogAddStockAlert(ctx context.Context, arg CatalogAddStockAlertParams) error

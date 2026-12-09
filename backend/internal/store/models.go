@@ -360,6 +360,8 @@ type CarsCarDocument struct {
 	FileID       uuid.UUID  `json:"fileId"`
 	VerifiedBy   *uuid.UUID `json:"verifiedBy"`
 	VerifiedAt   *time.Time `json:"verifiedAt"`
+	UploadedBy   *uuid.UUID `json:"uploadedBy"`
+	CreatedAt    time.Time  `json:"createdAt"`
 }
 
 // [cars] Photos of a car listing.
@@ -385,28 +387,32 @@ type CarsCarInspection struct {
 
 // [cars] Cars for sale (separate from products): book a viewing, inspect, then pay. Never add-to-cart.
 type CarsCarListing struct {
-	ID           uuid.UUID `json:"id"`
-	Reference    string    `json:"reference"`
-	Slug         string    `json:"slug"`
-	SellerID     uuid.UUID `json:"sellerId"`
-	Make         string    `json:"make"`
-	Model        string    `json:"model"`
-	Year         int16     `json:"year"`
-	Trim         *string   `json:"trim"`
-	BodyType     *string   `json:"bodyType"`
-	Transmission string    `json:"transmission"`
-	FuelType     *string   `json:"fuelType"`
-	MileageKm    int32     `json:"mileageKm"`
-	Condition    string    `json:"condition"`
-	Vin          *string   `json:"vin"`
-	Colour       *string   `json:"colour"`
-	StateCode    string    `json:"stateCode"`
-	City         string    `json:"city"`
-	PriceKobo    int64     `json:"priceKobo"`
-	Currency     string    `json:"currency"`
-	Status       string    `json:"status"`
-	CreatedAt    time.Time `json:"createdAt"`
-	UpdatedAt    time.Time `json:"updatedAt"`
+	ID           uuid.UUID  `json:"id"`
+	Reference    string     `json:"reference"`
+	Slug         string     `json:"slug"`
+	SellerID     uuid.UUID  `json:"sellerId"`
+	Make         string     `json:"make"`
+	Model        string     `json:"model"`
+	Year         int16      `json:"year"`
+	Trim         *string    `json:"trim"`
+	BodyType     *string    `json:"bodyType"`
+	Transmission string     `json:"transmission"`
+	FuelType     *string    `json:"fuelType"`
+	MileageKm    int32      `json:"mileageKm"`
+	Condition    string     `json:"condition"`
+	Vin          *string    `json:"vin"`
+	Colour       *string    `json:"colour"`
+	StateCode    string     `json:"stateCode"`
+	City         string     `json:"city"`
+	PriceKobo    int64      `json:"priceKobo"`
+	Currency     string     `json:"currency"`
+	Status       string     `json:"status"`
+	CreatedAt    time.Time  `json:"createdAt"`
+	UpdatedAt    time.Time  `json:"updatedAt"`
+	Description  *string    `json:"description"`
+	ListedBy     *uuid.UUID `json:"listedBy"`
+	PublishedAt  *time.Time `json:"publishedAt"`
+	SoldAt       *time.Time `json:"soldAt"`
 }
 
 // [cars] Car financing enquiries, referred to finance partners.
@@ -422,6 +428,9 @@ type CarsFinancingEnquiry struct {
 	Status            string     `json:"status"`
 	CreatedAt         time.Time  `json:"createdAt"`
 	UpdatedAt         time.Time  `json:"updatedAt"`
+	ShareConsent      bool       `json:"shareConsent"`
+	HandledBy         *uuid.UUID `json:"handledBy"`
+	StaffNote         *string    `json:"staffNote"`
 }
 
 // [cars] Requests to see a car (the Book a viewing form).
@@ -437,6 +446,9 @@ type CarsViewingBooking struct {
 	Status         string     `json:"status"`
 	CreatedAt      time.Time  `json:"createdAt"`
 	UpdatedAt      time.Time  `json:"updatedAt"`
+	Reference      string     `json:"reference"`
+	HandledBy      *uuid.UUID `json:"handledBy"`
+	StaffNote      *string    `json:"staffNote"`
 }
 
 // [catalog] Spec fields per category (RAM, storage, GPU…): drive spec tables, filters and variant axes.

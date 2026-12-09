@@ -1022,3 +1022,26 @@ Branch `feat/m7-cars-pos-analytics-recs`, from `main` after PR #12. The tables f
 - **Cash payment reference:** a cash payment's reference is `CASH-<order number>`.
 - **Receipt line order:** by product name, then SKU, then IMEI. All lines share one transaction time, so creation order isn't stable.
 - **Dev seed:** the Victoria Island store gets two tills, three IMEI-tracked phones and ten units of a plain product.
+
+## 2026-12-09 — M7 slices 2 to 5: new branch, and cars decisions
+
+PR #13 (POS) was merged, so the rest of M7 continues on a new branch, `feat/m7-cars-analytics-recs-it`, from `main`.
+
+**Cars decisions** (researched; undocumented until now):
+- **No online payment for cars in v1.** The buyer views, inspects and pays at the dealer; staff mark the car reserved, then sold. Taking car-sized payments online needs escrow and title-transfer steps the owner hasn't chosen. Recorded as a later option.
+- **Who lists:** staff with `cars.manage` list cars for TechShop or for an active marketplace seller. Sellers don't list cars themselves in v1.
+- **Status flow:** draft, then active (publish), reserved and back, sold; withdrawn from any unsold state and republishable. `in_review` in the 00020 schema is unused for now.
+- **Publishing needs:** at least one photo; the required papers uploaded and verified; and a latest inspection that didn't fail.
+- **Required papers** follow Nigerian used-car practice (sources below):
+  - proof of ownership, always;
+  - customs papers for imported cars (brand new and foreign used), so unpaid duty can't follow the car to the buyer;
+  - vehicle licence and roadworthiness certificate for Nigerian-used cars.
+  - Insurance can be attached but isn't required.
+- **Papers are checked by a second person:** whoever uploads a paper can't verify it (separation of duties; fake papers are the main car-sale fraud). Verifying means checking it against the FRSC ownership platform or the Customs VIN check. Papers stay private: car staff (`cars.view`) can download them; the public page only says which kinds were checked.
+- **Inspection:** every area (engine, gearbox, brakes, suspension, steering, body, electricals, air conditioning, interior, tyres, documents and VIN) gets ok, attention or fail; anything but ok needs a note. The result follows from the items. A failed inspection takes a live car off sale and cancels its viewings.
+- **Viewings:** anyone can ask, signed in or not: name, Nigerian mobile, a day from today to 30 days ahead (Lagos time), and a slot. One open request per phone per car. Limits: 10 forms an hour per network address and 5 a day per phone, plus a spam-trap field. The customer is texted when the request arrives, when it's confirmed, and if it's cancelled (including when the car sells or is withdrawn).
+- **Financing enquiries:** name, phone, optional email, income band and down payment (not above the price). Staff can mark one "referred" to a finance partner only if the customer ticked consent to share their details (NDPA: sharing with a third party needs its own consent). A database check enforces this too.
+- **Similar cars** on the car page come from Go SQL, as recommendations.md says: same body type or make, year within 2, price within 20%.
+- **Sold cars stay visible**, marked sold, so links keep working.
+
+Sources: [Legit.ng on verifying ownership via FRSC](https://www.legit.ng/people/1731121-buying-a-car-2026-how-nigerians-verify-vehicle-ownership-paying/), [Legit.ng on unpaid customs duty on Tokunbo cars](https://www.legit.ng/business-economy/industry/1743833-buying-tokunbo-car-nigeria-how-unpaid-customs-duty-cost-vehicle/), [Pulse.ng checklist for Nigerian-used cars](https://www.pulse.ng/story/things-to-check-before-buying-nigerian-used-car-2025051613025928990), [Jiji inspection documents](https://jiji.ng/faq/inspection-documents).

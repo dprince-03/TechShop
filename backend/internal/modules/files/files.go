@@ -167,8 +167,11 @@ func (s *Service) Routes(r *kit.Routes) {
 			owner := f.UploadedBy != nil && *f.UploadedBy == p.UserID
 			if !owner {
 				perm := "support.view"
-				if f.Purpose == "kyc_document" {
+				switch f.Purpose {
+				case "kyc_document":
 					perm = "vendors.kyc_review"
+				case "car_document":
+					perm = "cars.view"
 				}
 				okPerm, err := s.d.RBAC.HasPermission(ctx, p.UserID, perm)
 				if err != nil || !okPerm || p.Audience != auth.AudStaff {

@@ -654,6 +654,74 @@ export interface paths {
     patch?: never;
     trace?: never;
   };
+  "/api/v1/cars": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /** Cars for sale, filtered and sorted (24 a page) */
+    get: operations["cars"];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/api/v1/cars/{slug}": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /** A car's page: photos, checked papers, inspection, similar cars */
+    get: operations["car"];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/api/v1/cars/{slug}/financing": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    /** Ask about paying for a car over time */
+    post: operations["askCarFinancing"];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/api/v1/cars/{slug}/viewings": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    /** Ask to see a car (signed in or not); we call to confirm */
+    post: operations["requestCarViewing"];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
   "/api/v1/cart": {
     parameters: {
       query?: never;
@@ -3631,6 +3699,294 @@ export interface paths {
     get: operations["staffReceivablesAgeing"];
     put?: never;
     post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/api/v1/staff/cars": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /**
+     * Car listings, newest first
+     * @description Requires permission `cars.view`.
+     */
+    get: operations["staffCars"];
+    put?: never;
+    /**
+     * List a car (as a draft)
+     * @description Requires permission `cars.manage`.
+     */
+    post: operations["staffCreateCar"];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/api/v1/staff/cars/financing": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /**
+     * Financing enquiries, oldest first
+     * @description Requires permission `cars.view`.
+     */
+    get: operations["staffCarFinancing"];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/api/v1/staff/cars/financing/{id}": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    /**
+     * Mark contacted, referred to a partner (needs the customer's consent) or closed
+     * @description Requires permission `cars.manage`.
+     */
+    post: operations["staffUpdateCarFinancing"];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/api/v1/staff/cars/sellers": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /**
+     * Who a car can be listed for
+     * @description Requires permission `cars.view`.
+     */
+    get: operations["staffCarSellers"];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/api/v1/staff/cars/viewings": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /**
+     * Viewing requests, soonest first
+     * @description Requires permission `cars.view`.
+     */
+    get: operations["staffCarViewings"];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/api/v1/staff/cars/viewings/{id}": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    /**
+     * Confirm, complete, mark a no-show or cancel (the customer is texted on confirm and cancel)
+     * @description Requires permission `cars.manage`.
+     */
+    post: operations["staffUpdateCarViewing"];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/api/v1/staff/cars/{id}": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /**
+     * One car with photos, papers, inspection and what blocks publishing
+     * @description Requires permission `cars.view`.
+     */
+    get: operations["staffCar"];
+    /**
+     * Change a car's facts and price
+     * @description Requires permission `cars.manage`.
+     */
+    put: operations["staffUpdateCar"];
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/api/v1/staff/cars/{id}/documents": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    /**
+     * Attach an uploaded paper (purpose car_document)
+     * @description Requires permission `cars.manage`.
+     */
+    post: operations["staffAddCarDocument"];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/api/v1/staff/cars/{id}/documents/{docId}": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    post?: never;
+    /**
+     * Take off a paper that isn't verified yet
+     * @description Requires permission `cars.manage`.
+     */
+    delete: operations["staffRemoveCarDocument"];
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/api/v1/staff/cars/{id}/documents/{docId}/verify": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    /**
+     * Record that the paper was checked (not by the person who uploaded it)
+     * @description Requires permission `cars.manage`.
+     */
+    post: operations["staffVerifyCarDocument"];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/api/v1/staff/cars/{id}/inspections": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    /**
+     * Record an inspection of every area (a fail takes a live car off sale)
+     * @description Requires permission `cars.manage`.
+     */
+    post: operations["staffInspectCar"];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/api/v1/staff/cars/{id}/photos": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    /**
+     * Attach an uploaded photo (purpose car_image)
+     * @description Requires permission `cars.manage`.
+     */
+    post: operations["staffAddCarPhoto"];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/api/v1/staff/cars/{id}/photos/{photoId}": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    post?: never;
+    /**
+     * Take a photo off
+     * @description Requires permission `cars.manage`.
+     */
+    delete: operations["staffRemoveCarPhoto"];
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/api/v1/staff/cars/{id}/status": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    /**
+     * Publish, reserve, release, sell or withdraw
+     * @description Requires permission `cars.manage`.
+     */
+    post: operations["staffCarStatus"];
     delete?: never;
     options?: never;
     head?: never;
@@ -7716,6 +8072,96 @@ export interface components {
        */
       sendAt?: string;
     };
+    CarDocument: {
+      fileId: string;
+      id: string;
+      kind: string;
+      name?: string;
+      uploadedAt: string;
+      verified: boolean;
+      verifiedByName?: string;
+    };
+    CarInput: {
+      /** @enum {string} */
+      bodyType?:
+        | "sedan"
+        | "suv"
+        | "hatchback"
+        | "pickup"
+        | "van"
+        | "coupe"
+        | "wagon"
+        | "bus"
+        | "";
+      city: string;
+      colour?: string;
+      /** @enum {string} */
+      condition: "brand_new" | "foreign_used" | "nigerian_used";
+      description?: string;
+      /** @enum {string} */
+      fuelType?: "petrol" | "diesel" | "hybrid" | "electric" | "cng" | "";
+      make: string;
+      /** Format: int32 */
+      mileageKm: number;
+      model: string;
+      /** Format: int64 */
+      priceKobo: number;
+      /** @description Who is selling (create only; TechShop or a marketplace seller) */
+      sellerId?: string;
+      stateCode: string;
+      /** @enum {string} */
+      transmission: "automatic" | "manual";
+      trim?: string;
+      vin?: string;
+      /** Format: int32 */
+      year: number;
+    };
+    CarInspection: {
+      inspectedAt: string;
+      inspectorName?: string;
+      items: components["schemas"]["InspectionItem"][] | null;
+      /** @description passed, passed_with_notes or failed (from the items) */
+      status: string;
+    };
+    CarPage: {
+      items: components["schemas"]["PublicCarCard"][] | null;
+      makes: components["schemas"]["MakeCount"][] | null;
+      /** Format: int32 */
+      page: number;
+      /** Format: int32 */
+      pageSize: number;
+      /** Format: int32 */
+      total: number;
+    };
+    CarPhoto: {
+      alt: string;
+      fileId: string;
+      id: string;
+      ready: boolean;
+      url: string;
+    };
+    CarRow: {
+      condition: string;
+      createdAt: string;
+      id: string;
+      location: string;
+      /** Format: int32 */
+      openViewings: number;
+      /** Format: int32 */
+      photos: number;
+      /** Format: int64 */
+      priceKobo: number;
+      reference: string;
+      sellerName: string;
+      slug: string;
+      status: string;
+      title: string;
+    };
+    CarSeller: {
+      id: string;
+      name: string;
+      type: string;
+    };
     CarrierWebhookResponse: {
       status: string;
     };
@@ -8634,6 +9080,42 @@ export interface components {
       /** Format: int64 */
       totalKobo: number;
     };
+    Financing: {
+      carId: string;
+      /** Format: int64 */
+      carPriceKobo: number;
+      carReference: string;
+      carTitle: string;
+      createdAt: string;
+      /** Format: int64 */
+      downPaymentKobo?: number;
+      email?: string;
+      id: string;
+      incomeBand?: string;
+      name: string;
+      phone: string;
+      shareConsent: boolean;
+      staffNote?: string;
+      status: string;
+    };
+    FinancingReceipt: {
+      received: boolean;
+    };
+    FinancingRequest: {
+      /** Format: int64 */
+      downPaymentKobo?: number;
+      /** Format: email */
+      email?: string;
+      /** @enum {string} */
+      incomeBand?:
+        "under_250k" | "250k_500k" | "500k_1m" | "1m_3m" | "over_3m" | "";
+      name: string;
+      phone: string;
+      /** @description The customer agrees TechShop may pass these details to a finance partner */
+      shareConsent?: boolean;
+      /** @description Leave empty (spam trap) */
+      website?: string;
+    };
     FiredRule: {
       action: string;
       key: string;
@@ -9014,6 +9496,24 @@ export interface components {
       offer?: number;
       /** @description The catalogue model, if the request didn't have one (needed to stock it) */
       variantId?: string;
+    };
+    InspectionItem: {
+      /** @enum {string} */
+      area:
+        | "engine"
+        | "gearbox"
+        | "brakes"
+        | "suspension"
+        | "steering"
+        | "body"
+        | "electricals"
+        | "air_conditioning"
+        | "interior"
+        | "tyres"
+        | "documents_vin";
+      note?: string;
+      /** @enum {string} */
+      result: "ok" | "attention" | "fail";
     };
     InventoryDeviceUnit: {
       acquiredVia: string;
@@ -9789,6 +10289,11 @@ export interface components {
     };
     LogoutRequest: {
       refreshToken?: string;
+    };
+    MakeCount: {
+      /** Format: int32 */
+      cars: number;
+      make: string;
     };
     ManifestView: {
       carrierId: string;
@@ -10963,6 +11468,68 @@ export interface components {
       /** Format: int32 */
       value: number | null;
     };
+    PublicCar: {
+      bodyType?: string;
+      colour?: string;
+      condition: string;
+      coverUrl?: string;
+      description?: string;
+      fuelType?: string;
+      inspected: boolean;
+      inspection?: components["schemas"]["CarInspection"];
+      location: string;
+      make: string;
+      /** Format: int32 */
+      mileageKm: number;
+      model: string;
+      photos: components["schemas"]["PublicPhoto"][] | null;
+      /** Format: int64 */
+      priceKobo: number;
+      reference: string;
+      sellerName: string;
+      sellerType: string;
+      similar: components["schemas"]["PublicCarCard"][] | null;
+      slug: string;
+      stateCode: string;
+      /** @description active, or reserved (a buyer is finishing the purchase) */
+      status: string;
+      title: string;
+      transmission: string;
+      trim?: string;
+      /** @description Kinds of paper TechShop has checked (the files stay private) */
+      verifiedDocuments: string[] | null;
+      vin?: string;
+      /** Format: int32 */
+      year: number;
+    };
+    PublicCarCard: {
+      bodyType?: string;
+      condition: string;
+      coverUrl?: string;
+      fuelType?: string;
+      inspected: boolean;
+      location: string;
+      make: string;
+      /** Format: int32 */
+      mileageKm: number;
+      model: string;
+      /** Format: int64 */
+      priceKobo: number;
+      sellerName: string;
+      sellerType: string;
+      slug: string;
+      stateCode: string;
+      /** @description active, or reserved (a buyer is finishing the purchase) */
+      status: string;
+      title: string;
+      transmission: string;
+      /** Format: int32 */
+      year: number;
+    };
+    PublicPhoto: {
+      alt: string;
+      url: string;
+    };
     PublicReview: {
       body: string | null;
       /** Format: date-time */
@@ -12082,6 +12649,20 @@ export interface components {
       reasons: string[] | null;
       sellerId: string;
     };
+    StaffAddCarDocumentRequest: {
+      fileId: string;
+      /** @enum {string} */
+      kind:
+        | "customs_papers"
+        | "proof_of_ownership"
+        | "vehicle_licence"
+        | "roadworthiness"
+        | "insurance";
+    };
+    StaffAddCarPhotoRequest: {
+      alt?: string;
+      fileId: string;
+    };
     StaffAddProductImageRequest: {
       alt: string;
       fileId: string;
@@ -12195,6 +12776,60 @@ export interface components {
     };
     StaffCancelPurchaseOrderRequest: {
       reason: string;
+    };
+    StaffCar: {
+      /** @description What stops publishing; empty when it can go live */
+      blockers: string[] | null;
+      /** @enum {string} */
+      bodyType?:
+        | "sedan"
+        | "suv"
+        | "hatchback"
+        | "pickup"
+        | "van"
+        | "coupe"
+        | "wagon"
+        | "bus"
+        | "";
+      city: string;
+      colour?: string;
+      /** @enum {string} */
+      condition: "brand_new" | "foreign_used" | "nigerian_used";
+      description?: string;
+      documents: components["schemas"]["CarDocument"][] | null;
+      /** @enum {string} */
+      fuelType?: "petrol" | "diesel" | "hybrid" | "electric" | "cng" | "";
+      id: string;
+      inspection?: components["schemas"]["CarInspection"];
+      listedByName?: string;
+      make: string;
+      /** Format: int32 */
+      mileageKm: number;
+      model: string;
+      photos: components["schemas"]["CarPhoto"][] | null;
+      /** Format: int64 */
+      priceKobo: number;
+      publishedAt?: string;
+      reference: string;
+      requiredDocuments: string[] | null;
+      /** @description Who is selling (create only; TechShop or a marketplace seller) */
+      sellerId?: string;
+      sellerName: string;
+      slug: string;
+      soldAt?: string;
+      stateCode: string;
+      status: string;
+      /** @enum {string} */
+      transmission: "automatic" | "manual";
+      trim?: string;
+      vin?: string;
+      /** Format: int32 */
+      year: number;
+    };
+    StaffCarStatusRequest: {
+      /** @enum {string} */
+      action: "publish" | "reserve" | "release" | "sell" | "withdraw";
+      note?: string;
     };
     StaffCloseQuoteRequest: {
       reason: string;
@@ -12382,6 +13017,9 @@ export interface components {
        * @description Releases itself at this time; empty = until released
        */
       until?: string;
+    };
+    StaffInspectCarRequest: {
+      items: components["schemas"]["InspectionItem"][] | null;
     };
     StaffLinkQuoteRequest: {
       businessId: string;
@@ -12647,6 +13285,16 @@ export interface components {
       priority?: "low" | "normal" | "high" | "urgent" | "";
       /** @enum {string} */
       status: "open" | "pending_customer" | "resolved" | "closed";
+    };
+    StaffUpdateCarFinancingRequest: {
+      note?: string;
+      /** @enum {string} */
+      status: "contacted" | "referred" | "closed";
+    };
+    StaffUpdateCarViewingRequest: {
+      note?: string;
+      /** @enum {string} */
+      status: "confirmed" | "completed" | "no_show" | "cancelled";
     };
     StaffUpdateProductRequest: {
       description?: string;
@@ -13154,6 +13802,38 @@ export interface components {
       mfaToken: string;
       /** @enum {string} */
       platform?: "web" | "ios" | "android";
+    };
+    Viewing: {
+      carCity: string;
+      carId: string;
+      carReference: string;
+      carTitle: string;
+      createdAt: string;
+      date: string;
+      id: string;
+      name: string;
+      notes?: string;
+      phone: string;
+      reference: string;
+      slot: string;
+      staffNote?: string;
+      status: string;
+    };
+    ViewingReceipt: {
+      date: string;
+      reference?: string;
+      slot: string;
+    };
+    ViewingRequest: {
+      /** @description YYYY-MM-DD, today to 30 days ahead (Lagos time) */
+      date: string;
+      name: string;
+      notes?: string;
+      phone: string;
+      /** @enum {string} */
+      slot: "morning" | "afternoon" | "late_afternoon";
+      /** @description Leave empty (spam trap) */
+      website?: string;
     };
     WalkInInput: {
       fault: string;
@@ -14653,6 +15333,161 @@ export interface operations {
         };
         content: {
           "application/json": components["schemas"]["ReservedAccountView"];
+        };
+      };
+      /** @description Error */
+      default: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+    };
+  };
+  cars: {
+    parameters: {
+      query?: {
+        make?: string;
+        condition?: "brand_new" | "foreign_used" | "nigerian_used" | "";
+        state?: string;
+        bodyType?:
+          | "sedan"
+          | "suv"
+          | "hatchback"
+          | "pickup"
+          | "van"
+          | "coupe"
+          | "wagon"
+          | "bus"
+          | "";
+        transmission?: "automatic" | "manual" | "";
+        minPrice?: number;
+        maxPrice?: number;
+        sort?:
+          | "newest"
+          | "price_asc"
+          | "price_desc"
+          | "year_desc"
+          | "mileage_asc"
+          | "";
+        page?: number;
+      };
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description OK */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["CarPage"];
+        };
+      };
+      /** @description Error */
+      default: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+    };
+  };
+  car: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        slug: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description OK */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["PublicCar"];
+        };
+      };
+      /** @description Error */
+      default: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+    };
+  };
+  askCarFinancing: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        slug: string;
+      };
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        "application/json": components["schemas"]["FinancingRequest"];
+      };
+    };
+    responses: {
+      /** @description Created */
+      201: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["FinancingReceipt"];
+        };
+      };
+      /** @description Error */
+      default: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+    };
+  };
+  requestCarViewing: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        slug: string;
+      };
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        "application/json": components["schemas"]["ViewingRequest"];
+      };
+    };
+    responses: {
+      /** @description Created */
+      201: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ViewingReceipt"];
         };
       };
       /** @description Error */
@@ -20635,6 +21470,548 @@ export interface operations {
         };
         content: {
           "application/json": components["schemas"]["AgeingRow"][] | null;
+        };
+      };
+      /** @description Error */
+      default: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+    };
+  };
+  staffCars: {
+    parameters: {
+      query?: {
+        status?:
+          | "draft"
+          | "in_review"
+          | "active"
+          | "reserved"
+          | "sold"
+          | "withdrawn"
+          | "";
+        q?: string;
+      };
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description OK */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["CarRow"][] | null;
+        };
+      };
+      /** @description Error */
+      default: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+    };
+  };
+  staffCreateCar: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        "application/json": components["schemas"]["CarInput"];
+      };
+    };
+    responses: {
+      /** @description Created */
+      201: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["StaffCar"];
+        };
+      };
+      /** @description Error */
+      default: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+    };
+  };
+  staffCarFinancing: {
+    parameters: {
+      query?: {
+        status?: "new" | "contacted" | "referred" | "closed" | "";
+      };
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description OK */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["Financing"][] | null;
+        };
+      };
+      /** @description Error */
+      default: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+    };
+  };
+  staffUpdateCarFinancing: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        id: string;
+      };
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        "application/json": components["schemas"]["StaffUpdateCarFinancingRequest"];
+      };
+    };
+    responses: {
+      /** @description OK */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["Financing"];
+        };
+      };
+      /** @description Error */
+      default: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+    };
+  };
+  staffCarSellers: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description OK */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["CarSeller"][] | null;
+        };
+      };
+      /** @description Error */
+      default: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+    };
+  };
+  staffCarViewings: {
+    parameters: {
+      query?: {
+        status?:
+          | "requested"
+          | "confirmed"
+          | "completed"
+          | "no_show"
+          | "cancelled"
+          | "";
+        carId?: string;
+      };
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description OK */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["Viewing"][] | null;
+        };
+      };
+      /** @description Error */
+      default: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+    };
+  };
+  staffUpdateCarViewing: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        id: string;
+      };
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        "application/json": components["schemas"]["StaffUpdateCarViewingRequest"];
+      };
+    };
+    responses: {
+      /** @description OK */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["Viewing"];
+        };
+      };
+      /** @description Error */
+      default: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+    };
+  };
+  staffCar: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        id: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description OK */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["StaffCar"];
+        };
+      };
+      /** @description Error */
+      default: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+    };
+  };
+  staffUpdateCar: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        id: string;
+      };
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        "application/json": components["schemas"]["CarInput"];
+      };
+    };
+    responses: {
+      /** @description OK */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["StaffCar"];
+        };
+      };
+      /** @description Error */
+      default: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+    };
+  };
+  staffAddCarDocument: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        id: string;
+      };
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        "application/json": components["schemas"]["StaffAddCarDocumentRequest"];
+      };
+    };
+    responses: {
+      /** @description OK */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["StaffCar"];
+        };
+      };
+      /** @description Error */
+      default: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+    };
+  };
+  staffRemoveCarDocument: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        id: string;
+        docId: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description OK */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["StaffCar"];
+        };
+      };
+      /** @description Error */
+      default: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+    };
+  };
+  staffVerifyCarDocument: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        id: string;
+        docId: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description OK */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["StaffCar"];
+        };
+      };
+      /** @description Error */
+      default: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+    };
+  };
+  staffInspectCar: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        id: string;
+      };
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        "application/json": components["schemas"]["StaffInspectCarRequest"];
+      };
+    };
+    responses: {
+      /** @description OK */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["StaffCar"];
+        };
+      };
+      /** @description Error */
+      default: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+    };
+  };
+  staffAddCarPhoto: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        id: string;
+      };
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        "application/json": components["schemas"]["StaffAddCarPhotoRequest"];
+      };
+    };
+    responses: {
+      /** @description OK */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["StaffCar"];
+        };
+      };
+      /** @description Error */
+      default: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+    };
+  };
+  staffRemoveCarPhoto: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        id: string;
+        photoId: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description OK */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["StaffCar"];
+        };
+      };
+      /** @description Error */
+      default: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+    };
+  };
+  staffCarStatus: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        id: string;
+      };
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        "application/json": components["schemas"]["StaffCarStatusRequest"];
+      };
+    };
+    responses: {
+      /** @description OK */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["StaffCar"];
         };
       };
       /** @description Error */

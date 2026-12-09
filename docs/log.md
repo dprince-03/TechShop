@@ -984,3 +984,13 @@ Format: `### YYYY-MM-DD` heading, then one bullet per action.
   - format check clean.
   - Not done: a visual review in a browser.
 - Stack stopped; ports 8080 and 4101 to 4105 are free.
+
+## 2026-12-09 — M7 slice 2 (part 1): cars backend
+
+- **Branch:** `feat/m7-cars-analytics-recs-it` from `main` (PR #13 merged).
+- **Migration `00042_cars_ops`:** listing description, lister and publish/sold dates, body type check; one document per kind with uploader; viewing references (`VW-`), handler and staff note; financing consent to share, handler, note, income band check, and a check that "referred" needs consent.
+- **Module `cars`:** staff list, create, edit (price changes audited), photos, papers (verified by a second person), inspections, publish/reserve/release/sell/withdraw; public list with filters and sort, car page with photos, checked papers, inspection and similar cars; viewing requests and financing enquiries with rate limits and a spam trap; staff viewing and financing queues. Four SMS templates.
+- **Files:** car papers download for `cars.view`.
+- **Seed:** the four sample cars, listed the staff way (three published, one draft).
+- **Test:** `TestCars` passes on a fresh stack. It caught the public page sending an empty file id on photos (fixed with a public photo type).
+- Spec and client types regenerated.
