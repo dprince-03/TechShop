@@ -4,6 +4,7 @@ import { connection } from "next/server";
 
 import { getCategory } from "@/features/catalogue/api";
 import { CarsListing } from "@/features/cars/CarsListing";
+import { parseCarQuery } from "@/features/cars/query";
 import { SubcategoryNav } from "@/features/catalogue/components/SubcategoryNav";
 import { ListingPage } from "@/features/catalogue/ListingPage";
 import { parseQuery } from "@/features/catalogue/query";
@@ -23,7 +24,13 @@ export default async function CategoryPage(props: PageProps<"/c/[category]">) {
   if (!category) notFound();
 
   // Cars are listings with a viewing flow, not a product grid.
-  if (category.kind === "vehicle") return <CarsListing category={category} />;
+  if (category.kind === "vehicle")
+    return (
+      <CarsListing
+        category={category}
+        query={parseCarQuery(await props.searchParams)}
+      />
+    );
 
   return (
     <ListingPage

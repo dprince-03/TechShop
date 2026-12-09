@@ -1,85 +1,67 @@
 "use client";
 
-import { useState, type FormEvent } from "react";
+import { useActionState } from "react";
 
-import { normaliseNigerianPhone } from "@techshop/api-client";
+import { requestViewing, type CarFormState } from "../actions";
+import { slotOptions } from "../labels";
 
 import styles from "./ViewingForm.module.css";
 
-type Errors = Partial<Record<"name" | "phone" | "date", string>>;
+/** Lagos calendar day as YYYY-MM-DD (the API counts the 30-day window in Lagos time). */
+const lagosDay = (offsetDays = 0) =>
+  new Date(Date.now() + offsetDays * 86_400_000).toLocaleDateString("en-CA", {
+    timeZone: "Africa/Lagos",
+  });
 
-const today = () => new Date().toISOString().slice(0, 10);
+function FieldError({ id, msg }: { id: string; msg?: string }) {
+  return msg ? (
+    <p id={id} className={styles.error}>
+      {msg}
+    </p>
+  ) : null;
+}
 
-/**
- * Viewing request form. INTERFACE ONLY: validates and confirms, but nothing is
- * sent until the bookings API exists — the confirmation says so.
- */
-export function ViewingForm({ carTitle }: { carTitle: string }) {
-  const [errors, setErrors] = useState<Errors>({});
-  const [done, setDone] = useState<string | null>(null);
+/** Viewing request: sent to the dealer through the API; the customer gets an SMS. */
+export function ViewingForm({
+  slug,
+  carTitle,
+}: {
+  slug: string;
+  carTitle: string;
+}) {
+  const [state, action, pending] = useActionState<CarFormState, FormData>(
+    requestViewing.bind(null, slug),
+    {},
+  );
+  const err = state.errors ?? {};
 
-  const validate = (form: HTMLFormElement): Errors => {
-    const data = new FormData(form);
-    const e: Errors = {};
-    if (!String(data.get("name") ?? "").trim())
-      e.name = "Enter your name so the dealer knows who to expect.";
-    if (!normaliseNigerianPhone(String(data.get("phone") ?? "")))
-      e.phone = "Enter a Nigerian mobile number, for example 0803 123 4567.";
-    const date = String(data.get("date") ?? "");
-    if (!date) e.date = "Choose a day for the viewing.";
-    else if (date < today()) e.date = "Choose today or a later date.";
-    return e;
-  };
-
-  const onBlur =
-    (field: keyof Errors) => (ev: React.FocusEvent<HTMLInputElement>) => {
-      const e = validate(ev.currentTarget.form!);
-      setErrors((prev) => ({ ...prev, [field]: e[field] }));
-    };
-
-  const onSubmit = (ev: FormEvent<HTMLFormElement>) => {
-    ev.preventDefault();
-    const e = validate(ev.currentTarget);
-    setErrors(e);
-    const firstError = Object.keys(e)[0];
-    if (firstError) {
-      ev.currentTarget
-        .querySelector<HTMLInputElement>(`[name="${firstError}"]`)
-        ?.focus();
-      return;
-    }
-    const data = new FormData(ev.currentTarget);
-    setDone(
-      `Viewing request for ${carTitle} on ${new Date(String(data.get("date"))).toLocaleDateString("en-NG", { weekday: "long", day: "numeric", month: "long" })} (${data.get("slot")}) is ready. Preview only — it hasn’t been sent to the dealer.`,
-    );
-  };
-
-  if (done) {
+  if (state.ok && state.done) {
     return (
       <div className={styles.done} role="status">
-        <p className={styles.doneTitle}>Request ready</p>
-        <p className="text-sm">{done}</p>
-        <button
-          type="button"
-          className="btn btn--secondary btn--sm"
-          onClick={() => setDone(null)}
-        >
-          Change details
-        </button>
+        <p className={styles.doneTitle}>Viewing requested</p>
+        <p className="text-sm">
+          {carTitle}: reference <strong>{state.reference}</strong>.
+        </p>
+        <p className="text-sm">{state.done}</p>
       </div>
     );
   }
 
   return (
     <form
+      action={action}
       className={styles.form}
-      onSubmit={onSubmit}
       noValidate
       aria-labelledby="viewing-title"
     >
       <h2 id="viewing-title" className={styles.title}>
         Book a viewing
       </h2>
+      {state.message ? (
+        <p className="alert alert--error" role="alert">
+          {state.message}
+        </p>
+      ) : null}
 
       <div className={styles.field}>
         <label htmlFor="v-name">Full name</label>
@@ -87,15 +69,11 @@ export function ViewingForm({ carTitle }: { carTitle: string }) {
           id="v-name"
           name="name"
           autoComplete="name"
-          onBlur={onBlur("name")}
-          aria-invalid={!!errors.name}
-          aria-describedby={errors.name ? "v-name-err" : undefined}
+          required
+          aria-invalid={!!err.name}
+          aria-describedby={err.name ? "v-name-err" : undefined}
         />
-        {errors.name ? (
-          <p id="v-name-err" className={styles.error}>
-            {errors.name}
-          </p>
-        ) : null}
+        <FieldError id="v-name-err" msg={err.name} />
       </div>
 
       <div className={styles.field}>
@@ -107,14 +85,12 @@ export function ViewingForm({ carTitle }: { carTitle: string }) {
           inputMode="tel"
           autoComplete="tel"
           placeholder="0803 123 4567"
-          onBlur={onBlur("phone")}
-          aria-invalid={!!errors.phone}
-          aria-describedby={errors.phone ? "v-phone-err" : "v-phone-hint"}
+          required
+          aria-invalid={!!err.phone}
+          aria-describedby={err.phone ? "v-phone-err" : "v-phone-hint"}
         />
-        {errors.phone ? (
-          <p id="v-phone-err" className={styles.error}>
-            {errors.phone}
-          </p>
+        {err.phone ? (
+          <FieldError id="v-phone-err" msg={err.phone} />
         ) : (
           <p id="v-phone-hint" className={styles.hint}>
             The dealer will call to confirm the time.
@@ -129,23 +105,22 @@ export function ViewingForm({ carTitle }: { carTitle: string }) {
             id="v-date"
             name="date"
             type="date"
-            min={today()}
-            onBlur={onBlur("date")}
-            aria-invalid={!!errors.date}
-            aria-describedby={errors.date ? "v-date-err" : undefined}
+            min={lagosDay()}
+            max={lagosDay(30)}
+            required
+            aria-invalid={!!err.date}
+            aria-describedby={err.date ? "v-date-err" : undefined}
           />
-          {errors.date ? (
-            <p id="v-date-err" className={styles.error}>
-              {errors.date}
-            </p>
-          ) : null}
+          <FieldError id="v-date-err" msg={err.date} />
         </div>
         <div className={styles.field}>
           <label htmlFor="v-slot">Time</label>
-          <select id="v-slot" name="slot" defaultValue="Morning (9am–12pm)">
-            <option>Morning (9am–12pm)</option>
-            <option>Afternoon (12pm–3pm)</option>
-            <option>Late afternoon (3pm–6pm)</option>
+          <select id="v-slot" name="slot" defaultValue="morning">
+            {slotOptions.map((s) => (
+              <option key={s.value} value={s.value}>
+                {s.label}
+              </option>
+            ))}
           </select>
         </div>
       </div>
@@ -155,14 +130,24 @@ export function ViewingForm({ carTitle }: { carTitle: string }) {
           Questions for the dealer{" "}
           <span className={styles.optional}>(optional)</span>
         </label>
-        <textarea id="v-note" name="note" rows={3} />
+        <textarea id="v-note" name="notes" rows={3} maxLength={500} />
       </div>
 
-      <button type="submit" className="btn btn--primary btn--lg btn--block">
-        Request viewing
+      {/* Spam trap: people don't see or fill this. */}
+      <div className={styles.trap} aria-hidden="true">
+        <label htmlFor="v-website">Website</label>
+        <input id="v-website" name="website" tabIndex={-1} autoComplete="off" />
+      </div>
+
+      <button
+        type="submit"
+        className="btn btn--primary btn--lg btn--block"
+        disabled={pending}
+      >
+        {pending ? "Sending…" : "Request viewing"}
       </button>
       <p className={styles.hint}>
-        Free to book. You only pay after inspecting the car.
+        Free to book. You pay the dealer only after you’ve seen the car.
       </p>
     </form>
   );

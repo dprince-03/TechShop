@@ -2,16 +2,15 @@ import Link from "next/link";
 import { connection } from "next/server";
 
 import type { Product } from "@techshop/api-client";
-import { cars } from "@techshop/fixtures";
 import {
   CategoryArt,
   Icon,
   ProductCard,
-  SampleDataNotice,
   SectionHeader,
 } from "@techshop/ui/components";
 import { sites } from "@techshop/ui/sites";
 
+import { latestCars } from "@/features/cars/api";
 import { CarCard } from "@/features/cars/components/CarCard";
 import { getCategories, listProducts } from "@/features/catalogue/api";
 import { artFor, toCard } from "@/features/catalogue/mappers";
@@ -73,7 +72,8 @@ export default async function Home() {
   await connection();
   const categories = await getCategories();
   const productCategories = categories.filter((c) => c.kind !== "vehicle");
-  const [deals, bestSellers, ...shelfItems] = await Promise.all([
+  const [cars, deals, bestSellers, ...shelfItems] = await Promise.all([
+    latestCars(4),
     cards("deals", { ...shelfQuery(), sort: "discount" }),
     cards("best-sellers", shelfQuery()),
     ...productCategories.map((c) =>
@@ -225,32 +225,30 @@ export default async function Home() {
         );
       })}
 
-      {/* ---------- Cars (listings, not add-to-cart; sample until backend M7) ---------- */}
-      <section
-        className="section section--surface"
-        aria-labelledby="cars-title"
-      >
-        <div className="container container--wide">
-          <SectionHeader
-            id="cars-title"
-            eyebrow="Cars"
-            title="Inspected cars from verified dealers"
-            description="Book a viewing, see the inspection report, and ask about financing before you pay."
-            action={{ label: "Browse all cars", href: "/c/cars" }}
-          />
-          <SampleDataNotice>
-            Preview: car listings are sample data until the cars service is
-            live.
-          </SampleDataNotice>
-          <ul role="list" className={`grid ${styles.carGrid}`}>
-            {cars.map((car) => (
-              <li key={car.id}>
-                <CarCard car={car} />
-              </li>
-            ))}
-          </ul>
-        </div>
-      </section>
+      {/* ---------- Cars (listings with a viewing flow, not add-to-cart) ---------- */}
+      {cars.length ? (
+        <section
+          className="section section--surface"
+          aria-labelledby="cars-title"
+        >
+          <div className="container container--wide">
+            <SectionHeader
+              id="cars-title"
+              eyebrow="Cars"
+              title="Inspected cars with checked papers"
+              description="Book a viewing, read the inspection report, and ask about financing before you pay."
+              action={{ label: "Browse all cars", href: "/c/cars" }}
+            />
+            <ul role="list" className={`grid ${styles.carGrid}`}>
+              {cars.map((car) => (
+                <li key={car.slug}>
+                  <CarCard car={car} />
+                </li>
+              ))}
+            </ul>
+          </div>
+        </section>
+      ) : null}
 
       {/* ---------- Best sellers ---------- */}
       {bestSellers.length ? (
