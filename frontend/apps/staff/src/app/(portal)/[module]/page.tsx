@@ -14,7 +14,6 @@ const MILESTONE: Record<string, string> = {
   b2b: "M6 (B2B)",
   purchasing: "M6 (B2B)",
   analytics: "M7",
-  cars: "M7",
   it: "M7",
 };
 

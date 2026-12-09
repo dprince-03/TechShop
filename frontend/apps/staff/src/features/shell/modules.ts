@@ -169,7 +169,7 @@ export const moduleGroups: ModuleGroup[] = [
         href: "/cars",
         icon: "car",
         permission: "cars.view",
-        live: false,
+        live: true,
       },
       {
         label: "Point of sale",

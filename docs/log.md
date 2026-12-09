@@ -994,3 +994,12 @@ Format: `### YYYY-MM-DD` heading, then one bullet per action.
 - **Seed:** the four sample cars, listed the staff way (three published, one draft).
 - **Test:** `TestCars` passes on a fresh stack. It caught the public page sending an empty file id on photos (fixed with a public photo type).
 - Spec and client types regenerated.
+
+## 2026-12-09 — M7 slice 2 (part 2): car screens
+
+- **Market:**
+  - `/c/cars` now lists live cars from the API: filters (make with counts, condition, body type, gearbox, price), sort, pages, and an empty state. Reserved cars are marked.
+  - `/cars/[slug]`: photos, key facts, the papers TechShop checked, the inspection report per area, a viewing form (sent to the API; the customer is texted a `VW-` reference) and a financing form (consent to share is a separate, unticked box). Reserved and sold cars show a note instead of the forms. Similar cars underneath.
+  - The home page cars band comes from the API and is hidden when there are none. Sample car data and notices removed from the market.
+- **Staff:** `/cars` with tabs for listings (status filters, search), viewings and financing; `/cars/new`; `/cars/[id]` with what blocks publishing, sale actions, photos, papers (download, verify, remove), inspection form, the car's viewings and an edit form. Papers open through a route that asks the API for a short-lived link on click. Cars is marked live and its preview data removed.
+- **Tests:** market e2e 22/22 (5 new car tests); staff e2e 27/27 (2 new: a salesperson lists a car, uploads a photo and three papers, is refused verifying their own paper, an admin verifies, an inspection needs a note for "needs attention", then the car publishes; the queues load and a cashier sees no cars). Typecheck and lint pass for both apps. Not done: a visual check in a browser.
