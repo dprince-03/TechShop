@@ -3261,6 +3261,26 @@ export interface paths {
     patch?: never;
     trace?: never;
   };
+  "/api/v1/staff/analytics": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /**
+     * Sales by day and channel, top products, stock cover and the shopping funnel for a date range
+     * @description Requires permission `analytics.view`.
+     */
+    get: operations["staffAnalytics"];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
   "/api/v1/staff/b2b/account-managers": {
     parameters: {
       query?: never;
@@ -8417,6 +8437,13 @@ export interface components {
       currentPassword?: string;
       newPassword: string;
     };
+    ChannelSales: {
+      channel: string;
+      /** Format: int32 */
+      orders: number;
+      /** Format: int64 */
+      salesKobo: number;
+    };
     CheckResult: {
       reasons: string[] | null;
       /** Format: int32 */
@@ -8815,6 +8842,15 @@ export interface components {
        * @enum {string}
        */
       status: "approved" | "on_hold" | "suspended" | "closed";
+    };
+    DaySales: {
+      channels: components["schemas"]["ChannelSales"][] | null;
+      /** @description YYYY-MM-DD, Lagos time */
+      day: string;
+      /** Format: int32 */
+      orders: number;
+      /** Format: int64 */
+      salesKobo: number;
     };
     DeclineQuoteRequest: {
       reason?: string;
@@ -9286,6 +9322,16 @@ export interface components {
       /** Format: date-time */
       updatedAt: string;
       warehouseId: string;
+    };
+    FunnelStep: {
+      /**
+       * Format: double
+       * @description Share of the previous step's visitors, 0 to 1 (1 for the first step)
+       */
+      rate: number;
+      step: string;
+      /** Format: int32 */
+      visitors: number;
     };
     GenerateCouponCodesRequest: {
       /** Format: int64 */
@@ -10770,6 +10816,16 @@ export interface components {
        */
       unitPrice: number;
       variantName: string;
+    };
+    Overview: {
+      channels: components["schemas"]["ChannelSales"][] | null;
+      days: components["schemas"]["DaySales"][] | null;
+      from: string;
+      funnel: components["schemas"]["FunnelStep"][] | null;
+      stockCover: components["schemas"]["StockCover"][] | null;
+      to: string;
+      topProducts: components["schemas"]["TopProduct"][] | null;
+      totals: components["schemas"]["Totals"];
     };
     Packed: {
       /**
@@ -13312,6 +13368,22 @@ export interface components {
     StepUpRequest: {
       code: string;
     };
+    StockCover: {
+      /** Format: int32 */
+      available: number;
+      condition: string;
+      /**
+       * Format: double
+       * @description Days the available stock lasts at the last 30 days' rate; 0 when out of stock
+       */
+      coverDays: number;
+      productName: string;
+      sku: string;
+      /** Format: int32 */
+      sold30d: number;
+      variantId: string;
+      variantName: string;
+    };
     Store: {
       address: string;
       city: string;
@@ -13478,6 +13550,30 @@ export interface components {
       refreshToken: string;
       sessionId: string;
       userId: string;
+    };
+    TopProduct: {
+      /** Format: int32 */
+      orders: number;
+      productName: string;
+      /** Format: int64 */
+      salesKobo: number;
+      sku: string;
+      /** Format: int32 */
+      units: number;
+      variantId: string;
+      variantName: string;
+    };
+    Totals: {
+      /** Format: int64 */
+      averageOrderKobo: number;
+      /** Format: int32 */
+      orders: number;
+      /** Format: int64 */
+      refundedKobo: number;
+      /** Format: int32 */
+      refunds: number;
+      /** Format: int64 */
+      salesKobo: number;
     };
     TrackEventsRequest: {
       anonymousId: string;
@@ -20690,6 +20786,40 @@ export interface operations {
         };
         content: {
           "application/json": components["schemas"]["UserSummary"][] | null;
+        };
+      };
+      /** @description Error */
+      default: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+    };
+  };
+  staffAnalytics: {
+    parameters: {
+      query?: {
+        /** @description First day, YYYY-MM-DD (Lagos); default 29 days before to */
+        from?: string;
+        /** @description Last day, YYYY-MM-DD (Lagos); default today */
+        to?: string;
+      };
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description OK */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["Overview"];
         };
       };
       /** @description Error */

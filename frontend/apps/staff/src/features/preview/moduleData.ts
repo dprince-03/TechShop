@@ -447,51 +447,6 @@ export const modules: Record<string, ModuleConfig> = {
       },
     ],
   },
-  analytics: {
-    title: "Analytics",
-    description: "Sales, conversion, best sellers and seller performance.",
-    kpis: [
-      { label: "Revenue (30 days)", value: "₦312.4m" },
-      { label: "Conversion rate", value: "2.8%" },
-      { label: "Avg order value", value: "₦176,400" },
-      { label: "Returning customers", value: "34%" },
-    ],
-    tabs: [
-      ALL,
-      { key: "products", label: "Products" },
-      { key: "categories", label: "Categories" },
-      { key: "sellers", label: "Sellers" },
-    ],
-    columns: ["Name", "Type", "Units (30d)", "Revenue (30d)", "Trend"],
-    rows: [
-      {
-        tab: "products",
-        cells: ["Nova A3 Lite", "Product", "612", "₦115.7m", "▲ 14%"],
-      },
-      {
-        tab: "products",
-        cells: [
-          "Volt 20,000mAh Power Bank",
-          "Product",
-          "1,840",
-          "₦70.8m",
-          "▲ 6%",
-        ],
-      },
-      {
-        tab: "categories",
-        cells: ["Phones", "Category", "1,920", "₦138.2m", "▲ 9%"],
-      },
-      {
-        tab: "categories",
-        cells: ["Laptops", "Category", "310", "₦96.4m", "▼ 3%"],
-      },
-      {
-        tab: "sellers",
-        cells: ["Ikeja Gadget Hub", "Seller", "420", "₦41.0m", "▲ 11%"],
-      },
-    ],
-  },
   content: {
     title: "Content",
     description:

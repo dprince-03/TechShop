@@ -37,6 +37,17 @@ type Querier interface {
 	AftersalesStaffList(ctx context.Context, arg AftersalesStaffListParams) ([]AftersalesStaffListRow, error)
 	// Returns vs delivered orders in the last 90 days, and open risk cases: "good standing" for auto-approval.
 	AftersalesStanding(ctx context.Context, userID uuid.UUID) (AftersalesStandingRow, error)
+	// Distinct visitors per step (consented tracking only, so these are lower bounds).
+	AnalyticsFunnel(ctx context.Context, arg AnalyticsFunnelParams) ([]AnalyticsFunnelRow, error)
+	AnalyticsRefunds(ctx context.Context, arg AnalyticsRefundsParams) (AnalyticsRefundsRow, error)
+	// Analytics (read-only aggregates; no names, phones or addresses).
+	// "Sales" means orders that were paid or are being fulfilled: not waiting for payment and not
+	// cancelled. Refunds are reported separately and not subtracted.
+	AnalyticsSalesByDay(ctx context.Context, arg AnalyticsSalesByDayParams) ([]AnalyticsSalesByDayRow, error)
+	// Stock held in TechShop warehouses against the last 30 days of sales of the same variant and
+	// condition. Only items that sold in that window (cover can't be computed otherwise).
+	AnalyticsStockCover(ctx context.Context) ([]AnalyticsStockCoverRow, error)
+	AnalyticsTopProducts(ctx context.Context, arg AnalyticsTopProductsParams) ([]AnalyticsTopProductsRow, error)
 	B2BAcceptInvite(ctx context.Context, arg B2BAcceptInviteParams) (int64, error)
 	// Active staff who can price quotes (account managers).
 	B2BAccountManagers(ctx context.Context) ([]B2BAccountManagersRow, error)

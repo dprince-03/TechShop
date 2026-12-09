@@ -2147,6 +2147,22 @@ components:
       required:
         - newPassword
       type: object
+    ChannelSales:
+      additionalProperties: false
+      properties:
+        channel:
+          type: string
+        orders:
+          format: int32
+          type: integer
+        salesKobo:
+          format: int64
+          type: integer
+      required:
+        - channel
+        - orders
+        - salesKobo
+      type: object
     CheckResult:
       additionalProperties: false
       properties:
@@ -3099,6 +3115,30 @@ components:
           type: string
       required:
         - status
+      type: object
+    DaySales:
+      additionalProperties: false
+      properties:
+        channels:
+          items:
+            $ref: "#/components/schemas/ChannelSales"
+          type:
+            - array
+            - "null"
+        day:
+          description: YYYY-MM-DD, Lagos time
+          type: string
+        orders:
+          format: int32
+          type: integer
+        salesKobo:
+          format: int64
+          type: integer
+      required:
+        - day
+        - orders
+        - salesKobo
+        - channels
       type: object
     DeclineQuoteRequest:
       additionalProperties: false
@@ -4337,6 +4377,23 @@ components:
         - handoverBy
         - sellerName
         - sellerType
+      type: object
+    FunnelStep:
+      additionalProperties: false
+      properties:
+        rate:
+          description: Share of the previous step's visitors, 0 to 1 (1 for the first step)
+          format: double
+          type: number
+        step:
+          type: string
+        visitors:
+          format: int32
+          type: integer
+      required:
+        - step
+        - visitors
+        - rate
       type: object
     GenerateCouponCodesRequest:
       additionalProperties: false
@@ -8164,6 +8221,55 @@ components:
         - unitPrice
         - lineTotal
         - cancelledAt
+      type: object
+    Overview:
+      additionalProperties: false
+      properties:
+        channels:
+          items:
+            $ref: "#/components/schemas/ChannelSales"
+          type:
+            - array
+            - "null"
+        days:
+          items:
+            $ref: "#/components/schemas/DaySales"
+          type:
+            - array
+            - "null"
+        from:
+          type: string
+        funnel:
+          items:
+            $ref: "#/components/schemas/FunnelStep"
+          type:
+            - array
+            - "null"
+        stockCover:
+          items:
+            $ref: "#/components/schemas/StockCover"
+          type:
+            - array
+            - "null"
+        to:
+          type: string
+        topProducts:
+          items:
+            $ref: "#/components/schemas/TopProduct"
+          type:
+            - array
+            - "null"
+        totals:
+          $ref: "#/components/schemas/Totals"
+      required:
+        - from
+        - to
+        - totals
+        - channels
+        - days
+        - topProducts
+        - stockCover
+        - funnel
       type: object
     Packed:
       additionalProperties: false
@@ -14523,6 +14629,39 @@ components:
       required:
         - code
       type: object
+    StockCover:
+      additionalProperties: false
+      properties:
+        available:
+          format: int32
+          type: integer
+        condition:
+          type: string
+        coverDays:
+          description: Days the available stock lasts at the last 30 days' rate; 0 when out of stock
+          format: double
+          type: number
+        productName:
+          type: string
+        sku:
+          type: string
+        sold30d:
+          format: int32
+          type: integer
+        variantId:
+          type: string
+        variantName:
+          type: string
+      required:
+        - variantId
+        - condition
+        - productName
+        - variantName
+        - sku
+        - sold30d
+        - available
+        - coverDays
+      type: object
     Store:
       additionalProperties: false
       properties:
@@ -14906,6 +15045,60 @@ components:
         - refreshExpiresAt
         - sessionId
         - userId
+      type: object
+    TopProduct:
+      additionalProperties: false
+      properties:
+        orders:
+          format: int32
+          type: integer
+        productName:
+          type: string
+        salesKobo:
+          format: int64
+          type: integer
+        sku:
+          type: string
+        units:
+          format: int32
+          type: integer
+        variantId:
+          type: string
+        variantName:
+          type: string
+      required:
+        - variantId
+        - productName
+        - variantName
+        - sku
+        - units
+        - orders
+        - salesKobo
+      type: object
+    Totals:
+      additionalProperties: false
+      properties:
+        averageOrderKobo:
+          format: int64
+          type: integer
+        orders:
+          format: int32
+          type: integer
+        refundedKobo:
+          format: int64
+          type: integer
+        refunds:
+          format: int32
+          type: integer
+        salesKobo:
+          format: int64
+          type: integer
+      required:
+        - orders
+        - salesKobo
+        - averageOrderKobo
+        - refunds
+        - refundedKobo
       type: object
     TrackEventsRequest:
       additionalProperties: false
@@ -22472,6 +22665,43 @@ paths:
       summary: Search accounts
       tags:
         - Staff · Admin
+  /api/v1/staff/analytics:
+    get:
+      description: Requires permission `analytics.view`.
+      operationId: staffAnalytics
+      parameters:
+        - description: First day, YYYY-MM-DD (Lagos); default 29 days before to
+          explode: false
+          in: query
+          name: from
+          schema:
+            description: First day, YYYY-MM-DD (Lagos); default 29 days before to
+            type: string
+        - description: Last day, YYYY-MM-DD (Lagos); default today
+          explode: false
+          in: query
+          name: to
+          schema:
+            description: Last day, YYYY-MM-DD (Lagos); default today
+            type: string
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Overview"
+          description: OK
+        default:
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problem"
+          description: Error
+      security:
+        - bearer: []
+      summary: Sales by day and channel, top products, stock cover and the shopping funnel for a date range
+      tags:
+        - Staff · Analytics
   /api/v1/staff/b2b/account-managers:
     get:
       description: Requires permission `business.view`.

@@ -1045,3 +1045,14 @@ PR #13 (POS) was merged, so the rest of M7 continues on a new branch, `feat/m7-c
 - **Sold cars stay visible**, marked sold, so links keep working.
 
 Sources: [Legit.ng on verifying ownership via FRSC](https://www.legit.ng/people/1731121-buying-a-car-2026-how-nigerians-verify-vehicle-ownership-paying/), [Legit.ng on unpaid customs duty on Tokunbo cars](https://www.legit.ng/business-economy/industry/1743833-buying-tokunbo-car-nigeria-how-unpaid-customs-duty-cost-vehicle/), [Pulse.ng checklist for Nigerian-used cars](https://www.pulse.ng/story/things-to-check-before-buying-nigerian-used-car-2025051613025928990), [Jiji inspection documents](https://jiji.ng/faq/inspection-documents).
+
+## 2026-12-09 — M7 slice 3: analytics decisions
+
+- **One report endpoint**, `GET /api/v1/staff/analytics?from&to`, for `analytics.view` (operations manager, auditor, admin). Dates are Lagos calendar days; the default is the last 30 days ending today; at most a year per request, to keep the queries bounded.
+- **What counts as a sale:** orders that are paid or being fulfilled, by the day they were placed. Unpaid (`pending_payment`) and cancelled orders are left out. Refunds are shown beside sales and not subtracted, so the two figures reconcile separately with finance's ledger. Totals include VAT and delivery, as the order total does.
+- **Channels:** market website, customer app, wholesale, and stores (POS), from `sales.orders.channel`.
+- **Top products:** top 10 variants by sales in the range, cancelled lines left out.
+- **Stock cover:** stock in our warehouses (on hand minus reserved, all owners) divided by the last 30 days' units sold of the same variant and condition. Only items that sold in that window, lowest cover first, so the screen shows what to reorder.
+- **Funnel:** distinct visitors per step (viewed a product, added to cart, started checkout, bought) from `personalisation.user_events`. Only consented visitors are tracked, so the screen says these are lower bounds.
+- **Privacy:** aggregates only; the response carries no names, phones, emails or addresses (checked by the e2e test). Computed on request; materialised views or a reporting replica come later if the tables grow (indexes added on order date and event type and date).
+- **Chart:** one series (daily sales), so one accent colour and no legend; hover titles on bars and a table view for exact figures and screen readers.

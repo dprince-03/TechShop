@@ -1003,3 +1003,11 @@ Format: `### YYYY-MM-DD` heading, then one bullet per action.
   - The home page cars band comes from the API and is hidden when there are none. Sample car data and notices removed from the market.
 - **Staff:** `/cars` with tabs for listings (status filters, search), viewings and financing; `/cars/new`; `/cars/[id]` with what blocks publishing, sale actions, photos, papers (download, verify, remove), inspection form, the car's viewings and an edit form. Papers open through a route that asks the API for a short-lived link on click. Cars is marked live and its preview data removed.
 - **Tests:** market e2e 22/22 (5 new car tests); staff e2e 27/27 (2 new: a salesperson lists a car, uploads a photo and three papers, is refused verifying their own paper, an admin verifies, an inspection needs a note for "needs attention", then the car publishes; the queues load and a cashier sees no cars). Typecheck and lint pass for both apps. Not done: a visual check in a browser.
+
+## 2026-12-09 — M7 slice 3: analytics
+
+- **Backend:** migration `00043_analytics_indexes` (orders by date; events by type and date); queries in `db/queries/analytics.sql`; module `analytics` with `GET /api/v1/staff/analytics`. Unit tests for the date window (Lagos day boundary, reversed and over-a-year ranges), stock cover, funnel rates and zero-filled days; e2e `TestAnalytics` (permission, ranges, 30 default days, days add up to the total, no personal data).
+- **Staff:** `/analytics` with a date range, headline figures, a daily sales chart with a table view, sales by channel, the funnel, top products and stock cover. Analytics is marked live and its preview data removed. E2e `test/analytics.test.ts` (2 tests) passes.
+- **Fix:** two implicit-`any` type errors in `test/cars.test.ts` that the staff typecheck caught.
+- Spec and client types regenerated.
+- On the local stack the funnel is empty because no tracked events exist in development.

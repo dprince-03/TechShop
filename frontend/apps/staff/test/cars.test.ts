@@ -119,7 +119,7 @@ describe(
         "vehicle_licence",
         "roadworthiness",
       ]) {
-        const up = await sales.action<Result>(
+        const up: { value: Result } = await sales.action<Result>(
           "/cars/[id]",
           "addDocument",
           [id, {}, withFile({ kind }, `${kind}.png`)],
@@ -148,7 +148,7 @@ describe(
 
       const admin = await signIn("admin", `/cars/${id}`);
       for (const d of docs) {
-        const v = await admin.action<Result>(
+        const v: { value: Result } = await admin.action<Result>(
           "/cars/[id]",
           "verifyDocument",
           [id, d.id],

@@ -143,7 +143,7 @@ export const moduleGroups: ModuleGroup[] = [
         href: "/analytics",
         icon: "chart",
         permission: "analytics.view",
-        live: false,
+        live: true,
       },
     ],
   },
