@@ -2115,6 +2115,13 @@ type PersonalisationRecStagingSubjectCandidate struct {
 	Rank           int16     `json:"rank"`
 }
 
+// [personalisation] Pseudonymous subject id sent to the recommender for each consented user, and the user it stands for. Only Go reads it.
+type PersonalisationRecSubject struct {
+	SubjectID string    `json:"subjectId"`
+	UserID    uuid.UUID `json:"userId"`
+	CreatedAt time.Time `json:"createdAt"`
+}
+
 // [personalisation] "For you" candidates per consented user.
 type PersonalisationRecSubjectCandidate struct {
 	ModelVersionID uuid.UUID `json:"modelVersionId"`

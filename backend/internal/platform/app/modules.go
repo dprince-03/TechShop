@@ -76,5 +76,7 @@ func buildModules(d *kit.Deps) []kit.Module {
 	as := aftersales.New(d, pay, inv, rk, n, led, lg, sel) // refunds through payments, restock through inventory, checks through risk
 	Mods = Registry{Notify: n, Identity: id, Catalog: cat, Inventory: inv, Ledger: led, Marketing: mk, Sales: sl, Payments: pay, Logistics: lg, WMS: wh, Sellers: sel, Returns: as, Risk: rk}
 	recs := recommendations.New(d)
-	return []kit.Module{n, id, files.New(d), cat, inv, content.New(d), tracking.New(d), led, mk, sl, pay, lg, wh, rv, po, sel, as, rk, support.New(d, n, sel), b2b.New(d, n, sl, led, pay), purchasing.New(d, inv, rk), pos.New(d, sl, led, n), cars.New(d, n), analytics.New(d), recs, ittools.New(d, recs)}
+	it := ittools.New(d, recs)
+	recs.UseFlags(it.Enabled) // live scoring is switched by feature flag recs.live_service
+	return []kit.Module{n, id, files.New(d), cat, inv, content.New(d), tracking.New(d), led, mk, sl, pay, lg, wh, rv, po, sel, as, rk, support.New(d, n, sel), b2b.New(d, n, sl, led, pay), purchasing.New(d, inv, rk), pos.New(d, sl, led, n), cars.New(d, n), analytics.New(d), recs, it}
 }

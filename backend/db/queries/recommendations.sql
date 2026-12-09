@@ -143,3 +143,119 @@ delete from personalisation.rec_model_versions
 where model_kind = 'hybrid' and status in ('retired', 'failed')
   and id not in (select id from personalisation.rec_model_versions where model_kind = 'hybrid' and status = 'retired'
                  order by activated_at desc nulls last limit 1);
+
+-- Exports to the recommender (pseudonymised; docs/recommendations.md §4.2) ------------------
+
+-- name: RecsExportCatalogue :many
+-- One page of live retail catalogue products (never vehicles), with flattened specs.
+select s.product_id, p.category_id, s.category_ids, b.name as brand_name, s.title, s.attrs,
+       s.min_price_kobo, coalesce(s.rating_avg, 0)::float8 as rating_avg, s.rating_count, s.in_stock,
+       s.seller_types, s.conditions, p.created_at
+from catalog.product_offer_summary s
+join catalog.products p on p.id = s.product_id
+join catalog.categories c on c.id = p.category_id
+left join catalog.brands b on b.id = s.brand_id
+where s.channel = 'retail' and p.status = 'active' and c.kind = 'product' and s.product_id > @after_id
+order by s.product_id
+limit @max_rows;
+
+-- name: RecsExportEvents :many
+-- One page of product events after a cursor. person_id is the signed-in user (directly or through
+-- the identity link) and personal says whether their latest personalisation consent is granted.
+select e.id, e.occurred_at, e.event_type, e.product_id::uuid as product_id, e.anonymous_id, e.session_id, e.state_code,
+       -- The nil uuid stands for a guest (sqlc types coalesce as non-null).
+       coalesce(e.user_id, il.user_id, '00000000-0000-0000-0000-000000000000'::uuid) as person_id,
+       coalesce((select ct.granted from identity.consents ct
+                 where ct.user_id = coalesce(e.user_id, il.user_id) and ct.purpose = 'personalisation'
+                 order by ct.recorded_at desc limit 1), false)::bool as personal
+from personalisation.user_events e
+left join personalisation.identity_links il on il.anonymous_id = e.anonymous_id
+join catalog.products p on p.id = e.product_id
+join catalog.categories c on c.id = p.category_id and c.kind = 'product'
+where e.id > @after_id and e.product_id is not null
+  and e.received_at >= @since and e.occurred_at >= @since and e.occurred_at < @until
+  and e.event_type in ('product_view', 'add_to_cart', 'save', 'begin_checkout', 'purchase', 'rec_click', 'search_click')
+order by e.id
+limit @max_rows;
+
+-- name: RecsExportOrderLines :many
+-- One page of paid orders (by order id) with their catalogue lines and the buyer's
+-- personalisation consent. Every order in the page returns at least one row (product_id nil when
+-- it has no catalogue lines, e.g. a car), so the caller's cursor always moves on.
+with page as (
+  select o.id, o.placed_at, o.customer_user_id
+  from sales.orders o
+  where o.id > @after_id and o.status not in ('pending_payment', 'cancelled')
+    and o.placed_at >= @since and o.placed_at < @until
+  order by o.id
+  limit @max_orders
+)
+select pg.id as order_id, pg.placed_at, pg.customer_user_id,
+       coalesce(x.product_id, '00000000-0000-0000-0000-000000000000'::uuid) as product_id, coalesce(x.quantity, 0)::int as quantity,
+       coalesce((select ct.granted from identity.consents ct
+                 where ct.user_id = pg.customer_user_id and ct.purpose = 'personalisation'
+                 order by ct.recorded_at desc limit 1), false)::bool as personal
+from page pg
+left join lateral (
+  select v.product_id, sum(l.quantity)::int as quantity
+  from sales.order_lines l
+  join catalog.product_variants v on v.id = l.variant_id
+  join catalog.products p on p.id = v.product_id
+  join catalog.categories c on c.id = p.category_id and c.kind = 'product'
+  where l.order_id = pg.id and l.cancelled_at is null
+  group by v.product_id
+) x on true
+order by pg.id, x.product_id;
+
+-- name: RecsUpsertSubjects :exec
+-- Records the subject id sent for each consented user. A rotated key replaces the old id.
+insert into personalisation.rec_subjects (subject_id, user_id)
+select unnest(@subject_ids::text[]), unnest(@user_ids::uuid[])
+on conflict (user_id) do update set subject_id = excluded.subject_id
+where personalisation.rec_subjects.subject_id <> excluded.subject_id;
+
+-- Personal shelves ----------------------------------------------------------------------------
+
+-- name: RecsResolveSubjects :many
+-- Subject ids that still stand for an active user who consents to personalisation now.
+select s.subject_id, s.user_id
+from personalisation.rec_subjects s
+join identity.users u on u.id = s.user_id and u.status = 'active'
+where s.subject_id = any(@subject_ids::text[])
+  and coalesce((select ct.granted from identity.consents ct
+                where ct.user_id = s.user_id and ct.purpose = 'personalisation'
+                order by ct.recorded_at desc limit 1), false);
+
+-- name: RecsCopySubjectCandidates :copyfrom
+insert into personalisation.rec_subject_candidates (model_version_id, user_id, product_id, score, rank)
+values (@model_version_id, @user_id, @product_id, @score, @rank);
+
+-- name: RecsCopyItemVectors :copyfrom
+insert into personalisation.rec_item_vectors (model_version_id, product_id, vector)
+values (@model_version_id, @product_id, @vector);
+
+-- name: RecsSubjectCandidates :many
+select c.product_id
+from personalisation.rec_subject_candidates c
+where c.model_version_id = @model_version_id and c.user_id = @user_id
+order by c.rank
+limit @max_rows;
+
+-- name: RecsRecentlyViewed :many
+-- A signed-in user's latest distinct product views and cart adds (last 30 days), newest first.
+select e.product_id::uuid as product_id
+from personalisation.user_events e
+where e.user_id = @user_id and e.product_id is not null
+  and e.event_type in ('product_view', 'add_to_cart', 'save')
+  and e.received_at >= now() - interval '30 days'
+group by e.product_id
+order by max(e.occurred_at) desc
+limit @max_rows;
+
+-- name: RecsItemVectors :many
+select v.product_id, v.vector
+from personalisation.rec_item_vectors v
+where v.model_version_id = @model_version_id and v.product_id = any(@ids::uuid[]);
+
+-- name: RecsSubjectOf :one
+select subject_id from personalisation.rec_subjects where user_id = @user_id;

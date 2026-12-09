@@ -132,6 +132,12 @@ func (q *Queries) RecsClearPopularity(ctx context.Context) error {
 	return err
 }
 
+type RecsCopyItemVectorsParams struct {
+	ModelVersionID uuid.UUID `json:"modelVersionId"`
+	ProductID      uuid.UUID `json:"productId"`
+	Vector         []float32 `json:"vector"`
+}
+
 type RecsCopyNeighboursParams struct {
 	ModelVersionID     uuid.UUID `json:"modelVersionId"`
 	Kind               string    `json:"kind"`
@@ -149,6 +155,237 @@ type RecsCopyPopularityParams struct {
 	ProductID        uuid.UUID  `json:"productId"`
 	Score            float32    `json:"score"`
 	Rank             int16      `json:"rank"`
+}
+
+type RecsCopySubjectCandidatesParams struct {
+	ModelVersionID uuid.UUID `json:"modelVersionId"`
+	UserID         uuid.UUID `json:"userId"`
+	ProductID      uuid.UUID `json:"productId"`
+	Score          float32   `json:"score"`
+	Rank           int16     `json:"rank"`
+}
+
+const recsExportCatalogue = `-- name: RecsExportCatalogue :many
+
+select s.product_id, p.category_id, s.category_ids, b.name as brand_name, s.title, s.attrs,
+       s.min_price_kobo, coalesce(s.rating_avg, 0)::float8 as rating_avg, s.rating_count, s.in_stock,
+       s.seller_types, s.conditions, p.created_at
+from catalog.product_offer_summary s
+join catalog.products p on p.id = s.product_id
+join catalog.categories c on c.id = p.category_id
+left join catalog.brands b on b.id = s.brand_id
+where s.channel = 'retail' and p.status = 'active' and c.kind = 'product' and s.product_id > $1
+order by s.product_id
+limit $2
+`
+
+type RecsExportCatalogueParams struct {
+	AfterID uuid.UUID `json:"afterId"`
+	MaxRows int32     `json:"maxRows"`
+}
+
+type RecsExportCatalogueRow struct {
+	ProductID    uuid.UUID       `json:"productId"`
+	CategoryID   uuid.UUID       `json:"categoryId"`
+	CategoryIds  []uuid.UUID     `json:"categoryIds"`
+	BrandName    *string         `json:"brandName"`
+	Title        string          `json:"title"`
+	Attrs        json.RawMessage `json:"attrs"`
+	MinPriceKobo *int64          `json:"minPriceKobo"`
+	RatingAvg    float64         `json:"ratingAvg"`
+	RatingCount  int32           `json:"ratingCount"`
+	InStock      bool            `json:"inStock"`
+	SellerTypes  []string        `json:"sellerTypes"`
+	Conditions   []string        `json:"conditions"`
+	CreatedAt    time.Time       `json:"createdAt"`
+}
+
+// Exports to the recommender (pseudonymised; docs/recommendations.md §4.2) ------------------
+// One page of live retail catalogue products (never vehicles), with flattened specs.
+func (q *Queries) RecsExportCatalogue(ctx context.Context, arg RecsExportCatalogueParams) ([]RecsExportCatalogueRow, error) {
+	rows, err := q.db.Query(ctx, recsExportCatalogue, arg.AfterID, arg.MaxRows)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []RecsExportCatalogueRow{}
+	for rows.Next() {
+		var i RecsExportCatalogueRow
+		if err := rows.Scan(
+			&i.ProductID,
+			&i.CategoryID,
+			&i.CategoryIds,
+			&i.BrandName,
+			&i.Title,
+			&i.Attrs,
+			&i.MinPriceKobo,
+			&i.RatingAvg,
+			&i.RatingCount,
+			&i.InStock,
+			&i.SellerTypes,
+			&i.Conditions,
+			&i.CreatedAt,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const recsExportEvents = `-- name: RecsExportEvents :many
+select e.id, e.occurred_at, e.event_type, e.product_id::uuid as product_id, e.anonymous_id, e.session_id, e.state_code,
+       -- The nil uuid stands for a guest (sqlc types coalesce as non-null).
+       coalesce(e.user_id, il.user_id, '00000000-0000-0000-0000-000000000000'::uuid) as person_id,
+       coalesce((select ct.granted from identity.consents ct
+                 where ct.user_id = coalesce(e.user_id, il.user_id) and ct.purpose = 'personalisation'
+                 order by ct.recorded_at desc limit 1), false)::bool as personal
+from personalisation.user_events e
+left join personalisation.identity_links il on il.anonymous_id = e.anonymous_id
+join catalog.products p on p.id = e.product_id
+join catalog.categories c on c.id = p.category_id and c.kind = 'product'
+where e.id > $1 and e.product_id is not null
+  and e.received_at >= $2 and e.occurred_at >= $2 and e.occurred_at < $3
+  and e.event_type in ('product_view', 'add_to_cart', 'save', 'begin_checkout', 'purchase', 'rec_click', 'search_click')
+order by e.id
+limit $4
+`
+
+type RecsExportEventsParams struct {
+	AfterID int64     `json:"afterId"`
+	Since   time.Time `json:"since"`
+	Until   time.Time `json:"until"`
+	MaxRows int32     `json:"maxRows"`
+}
+
+type RecsExportEventsRow struct {
+	ID          int64     `json:"id"`
+	OccurredAt  time.Time `json:"occurredAt"`
+	EventType   string    `json:"eventType"`
+	ProductID   uuid.UUID `json:"productId"`
+	AnonymousID uuid.UUID `json:"anonymousId"`
+	SessionID   *string   `json:"sessionId"`
+	StateCode   *string   `json:"stateCode"`
+	PersonID    uuid.UUID `json:"personId"`
+	Personal    bool      `json:"personal"`
+}
+
+// One page of product events after a cursor. person_id is the signed-in user (directly or through
+// the identity link) and personal says whether their latest personalisation consent is granted.
+func (q *Queries) RecsExportEvents(ctx context.Context, arg RecsExportEventsParams) ([]RecsExportEventsRow, error) {
+	rows, err := q.db.Query(ctx, recsExportEvents,
+		arg.AfterID,
+		arg.Since,
+		arg.Until,
+		arg.MaxRows,
+	)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []RecsExportEventsRow{}
+	for rows.Next() {
+		var i RecsExportEventsRow
+		if err := rows.Scan(
+			&i.ID,
+			&i.OccurredAt,
+			&i.EventType,
+			&i.ProductID,
+			&i.AnonymousID,
+			&i.SessionID,
+			&i.StateCode,
+			&i.PersonID,
+			&i.Personal,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const recsExportOrderLines = `-- name: RecsExportOrderLines :many
+with page as (
+  select o.id, o.placed_at, o.customer_user_id
+  from sales.orders o
+  where o.id > $1 and o.status not in ('pending_payment', 'cancelled')
+    and o.placed_at >= $2 and o.placed_at < $3
+  order by o.id
+  limit $4
+)
+select pg.id as order_id, pg.placed_at, pg.customer_user_id,
+       coalesce(x.product_id, '00000000-0000-0000-0000-000000000000'::uuid) as product_id, coalesce(x.quantity, 0)::int as quantity,
+       coalesce((select ct.granted from identity.consents ct
+                 where ct.user_id = pg.customer_user_id and ct.purpose = 'personalisation'
+                 order by ct.recorded_at desc limit 1), false)::bool as personal
+from page pg
+left join lateral (
+  select v.product_id, sum(l.quantity)::int as quantity
+  from sales.order_lines l
+  join catalog.product_variants v on v.id = l.variant_id
+  join catalog.products p on p.id = v.product_id
+  join catalog.categories c on c.id = p.category_id and c.kind = 'product'
+  where l.order_id = pg.id and l.cancelled_at is null
+  group by v.product_id
+) x on true
+order by pg.id, x.product_id
+`
+
+type RecsExportOrderLinesParams struct {
+	AfterID   uuid.UUID `json:"afterId"`
+	Since     time.Time `json:"since"`
+	Until     time.Time `json:"until"`
+	MaxOrders int32     `json:"maxOrders"`
+}
+
+type RecsExportOrderLinesRow struct {
+	OrderID        uuid.UUID  `json:"orderId"`
+	PlacedAt       time.Time  `json:"placedAt"`
+	CustomerUserID *uuid.UUID `json:"customerUserId"`
+	ProductID      uuid.UUID  `json:"productId"`
+	Quantity       int32      `json:"quantity"`
+	Personal       bool       `json:"personal"`
+}
+
+// One page of paid orders (by order id) with their catalogue lines and the buyer's
+// personalisation consent. Every order in the page returns at least one row (product_id nil when
+// it has no catalogue lines, e.g. a car), so the caller's cursor always moves on.
+func (q *Queries) RecsExportOrderLines(ctx context.Context, arg RecsExportOrderLinesParams) ([]RecsExportOrderLinesRow, error) {
+	rows, err := q.db.Query(ctx, recsExportOrderLines,
+		arg.AfterID,
+		arg.Since,
+		arg.Until,
+		arg.MaxOrders,
+	)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []RecsExportOrderLinesRow{}
+	for rows.Next() {
+		var i RecsExportOrderLinesRow
+		if err := rows.Scan(
+			&i.OrderID,
+			&i.PlacedAt,
+			&i.CustomerUserID,
+			&i.ProductID,
+			&i.Quantity,
+			&i.Personal,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
 }
 
 const recsFinishRun = `-- name: RecsFinishRun :exec
@@ -240,6 +477,42 @@ func (q *Queries) RecsInsertVersion(ctx context.Context, arg RecsInsertVersionPa
 	var id uuid.UUID
 	err := row.Scan(&id)
 	return id, err
+}
+
+const recsItemVectors = `-- name: RecsItemVectors :many
+select v.product_id, v.vector
+from personalisation.rec_item_vectors v
+where v.model_version_id = $1 and v.product_id = any($2::uuid[])
+`
+
+type RecsItemVectorsParams struct {
+	ModelVersionID uuid.UUID   `json:"modelVersionId"`
+	Ids            []uuid.UUID `json:"ids"`
+}
+
+type RecsItemVectorsRow struct {
+	ProductID uuid.UUID `json:"productId"`
+	Vector    []float32 `json:"vector"`
+}
+
+func (q *Queries) RecsItemVectors(ctx context.Context, arg RecsItemVectorsParams) ([]RecsItemVectorsRow, error) {
+	rows, err := q.db.Query(ctx, recsItemVectors, arg.ModelVersionID, arg.Ids)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []RecsItemVectorsRow{}
+	for rows.Next() {
+		var i RecsItemVectorsRow
+		if err := rows.Scan(&i.ProductID, &i.Vector); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
 }
 
 const recsNeighbours = `-- name: RecsNeighbours :many
@@ -391,6 +664,81 @@ func (q *Queries) RecsRecentRuns(ctx context.Context, maxRows int32) ([]Personal
 	return items, nil
 }
 
+const recsRecentlyViewed = `-- name: RecsRecentlyViewed :many
+select e.product_id::uuid as product_id
+from personalisation.user_events e
+where e.user_id = $1 and e.product_id is not null
+  and e.event_type in ('product_view', 'add_to_cart', 'save')
+  and e.received_at >= now() - interval '30 days'
+group by e.product_id
+order by max(e.occurred_at) desc
+limit $2
+`
+
+type RecsRecentlyViewedParams struct {
+	UserID  *uuid.UUID `json:"userId"`
+	MaxRows int32      `json:"maxRows"`
+}
+
+// A signed-in user's latest distinct product views and cart adds (last 30 days), newest first.
+func (q *Queries) RecsRecentlyViewed(ctx context.Context, arg RecsRecentlyViewedParams) ([]uuid.UUID, error) {
+	rows, err := q.db.Query(ctx, recsRecentlyViewed, arg.UserID, arg.MaxRows)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []uuid.UUID{}
+	for rows.Next() {
+		var product_id uuid.UUID
+		if err := rows.Scan(&product_id); err != nil {
+			return nil, err
+		}
+		items = append(items, product_id)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const recsResolveSubjects = `-- name: RecsResolveSubjects :many
+
+select s.subject_id, s.user_id
+from personalisation.rec_subjects s
+join identity.users u on u.id = s.user_id and u.status = 'active'
+where s.subject_id = any($1::text[])
+  and coalesce((select ct.granted from identity.consents ct
+                where ct.user_id = s.user_id and ct.purpose = 'personalisation'
+                order by ct.recorded_at desc limit 1), false)
+`
+
+type RecsResolveSubjectsRow struct {
+	SubjectID string    `json:"subjectId"`
+	UserID    uuid.UUID `json:"userId"`
+}
+
+// Personal shelves ----------------------------------------------------------------------------
+// Subject ids that still stand for an active user who consents to personalisation now.
+func (q *Queries) RecsResolveSubjects(ctx context.Context, subjectIds []string) ([]RecsResolveSubjectsRow, error) {
+	rows, err := q.db.Query(ctx, recsResolveSubjects, subjectIds)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []RecsResolveSubjectsRow{}
+	for rows.Next() {
+		var i RecsResolveSubjectsRow
+		if err := rows.Scan(&i.SubjectID, &i.UserID); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const recsRetireActive = `-- name: RecsRetireActive :exec
 update personalisation.rec_model_versions set status = 'retired' where model_kind = 'hybrid' and status = 'active'
 `
@@ -453,6 +801,51 @@ func (q *Queries) RecsStartRun(ctx context.Context) (uuid.UUID, error) {
 	var id uuid.UUID
 	err := row.Scan(&id)
 	return id, err
+}
+
+const recsSubjectCandidates = `-- name: RecsSubjectCandidates :many
+select c.product_id
+from personalisation.rec_subject_candidates c
+where c.model_version_id = $1 and c.user_id = $2
+order by c.rank
+limit $3
+`
+
+type RecsSubjectCandidatesParams struct {
+	ModelVersionID uuid.UUID `json:"modelVersionId"`
+	UserID         uuid.UUID `json:"userId"`
+	MaxRows        int32     `json:"maxRows"`
+}
+
+func (q *Queries) RecsSubjectCandidates(ctx context.Context, arg RecsSubjectCandidatesParams) ([]uuid.UUID, error) {
+	rows, err := q.db.Query(ctx, recsSubjectCandidates, arg.ModelVersionID, arg.UserID, arg.MaxRows)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []uuid.UUID{}
+	for rows.Next() {
+		var product_id uuid.UUID
+		if err := rows.Scan(&product_id); err != nil {
+			return nil, err
+		}
+		items = append(items, product_id)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const recsSubjectOf = `-- name: RecsSubjectOf :one
+select subject_id from personalisation.rec_subjects where user_id = $1
+`
+
+func (q *Queries) RecsSubjectOf(ctx context.Context, userID uuid.UUID) (string, error) {
+	row := q.db.QueryRow(ctx, recsSubjectOf, userID)
+	var subject_id string
+	err := row.Scan(&subject_id)
+	return subject_id, err
 }
 
 const recsSummaries = `-- name: RecsSummaries :many
@@ -551,6 +944,24 @@ func (q *Queries) RecsTrendingRules(ctx context.Context, arg RecsTrendingRulesPa
 		return nil, err
 	}
 	return items, nil
+}
+
+const recsUpsertSubjects = `-- name: RecsUpsertSubjects :exec
+insert into personalisation.rec_subjects (subject_id, user_id)
+select unnest($1::text[]), unnest($2::uuid[])
+on conflict (user_id) do update set subject_id = excluded.subject_id
+where personalisation.rec_subjects.subject_id <> excluded.subject_id
+`
+
+type RecsUpsertSubjectsParams struct {
+	SubjectIds []string    `json:"subjectIds"`
+	UserIds    []uuid.UUID `json:"userIds"`
+}
+
+// Records the subject id sent for each consented user. A rotated key replaces the old id.
+func (q *Queries) RecsUpsertSubjects(ctx context.Context, arg RecsUpsertSubjectsParams) error {
+	_, err := q.db.Exec(ctx, recsUpsertSubjects, arg.SubjectIds, arg.UserIds)
+	return err
 }
 
 const recsVersionKnown = `-- name: RecsVersionKnown :one

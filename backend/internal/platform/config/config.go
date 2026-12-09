@@ -123,6 +123,9 @@ type Config struct {
 	RecsAPIToken   string        `env:"RECS_API_TOKEN"`
 	RecsPullEvery  time.Duration `env:"RECS_PULL_EVERY" envDefault:"1h"`
 	RecsStaleAfter time.Duration `env:"RECS_STALE_AFTER" envDefault:"72h"`
+	// Key for the pseudonymous subject and group ids in the exports to the recommender. It never
+	// leaves Go. Empty = the interactions export is off.
+	RecsPseudonymKey string `env:"RECS_PSEUDONYM_KEY"`
 }
 
 // Load reads a local .env file if present, parses the environment and validates secrets.
@@ -199,8 +202,14 @@ func (c *Config) validate() error {
 	if c.PaymentsFake {
 		errs = append(errs, errors.New("PAYMENTS_FAKE must be false outside development"))
 	}
-	if c.RecsAPIURL != "" {
+	// The same token guards the results pull and the live scoring service.
+	if c.RecsAPIURL != "" || c.RecsLiveURL != "" {
 		if err := checkStrong("RECS_API_TOKEN", c.RecsAPIToken); err != nil {
+			errs = append(errs, err)
+		}
+	}
+	if c.RecsAPIURL != "" || c.RecsPseudonymKey != "" {
+		if err := checkStrong("RECS_PSEUDONYM_KEY", c.RecsPseudonymKey); err != nil {
 			errs = append(errs, err)
 		}
 	}

@@ -53,16 +53,22 @@ func (s *Service) StatusOf(ctx context.Context) (Status, error) {
 // Routes implements kit.Module.
 func (s *Service) Routes(r *kit.Routes) {
 	httpx.Register(r.Public, httpx.Op{ID: "recommendations", Method: http.MethodGet, Path: "/api/v1/recommendations",
-		Tag: "Recommendations", Summary: "One shelf of recommended products (trending, similar, bought together)"},
+		Tag: "Recommendations", Auth: []string{auth.AudMarket, auth.AudWholesale, auth.AudCustomerApp}, Optional: true,
+		Summary: "One shelf of recommended products (for you, trending, similar, bought together)"},
 		func(ctx context.Context, in *struct {
-			Surface  string `query:"surface" required:"true" enum:"trending,pdp_similar,pdp_bundle"`
+			Surface  string `query:"surface" required:"true" enum:"home_for_you,trending,pdp_similar,pdp_bundle"`
 			Product  string `query:"product" maxLength:"200" doc:"Anchor product slug (product-page shelves)"`
 			Category string `query:"category" maxLength:"200" doc:"Category slug (trending only)"`
 			Limit    int    `query:"limit" minimum:"1" maximum:"12" default:"8"`
 		}) (*struct{ Body Shelf }, error) {
-			out, err := s.Shelf(ctx, ShelfQuery{Surface: in.Surface, Product: in.Product, Category: in.Category, Limit: in.Limit})
+			q := ShelfQuery{Surface: in.Surface, Product: in.Product, Category: in.Category, Limit: in.Limit}
+			if p := httpx.PrincipalFrom(ctx); p != nil {
+				q.UserID = &p.UserID // personal only with consent; checked in Shelf
+			}
+			out, err := s.Shelf(ctx, q)
 			return &struct{ Body Shelf }{out}, err
 		})
+	s.exportRoutes(r)
 
 	op := func(o httpx.Op) httpx.Op {
 		o.Tag = "Staff · Recommendations"

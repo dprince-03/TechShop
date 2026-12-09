@@ -2268,7 +2268,7 @@ export interface paths {
       path?: never;
       cookie?: never;
     };
-    /** One shelf of recommended products (trending, similar, bought together) */
+    /** One shelf of recommended products (for you, trending, similar, bought together) */
     get: operations["recommendations"];
     put?: never;
     post?: never;
@@ -12890,6 +12890,8 @@ export interface components {
     };
     Shelf: {
       items: components["schemas"]["ProductSummary"][] | null;
+      /** @description Built from this shopper's own activity (home_for_you only) */
+      personal: boolean;
       /** @enum {string} */
       strategy: "model" | "popularity" | "rules" | "none";
       surface: string;
@@ -19009,7 +19011,7 @@ export interface operations {
   recommendations: {
     parameters: {
       query: {
-        surface: "trending" | "pdp_similar" | "pdp_bundle";
+        surface: "home_for_you" | "trending" | "pdp_similar" | "pdp_bundle";
         /** @description Anchor product slug (product-page shelves) */
         product?: string;
         /** @description Category slug (trending only) */

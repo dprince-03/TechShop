@@ -41,18 +41,34 @@ type Manifest struct {
 	RowCounts   json.RawMessage `json:"rowCounts"`
 }
 
-// Record is one line of the records stream. Types other than item_neighbour and popularity
-// (subject_candidate, item_vector, ranker_model) are counted and skipped until Go uses them.
+// Record is one line of the records stream: item_neighbour, popularity, subject_candidate
+// (a personal "for you" candidate, keyed by the pseudonymous subject id from the export) or
+// item_vector (an item embedding for session re-ranking). Other types, such as ranker_model,
+// are skipped until Go uses them.
 type Record struct {
 	Type               string     `json:"type"`
 	Kind               string     `json:"kind,omitempty"`
 	Window             string     `json:"window,omitempty"`
+	SubjectID          string     `json:"subjectId,omitempty"`
 	ProductID          uuid.UUID  `json:"productId"`
 	NeighbourProductID uuid.UUID  `json:"neighbourProductId,omitempty"`
 	CategoryID         *uuid.UUID `json:"categoryId,omitempty"`
 	StateCode          *string    `json:"stateCode,omitempty"`
 	Score              float64    `json:"score"`
 	Rank               int        `json:"rank"`
+	Vector             []float64  `json:"vector,omitempty"`
+}
+
+// resultSet is the validated content of one result set, ready to write.
+type resultSet struct {
+	neighbours []store.RecsCopyNeighboursParams
+	popularity []store.RecsCopyPopularityParams
+	candidates []store.RecsCopySubjectCandidatesParams
+	vectors    []store.RecsCopyItemVectorsParams
+}
+
+func (r resultSet) rows() int {
+	return len(r.neighbours) + len(r.popularity) + len(r.candidates) + len(r.vectors)
 }
 
 // Limits keep one pull bounded in memory and time.
@@ -63,6 +79,8 @@ const (
 	maxManifest     = 64 << 10
 	maxRank         = 1000
 	maxDroppedShare = 0.05 // reject the set when more than 5% of usable rows are invalid
+	minVectorDims   = 8    // rec_item_vectors allows 8-512 dimensions
+	maxVectorDims   = 512
 )
 
 var versionRe = regexp.MustCompile(`^[A-Za-z0-9._:-]{1,100}$`)
@@ -134,20 +152,20 @@ func (s *Service) pull(ctx context.Context) RunResult {
 	} else if known {
 		return RunResult{Status: RunUpToDate, SourceVersion: m.Version}
 	}
-	neighbours, popularity, dropped, err := s.fetchRecords(ctx, m)
+	set, dropped, err := s.fetchRecords(ctx, m)
 	if err != nil {
 		res := failure(err, m.Version)
 		res.RowsDropped = dropped // say how much was wrong when a set is rejected
 		return res
 	}
-	if err := s.activate(ctx, m, neighbours, popularity); err != nil {
+	if err := s.activate(ctx, m, set); err != nil {
 		var pg *pgconn.PgError
 		if errors.As(err, &pg) && pg.Code == "23505" { // another pull imported it first
 			return RunResult{Status: RunUpToDate, SourceVersion: m.Version}
 		}
 		return failure(err, m.Version)
 	}
-	return RunResult{Status: RunImported, SourceVersion: m.Version, RowsImported: len(neighbours) + len(popularity), RowsDropped: dropped}
+	return RunResult{Status: RunImported, SourceVersion: m.Version, RowsImported: set.rows(), RowsDropped: dropped}
 }
 
 func failure(err error, version string) RunResult {
@@ -210,14 +228,14 @@ func (s *Service) checkManifest(m Manifest) error {
 
 // fetchRecords streams and validates the records. It returns the usable rows and how many
 // usable-type rows were dropped as invalid.
-func (s *Service) fetchRecords(ctx context.Context, m Manifest) ([]store.RecsCopyNeighboursParams, []store.RecsCopyPopularityParams, int, error) {
+func (s *Service) fetchRecords(ctx context.Context, m Manifest) (resultSet, int, error) {
 	resp, err := s.get(ctx, "/v1/results/"+url.PathEscape(m.Version)+"/records")
 	if err != nil {
-		return nil, nil, 0, err
+		return resultSet{}, 0, err
 	}
 	defer func() { _ = resp.Body.Close() }()
 	if resp.StatusCode != http.StatusOK {
-		return nil, nil, 0, fmt.Errorf("recommender answered %d for the records", resp.StatusCode)
+		return resultSet{}, 0, fmt.Errorf("recommender answered %d for the records", resp.StatusCode)
 	}
 
 	var recs []Record
@@ -229,31 +247,60 @@ func (s *Service) fetchRecords(ctx context.Context, m Manifest) ([]store.RecsCop
 			continue
 		}
 		if len(recs) == maxRecords {
-			return nil, nil, 0, errRejected{fmt.Sprintf("more than %d records", maxRecords)}
+			return resultSet{}, 0, errRejected{fmt.Sprintf("more than %d records", maxRecords)}
 		}
 		var r Record
 		if err := json.Unmarshal(line, &r); err != nil {
-			return nil, nil, 0, errRejected{fmt.Sprintf("record %d is not valid JSON", len(recs)+1)}
+			return resultSet{}, 0, errRejected{fmt.Sprintf("record %d is not valid JSON", len(recs)+1)}
 		}
 		recs = append(recs, r)
 	}
 	if err := sc.Err(); err != nil {
-		return nil, nil, 0, errRejected{"records stream is unreadable: " + err.Error()}
+		return resultSet{}, 0, errRejected{"records stream is unreadable: " + err.Error()}
 	}
 
 	live, err := s.liveProducts(ctx, recs)
 	if err != nil {
-		return nil, nil, 0, err
+		return resultSet{}, 0, err
 	}
-	n, p, dropped := validate(recs, live, m.TrainedAt)
-	usable := len(n) + len(p) + dropped
-	if usable == 0 || len(n)+len(p) == 0 {
-		return nil, nil, dropped, errRejected{"no usable records"}
+	subjects, err := s.consentingSubjects(ctx, recs)
+	if err != nil {
+		return resultSet{}, 0, err
+	}
+	set, dropped := validate(recs, live, subjects, m.TrainedAt)
+	usable := set.rows() + dropped
+	if set.rows() == 0 {
+		return resultSet{}, dropped, errRejected{"no usable records"}
 	}
 	if float64(dropped)/float64(usable) > maxDroppedShare {
-		return nil, nil, dropped, errRejected{fmt.Sprintf("%d of %d records are invalid (over %.0f%%)", dropped, usable, maxDroppedShare*100)}
+		return resultSet{}, dropped, errRejected{fmt.Sprintf("%d of %d records are invalid (over %.0f%%)", dropped, usable, maxDroppedShare*100)}
 	}
-	return n, p, dropped, nil
+	return set, dropped, nil
+}
+
+// consentingSubjects maps the subject ids in the set to users who still consent to
+// personalisation now. Anyone who withdrew since the export, or deleted their account, is left
+// out, so their candidates are never stored.
+func (s *Service) consentingSubjects(ctx context.Context, recs []Record) (map[string]uuid.UUID, error) {
+	seen := map[string]bool{}
+	var ids []string
+	for _, r := range recs {
+		if r.Type == "subject_candidate" && r.SubjectID != "" && !seen[r.SubjectID] {
+			seen[r.SubjectID] = true
+			ids = append(ids, r.SubjectID)
+		}
+	}
+	out := map[string]uuid.UUID{}
+	for start := 0; start < len(ids); start += 10_000 {
+		rows, err := s.d.Q.RecsResolveSubjects(ctx, ids[start:min(start+10_000, len(ids))])
+		if err != nil {
+			return nil, err
+		}
+		for _, r := range rows {
+			out[r.SubjectID] = r.UserID
+		}
+	}
+	return out, nil
 }
 
 // liveProducts looks up which referenced products are live catalogue products.
@@ -281,10 +328,11 @@ func (s *Service) liveProducts(ctx context.Context, recs []Record) (map[uuid.UUI
 	return live, nil
 }
 
-// validate keeps well-formed rows about live products and counts the rest.
-func validate(recs []Record, live map[uuid.UUID]bool, computedAt time.Time) ([]store.RecsCopyNeighboursParams, []store.RecsCopyPopularityParams, int) {
-	var neighbours []store.RecsCopyNeighboursParams
-	var popularity []store.RecsCopyPopularityParams
+// validate keeps well-formed rows about live products and counts the rest. Personal candidates
+// for subjects who no longer consent are skipped without counting as invalid: that is a choice
+// the person made, not a fault in the set.
+func validate(recs []Record, live map[uuid.UUID]bool, subjects map[string]uuid.UUID, computedAt time.Time) (resultSet, int) {
+	var set resultSet
 	dropped := 0
 	type nKey struct {
 		kind    string
@@ -297,20 +345,26 @@ func validate(recs []Record, live map[uuid.UUID]bool, computedAt time.Time) ([]s
 		state    string
 		rank     int
 	}
-	nSeen, pSeen := map[nKey]bool{}, map[pKey]bool{}
+	type cKey struct {
+		subject string
+		rank    int
+	}
+	nSeen, pSeen, cSeen, vSeen := map[nKey]bool{}, map[pKey]bool{}, map[cKey]bool{}, map[uuid.UUID]bool{}
+	dims := 0 // every vector in a set has the same length as the first good one
 	okScore := func(f float64) bool { return !math.IsNaN(f) && !math.IsInf(f, 0) && math.Abs(f) < math.MaxFloat32 }
+	okRank := func(r int) bool { return r >= 1 && r <= maxRank }
 	for _, r := range recs {
 		switch r.Type {
 		case "item_neighbour":
 			k := nKey{r.Kind, r.ProductID, r.Rank}
 			if (r.Kind != "similar" && r.Kind != "bought_together" && r.Kind != "also_viewed") ||
 				!live[r.ProductID] || !live[r.NeighbourProductID] || r.ProductID == r.NeighbourProductID ||
-				r.Rank < 1 || r.Rank > maxRank || !okScore(r.Score) || nSeen[k] {
+				!okRank(r.Rank) || !okScore(r.Score) || nSeen[k] {
 				dropped++
 				continue
 			}
 			nSeen[k] = true
-			neighbours = append(neighbours, store.RecsCopyNeighboursParams{
+			set.neighbours = append(set.neighbours, store.RecsCopyNeighboursParams{
 				Kind: r.Kind, ProductID: r.ProductID, NeighbourProductID: r.NeighbourProductID, Score: float32(r.Score), Rank: int16(r.Rank),
 			})
 		case "popularity":
@@ -325,24 +379,60 @@ func validate(recs []Record, live map[uuid.UUID]bool, computedAt time.Time) ([]s
 			k := pKey{r.Window, cat, state, r.Rank}
 			// Category- and state-level popularity need FK checks Go doesn't run yet: site-wide only.
 			if (r.Window != "7d" && r.Window != "30d") || r.CategoryID != nil || r.StateCode != nil ||
-				!live[r.ProductID] || r.Rank < 1 || r.Rank > maxRank || !okScore(r.Score) || pSeen[k] {
+				!live[r.ProductID] || !okRank(r.Rank) || !okScore(r.Score) || pSeen[k] {
 				dropped++
 				continue
 			}
 			pSeen[k] = true
-			popularity = append(popularity, store.RecsCopyPopularityParams{
+			set.popularity = append(set.popularity, store.RecsCopyPopularityParams{
 				ComputedAt: computedAt, PopularityWindow: r.Window, ProductID: r.ProductID, Score: float32(r.Score), Rank: int16(r.Rank),
 			})
+		case "subject_candidate":
+			k := cKey{r.SubjectID, r.Rank}
+			if r.SubjectID == "" || !live[r.ProductID] || !okRank(r.Rank) || !okScore(r.Score) || cSeen[k] {
+				dropped++
+				continue
+			}
+			cSeen[k] = true
+			user, ok := subjects[r.SubjectID]
+			if !ok {
+				continue // withdrew consent, deleted the account, or unknown: never stored
+			}
+			set.candidates = append(set.candidates, store.RecsCopySubjectCandidatesParams{
+				UserID: user, ProductID: r.ProductID, Score: float32(r.Score), Rank: int16(r.Rank),
+			})
+		case "item_vector":
+			n := len(r.Vector)
+			if !live[r.ProductID] || vSeen[r.ProductID] || n < minVectorDims || n > maxVectorDims || (dims != 0 && n != dims) || !finite(r.Vector) {
+				dropped++
+				continue
+			}
+			dims = n
+			vSeen[r.ProductID] = true
+			v := make([]float32, n)
+			for i, x := range r.Vector {
+				v[i] = float32(x)
+			}
+			set.vectors = append(set.vectors, store.RecsCopyItemVectorsParams{ProductID: r.ProductID, Vector: v})
 		default:
 			// Known future types and unknown ones alike: not used yet, not an error.
 		}
 	}
-	return neighbours, popularity, dropped
+	return set, dropped
+}
+
+func finite(v []float64) bool {
+	for _, x := range v {
+		if math.IsNaN(x) || math.IsInf(x, 0) || math.Abs(x) >= math.MaxFloat32 {
+			return false
+		}
+	}
+	return true
 }
 
 // activate writes the set and switches to it in one transaction: shoppers see either the old
 // results or the new ones, never a half-written mix. The previous version is kept for rollback.
-func (s *Service) activate(ctx context.Context, m Manifest, neighbours []store.RecsCopyNeighboursParams, popularity []store.RecsCopyPopularityParams) error {
+func (s *Service) activate(ctx context.Context, m Manifest, set resultSet) error {
 	metrics, counts := m.Metrics, m.RowCounts
 	if !json.Valid(metrics) {
 		metrics = json.RawMessage(`{}`)
@@ -358,17 +448,29 @@ func (s *Service) activate(ctx context.Context, m Manifest, neighbours []store.R
 		if err != nil {
 			return err
 		}
-		for i := range neighbours {
-			neighbours[i].ModelVersionID = id
+		for i := range set.neighbours {
+			set.neighbours[i].ModelVersionID = id
 		}
-		if _, err := tx.Q.RecsCopyNeighbours(ctx, neighbours); err != nil {
+		for i := range set.candidates {
+			set.candidates[i].ModelVersionID = id
+		}
+		for i := range set.vectors {
+			set.vectors[i].ModelVersionID = id
+		}
+		if _, err := tx.Q.RecsCopyNeighbours(ctx, set.neighbours); err != nil {
 			return err
 		}
-		if len(popularity) > 0 { // a set without popularity keeps the previous popularity
+		if _, err := tx.Q.RecsCopySubjectCandidates(ctx, set.candidates); err != nil {
+			return err
+		}
+		if _, err := tx.Q.RecsCopyItemVectors(ctx, set.vectors); err != nil {
+			return err
+		}
+		if len(set.popularity) > 0 { // a set without popularity keeps the previous popularity
 			if err := tx.Q.RecsClearPopularity(ctx); err != nil {
 				return err
 			}
-			if _, err := tx.Q.RecsCopyPopularity(ctx, popularity); err != nil {
+			if _, err := tx.Q.RecsCopyPopularity(ctx, set.popularity); err != nil {
 				return err
 			}
 		}

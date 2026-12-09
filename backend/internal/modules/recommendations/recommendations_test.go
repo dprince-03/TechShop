@@ -2,6 +2,7 @@ package recommendations
 
 import (
 	"math"
+	"strings"
 	"testing"
 	"time"
 
@@ -25,14 +26,83 @@ func TestValidateDropsBadRows(t *testing.T) {
 		{Type: "popularity", Window: "7d", ProductID: c, Score: 10, Rank: 1},
 		{Type: "popularity", Window: "7d", ProductID: b, Score: 9, Rank: 0},                   // rank 0
 		{Type: "popularity", Window: "7d", CategoryID: &cat, ProductID: b, Score: 9, Rank: 1}, // category-level not yet
-		{Type: "item_vector", ProductID: a}, // skipped, not counted
+		{Type: "ranker_model"}, // not used yet: skipped, not counted
 	}
-	n, p, dropped := validate(recs, live, time.Now())
+	set, dropped := validate(recs, live, nil, time.Now())
+	n, p := set.neighbours, set.popularity
 	if len(n) != 2 || len(p) != 1 || dropped != 7 {
 		t.Fatalf("neighbours %d popularity %d dropped %d; want 2, 1, 7", len(n), len(p), dropped)
 	}
 	if n[1].Kind != "bought_together" || n[1].Rank != 1 {
 		t.Fatalf("second neighbour: %+v", n[1])
+	}
+}
+
+func TestValidatePersonalCandidatesAndVectors(t *testing.T) {
+	a, b, gone := uuid.New(), uuid.New(), uuid.New()
+	live := map[uuid.UUID]bool{a: true, b: true}
+	user := uuid.New()
+	subjects := map[string]uuid.UUID{"subjectConsenting0001": user} // the withdrawn subject is absent
+	vec := func(n int) []float64 { v := make([]float64, n); v[0] = 1; return v }
+	recs := []Record{
+		{Type: "subject_candidate", SubjectID: "subjectConsenting0001", ProductID: a, Score: 0.9, Rank: 1},
+		{Type: "subject_candidate", SubjectID: "subjectConsenting0001", ProductID: b, Score: 0.8, Rank: 1}, // duplicate rank
+		{Type: "subject_candidate", SubjectID: "subjectWithdrawn00001", ProductID: a, Score: 0.9, Rank: 1}, // skipped, not counted
+		{Type: "subject_candidate", ProductID: b, Score: 0.9, Rank: 2},                                     // no subject
+		{Type: "subject_candidate", SubjectID: "subjectConsenting0001", ProductID: gone, Score: 0.7, Rank: 3},
+		{Type: "item_vector", ProductID: a, Vector: vec(16)},
+		{Type: "item_vector", ProductID: b, Vector: vec(8)},  // differs from the set's size
+		{Type: "item_vector", ProductID: b, Vector: vec(4)},  // too short
+		{Type: "item_vector", ProductID: a, Vector: vec(16)}, // duplicate product
+	}
+	set, dropped := validate(recs, live, subjects, time.Now())
+	if len(set.candidates) != 1 || set.candidates[0].UserID != user || len(set.vectors) != 1 || dropped != 6 {
+		t.Fatalf("candidates %d vectors %d dropped %d; want 1, 1, 6", len(set.candidates), len(set.vectors), dropped)
+	}
+}
+
+func TestPseudonymIsStableAndKeyed(t *testing.T) {
+	id := uuid.NewString()
+	a, b := pseudonym("key-one", "subject", id), pseudonym("key-one", "subject", id)
+	if a != b || len(a) != 32 {
+		t.Fatalf("not stable: %q %q", a, b)
+	}
+	if a == pseudonym("key-two", "subject", id) || a == pseudonym("key-one", "visit", id) {
+		t.Fatal("ids must differ by key and by kind")
+	}
+	if strings.Contains(a, id[:8]) {
+		t.Fatal("the user id must not show through")
+	}
+}
+
+func TestReorderAndBreaker(t *testing.T) {
+	a, b, c := uuid.New(), uuid.New(), uuid.New()
+	got := reorder([]uuid.UUID{a, b, c}, map[uuid.UUID]float64{c: 0.9, b: 0.1})
+	if got[0] != c || got[1] != b || got[2] != a {
+		t.Fatalf("scored first by score, then the rest in order: %v", got)
+	}
+	var br breaker
+	now := time.Now()
+	for range breakerThreshold {
+		if !br.allow(now) {
+			t.Fatal("should allow until the threshold")
+		}
+		br.record(false, now)
+	}
+	if br.allow(now) || !br.allow(now.Add(breakerCooldown)) {
+		t.Fatal("should be open during the cooldown, then allow a trial")
+	}
+}
+
+func TestCosineRerankNeedsVectors(t *testing.T) {
+	a, b := uuid.New(), uuid.New()
+	vec := map[uuid.UUID][]float32{a: {1, 0}, b: {0, 1}}
+	c := centroid([]uuid.UUID{a}, vec)
+	if cosine(c, vec[a]) < 0.99 || cosine(c, vec[b]) > 0.01 {
+		t.Fatalf("cosine: %v", c)
+	}
+	if centroid([]uuid.UUID{uuid.New()}, vec) != nil {
+		t.Fatal("no vectors, no centre")
 	}
 }
 

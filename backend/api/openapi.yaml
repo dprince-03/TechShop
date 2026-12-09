@@ -13066,6 +13066,9 @@ components:
           type:
             - array
             - "null"
+        personal:
+          description: Built from this shopper's own activity (home_for_you only)
+          type: boolean
         strategy:
           enum:
             - model
@@ -13078,6 +13081,7 @@ components:
       required:
         - surface
         - strategy
+        - personal
         - items
       type: object
     Shop:
@@ -20970,6 +20974,7 @@ paths:
           required: true
           schema:
             enum:
+              - home_for_you
               - trending
               - pdp_similar
               - pdp_bundle
@@ -21012,7 +21017,7 @@ paths:
               schema:
                 $ref: "#/components/schemas/Problem"
           description: Error
-      summary: One shelf of recommended products (trending, similar, bought together)
+      summary: One shelf of recommended products (for you, trending, similar, bought together)
       tags:
         - Recommendations
   /api/v1/reviews/{id}/report:

@@ -155,5 +155,12 @@ func Run(ctx context.Context, d *kit.Deps, password string) (*Output, error) {
 	if err := seedB2B(ctx, d, out, user, password); err != nil {
 		return nil, fmt.Errorf("b2b: %w", err)
 	}
+	// The recommender's machine client (exports on the internal listener). A new secret per run.
+	recsSecret := crypto.RandomToken(32)
+	if err := q.IdentityUpsertServiceClient(ctx, store.IdentityUpsertServiceClientParams{Name: "recommender",
+		SecretHash: crypto.SHA256(recsSecret), Scopes: []string{"recs.export"}}); err != nil {
+		return nil, fmt.Errorf("recommender client: %w", err)
+	}
+	out.Extra["recsClientId"], out.Extra["recsClientSecret"] = "recommender", recsSecret
 	return out, nil
 }

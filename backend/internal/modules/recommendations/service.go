@@ -1,10 +1,11 @@
-// Package recommendations serves product shelves (trending, similar, bought together) and pulls
-// finished results from the Python recommender's API on a schedule. Go owns serving: imported
-// results are used while fresh, Go's own rules fill gaps and take over when the recommender is
-// down or stale, and staff pins and blocks always apply. Plan: docs/recommendations.md §4–5.
+// Package recommendations serves product shelves (for you, trending, similar, bought together),
+// exports pseudonymised training data to the Python recommender and pulls its finished results
+// on a schedule. Go owns serving: imported results are used while fresh, Go's own rules fill gaps
+// and take over when the recommender is down or stale, and staff pins and blocks always apply. Plan: docs/recommendations.md §4–5.
 package recommendations
 
 import (
+	"context"
 	"net/http"
 	"time"
 
@@ -17,10 +18,16 @@ import (
 
 // Service is the recommendations module.
 type Service struct {
-	d    *kit.Deps
-	http *http.Client
-	now  func() time.Time
+	d       *kit.Deps
+	http    *http.Client
+	now     func() time.Time
+	flags   func(ctx context.Context, key string) bool // feature flags (IT tools); nil = all off
+	breaker breaker                                    // live scoring circuit breaker
 }
+
+// UseFlags connects the feature-flag reader. It is set after construction because the IT tools
+// module, which owns the flags, itself reads this module's status.
+func (s *Service) UseFlags(read func(ctx context.Context, key string) bool) { s.flags = read }
 
 // New builds the module.
 func New(d *kit.Deps) *Service {

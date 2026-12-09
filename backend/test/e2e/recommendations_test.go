@@ -55,9 +55,9 @@ func (f *fakeRecommender) serve(version string, records []map[string]any) {
 	f.records = records
 }
 
-// TestRecommendations covers the shelves (rules, then imported results), the pull from the
-// recommender (rejection of a bad set, import, idempotency) and staff-only access.
-func TestRecommendations(t *testing.T) {
+// startFakeRecommender listens where the API's RECS_API_URL points.
+func startFakeRecommender(t *testing.T) (*fakeRecommender, string) {
+	t.Helper()
 	addr := os.Getenv("RECS_FAKE_ADDR")
 	if addr == "" {
 		addr = "127.0.0.1:18090" // must match RECS_API_URL in the API's environment
@@ -74,17 +74,39 @@ func TestRecommendations(t *testing.T) {
 	srv := &http.Server{Handler: fake, ReadHeaderTimeout: 5 * time.Second}
 	go func() { _ = srv.Serve(ln) }()
 	t.Cleanup(func() { _ = srv.Close() })
+	return fake, addr
+}
 
-	// Three in-stock products to recommend between.
+// inStock returns n in-stock catalogue products.
+func inStock(t *testing.T, n int) []map[string]any {
+	t.Helper()
 	found := get(t, "/api/v1/search?limit=30&inStock=true", "")
 	expect(t, found, 200, "search")
 	var prods []map[string]any
 	for _, it := range found.get("items").([]any) {
 		prods = append(prods, it.(map[string]any))
 	}
-	if len(prods) < 3 {
-		t.Fatalf("need 3 in-stock products, got %d", len(prods))
+	if len(prods) < n {
+		t.Fatalf("need %d in-stock products, got %d", n, len(prods))
 	}
+	return prods
+}
+
+// vec8 is an 8-dimension item vector pointing mostly along axis i.
+func vec8(i int, lean float64) []float64 {
+	v := make([]float64, 8)
+	v[i], v[(i+1)%8] = 1, lean
+	return v
+}
+
+// TestRecommendations covers the shelves (rules, then imported results), the pull from the
+// recommender (rejection of a bad set, import, idempotency) and staff-only access.
+func TestRecommendations(t *testing.T) {
+	fake, addr := startFakeRecommender(t)
+	token := fake.token
+
+	// Three in-stock products to recommend between.
+	prods := inStock(t, 3)
 	a, b, c := prods[0], prods[1], prods[2]
 
 	// Shelves work before any import (Go's rules), and never error on unknown products.
@@ -99,7 +121,7 @@ func TestRecommendations(t *testing.T) {
 		t.Fatalf("unknown product: %s", truncate(string(unknown.Raw)))
 	}
 	expect(t, get(t, "/api/v1/recommendations?surface=pdp_similar", ""), 422, "similar needs a product")
-	expect(t, get(t, "/api/v1/recommendations?surface=for_you", ""), 422, "unknown surface")
+	expect(t, get(t, "/api/v1/recommendations?surface=for_everyone", ""), 422, "unknown surface")
 	sim := get(t, "/api/v1/recommendations?surface=pdp_similar&product="+a["slug"].(string), "")
 	expect(t, sim, 200, "similar")
 	for _, it := range sim.get("items").([]any) {
@@ -137,12 +159,13 @@ func TestRecommendations(t *testing.T) {
 		{"type": "item_neighbour", "kind": "similar", "productId": a["id"], "neighbourProductId": b["id"], "score": 0.9, "rank": 2},
 		{"type": "item_neighbour", "kind": "bought_together", "productId": a["id"], "neighbourProductId": b["id"], "score": 3, "rank": 1},
 		{"type": "popularity", "window": "7d", "productId": b["id"], "score": 50, "rank": 1},
-		{"type": "item_vector", "productId": a["id"], "vector": []float64{0.1, 0.2}},
+		{"type": "item_vector", "productId": a["id"], "vector": vec8(0, 0)},
+		{"type": "ranker_model", "blob": "not used yet"},
 	})
 	ok := post(t, "/api/v1/staff/recommendations/pull", admin, nil)
 	expect(t, ok, 200, "pull good set")
-	if ok.str("status") != "imported" || ok.num("rowsImported") != 4 || ok.num("rowsDropped") != 0 {
-		t.Fatalf("good set should import 4 rows: %s", truncate(string(ok.Raw)))
+	if ok.str("status") != "imported" || ok.num("rowsImported") != 5 || ok.num("rowsDropped") != 0 {
+		t.Fatalf("good set should import 5 rows: %s", truncate(string(ok.Raw)))
 	}
 	again := post(t, "/api/v1/staff/recommendations/pull", admin, nil)
 	if again.str("status") != "up_to_date" {

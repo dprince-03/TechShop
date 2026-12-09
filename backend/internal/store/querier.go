@@ -837,11 +837,24 @@ type Querier interface {
 	// Which of these ids are live catalogue products (not vehicles, not archived).
 	RecsCatalogueProducts(ctx context.Context, ids []uuid.UUID) ([]uuid.UUID, error)
 	RecsClearPopularity(ctx context.Context) error
+	RecsCopyItemVectors(ctx context.Context, arg []RecsCopyItemVectorsParams) (int64, error)
 	RecsCopyNeighbours(ctx context.Context, arg []RecsCopyNeighboursParams) (int64, error)
 	RecsCopyPopularity(ctx context.Context, arg []RecsCopyPopularityParams) (int64, error)
+	RecsCopySubjectCandidates(ctx context.Context, arg []RecsCopySubjectCandidatesParams) (int64, error)
+	// Exports to the recommender (pseudonymised; docs/recommendations.md §4.2) ------------------
+	// One page of live retail catalogue products (never vehicles), with flattened specs.
+	RecsExportCatalogue(ctx context.Context, arg RecsExportCatalogueParams) ([]RecsExportCatalogueRow, error)
+	// One page of product events after a cursor. person_id is the signed-in user (directly or through
+	// the identity link) and personal says whether their latest personalisation consent is granted.
+	RecsExportEvents(ctx context.Context, arg RecsExportEventsParams) ([]RecsExportEventsRow, error)
+	// One page of paid orders (by order id) with their catalogue lines and the buyer's
+	// personalisation consent. Every order in the page returns at least one row (product_id nil when
+	// it has no catalogue lines, e.g. a car), so the caller's cursor always moves on.
+	RecsExportOrderLines(ctx context.Context, arg RecsExportOrderLinesParams) ([]RecsExportOrderLinesRow, error)
 	RecsFinishRun(ctx context.Context, arg RecsFinishRunParams) error
 	RecsImportedPopularity(ctx context.Context, arg RecsImportedPopularityParams) ([]uuid.UUID, error)
 	RecsInsertVersion(ctx context.Context, arg RecsInsertVersionParams) (uuid.UUID, error)
+	RecsItemVectors(ctx context.Context, arg RecsItemVectorsParams) ([]RecsItemVectorsRow, error)
 	RecsNeighbours(ctx context.Context, arg RecsNeighboursParams) ([]uuid.UUID, error)
 	// Active staff pins and blocks for a shelf (anchor-specific ones and shelf-wide ones).
 	RecsOverrides(ctx context.Context, arg RecsOverridesParams) ([]RecsOverridesRow, error)
@@ -850,14 +863,23 @@ type Querier interface {
 	RecsPruneRetired(ctx context.Context) error
 	RecsPruneRuns(ctx context.Context) error
 	RecsRecentRuns(ctx context.Context, maxRows int32) ([]PersonalisationRecImportRun, error)
+	// A signed-in user's latest distinct product views and cart adds (last 30 days), newest first.
+	RecsRecentlyViewed(ctx context.Context, arg RecsRecentlyViewedParams) ([]uuid.UUID, error)
+	// Personal shelves ----------------------------------------------------------------------------
+	// Subject ids that still stand for an active user who consents to personalisation now.
+	RecsResolveSubjects(ctx context.Context, subjectIds []string) ([]RecsResolveSubjectsRow, error)
 	RecsRetireActive(ctx context.Context) error
 	// Shares the anchor's category or its parent. category_ids include parents, so the deepest match
 	// ranks first; then same brand, a damped rating and recent sales.
 	RecsSimilarRules(ctx context.Context, arg RecsSimilarRulesParams) ([]uuid.UUID, error)
 	// Imports ---------------------------------------------------------------------------------
 	RecsStartRun(ctx context.Context) (uuid.UUID, error)
+	RecsSubjectCandidates(ctx context.Context, arg RecsSubjectCandidatesParams) ([]uuid.UUID, error)
+	RecsSubjectOf(ctx context.Context, userID uuid.UUID) (string, error)
 	RecsSummaries(ctx context.Context, ids []uuid.UUID) ([]RecsSummariesRow, error)
 	RecsTrendingRules(ctx context.Context, arg RecsTrendingRulesParams) ([]uuid.UUID, error)
+	// Records the subject id sent for each consented user. A rotated key replaces the old id.
+	RecsUpsertSubjects(ctx context.Context, arg RecsUpsertSubjectsParams) error
 	RecsVersionKnown(ctx context.Context, sourceVersion *string) (bool, error)
 	ReviewsByUserLast24h(ctx context.Context, userID uuid.UUID) (int32, error)
 	ReviewsDecideReports(ctx context.Context, arg ReviewsDecideReportsParams) error
