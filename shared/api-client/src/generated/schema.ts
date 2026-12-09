@@ -2261,6 +2261,23 @@ export interface paths {
     patch?: never;
     trace?: never;
   };
+  "/api/v1/recommendations": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /** One shelf of recommended products (trending, similar, bought together) */
+    get: operations["recommendations"];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
   "/api/v1/reviews/{id}/report": {
     parameters: {
       query?: never;
@@ -5969,6 +5986,46 @@ export interface paths {
     patch?: never;
     trace?: never;
   };
+  "/api/v1/staff/recommendations/pull": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    /**
+     * Pull the latest results from the recommender now
+     * @description Requires permission `recs.manage`.
+     */
+    post: operations["recsPull"];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/api/v1/staff/recommendations/status": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /**
+     * Recommender connection, the result set in use and recent pulls
+     * @description Requires permission `recs.manage`.
+     */
+    get: operations["recsStatus"];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
   "/api/v1/staff/returns": {
     parameters: {
       query?: never;
@@ -7649,6 +7706,14 @@ export interface components {
         | "other"
         | "";
       recipientName?: string;
+    };
+    ActiveVersion: {
+      /** Format: date-time */
+      activatedAt?: string;
+      fresh: boolean;
+      sourceVersion: string;
+      /** Format: date-time */
+      trainedAt: string;
     };
     AddCartItemRequest: {
       listingId: string;
@@ -11067,6 +11132,20 @@ export interface components {
       deliveredAt: string | null;
       orderNumber: string;
     };
+    PersonalisationRecImportRun: {
+      detail: string | null;
+      /** Format: date-time */
+      finishedAt: string | null;
+      id: string;
+      /** Format: int32 */
+      rowsDropped: number;
+      /** Format: int32 */
+      rowsImported: number;
+      sourceVersion: string | null;
+      /** Format: date-time */
+      startedAt: string;
+      status: string;
+    };
     PickListView: {
       /** Format: date-time */
       createdAt: string;
@@ -12280,6 +12359,16 @@ export interface components {
       /** @description Default-address state codes */
       states?: string[] | null;
     };
+    RunResult: {
+      detail?: string;
+      /** Format: int64 */
+      rowsDropped: number;
+      /** Format: int64 */
+      rowsImported: number;
+      sourceVersion?: string;
+      /** @enum {string} */
+      status: "imported" | "up_to_date" | "rejected" | "failed";
+    };
     SalesOrder: {
       attributedNotificationId: string;
       businessId: string;
@@ -12671,6 +12760,12 @@ export interface components {
       lastUsedAt: string;
       platform: string;
       userAgent?: string;
+    };
+    Shelf: {
+      items: components["schemas"]["ProductSummary"][] | null;
+      /** @enum {string} */
+      strategy: "model" | "popularity" | "rules" | "none";
+      surface: string;
     };
     Shop: {
       city: string | null;
@@ -13357,6 +13452,14 @@ export interface components {
       name?: string;
       /** @enum {string} */
       status?: "draft" | "in_review" | "active" | "archived";
+    };
+    Status: {
+      activeVersion?: components["schemas"]["ActiveVersion"];
+      /** @description Whether RECS_API_URL is set */
+      configured: boolean;
+      runs: components["schemas"]["PersonalisationRecImportRun"][] | null;
+      /** @description Older results fall back to Go's rules */
+      staleAfter: string;
     };
     StepInput: {
       config: {
@@ -18763,6 +18866,42 @@ export interface operations {
         };
         content: {
           "application/json": components["schemas"]["QuoteReceipt"];
+        };
+      };
+      /** @description Error */
+      default: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+    };
+  };
+  recommendations: {
+    parameters: {
+      query: {
+        surface: "trending" | "pdp_similar" | "pdp_bundle";
+        /** @description Anchor product slug (product-page shelves) */
+        product?: string;
+        /** @description Category slug (trending only) */
+        category?: string;
+        limit?: number;
+      };
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description OK */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["Shelf"];
         };
       };
       /** @description Error */
@@ -25705,6 +25844,64 @@ export interface operations {
         content: {
           "application/json":
             components["schemas"]["PurchasableVariant"][] | null;
+        };
+      };
+      /** @description Error */
+      default: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+    };
+  };
+  recsPull: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description OK */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["RunResult"];
+        };
+      };
+      /** @description Error */
+      default: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+    };
+  };
+  recsStatus: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description OK */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["Status"];
         };
       };
       /** @description Error */

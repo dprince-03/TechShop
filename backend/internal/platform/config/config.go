@@ -117,6 +117,12 @@ type Config struct {
 	CarrierProvider string        `env:"CARRIER_PROVIDER" envDefault:"fake"`
 	RecsLiveURL     string        `env:"RECS_LIVE_URL"`
 	RecsLiveTimeout time.Duration `env:"RECS_LIVE_TIMEOUT" envDefault:"80ms"`
+	// The recommender's results API, which a Go job pulls from (docs/recommendations.md §4.2).
+	// Empty URL = no pulls; shelves use Go's rules.
+	RecsAPIURL     string        `env:"RECS_API_URL"`
+	RecsAPIToken   string        `env:"RECS_API_TOKEN"`
+	RecsPullEvery  time.Duration `env:"RECS_PULL_EVERY" envDefault:"1h"`
+	RecsStaleAfter time.Duration `env:"RECS_STALE_AFTER" envDefault:"72h"`
 }
 
 // Load reads a local .env file if present, parses the environment and validates secrets.
@@ -192,6 +198,11 @@ func (c *Config) validate() error {
 	}
 	if c.PaymentsFake {
 		errs = append(errs, errors.New("PAYMENTS_FAKE must be false outside development"))
+	}
+	if c.RecsAPIURL != "" {
+		if err := checkStrong("RECS_API_TOKEN", c.RecsAPIToken); err != nil {
+			errs = append(errs, err)
+		}
 	}
 	// Every enabled provider needs its live credentials (adapters: Paystack, Monnify, OPay).
 	for _, p := range c.PaymentsEnabledProviders {

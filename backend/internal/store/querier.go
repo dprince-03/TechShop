@@ -819,6 +819,37 @@ type Querier interface {
 	RatingsDeliveredFulfilment(ctx context.Context, arg RatingsDeliveredFulfilmentParams) (RatingsDeliveredFulfilmentRow, error)
 	RatingsInsert(ctx context.Context, arg RatingsInsertParams) (CatalogSellerRating, error)
 	RatingsRecomputeSeller(ctx context.Context, id uuid.UUID) error
+	RecsActivate(ctx context.Context, id uuid.UUID) error
+	// Recommendations: shelves served by Go from imported results, with rule-based fallbacks.
+	// Only retail, in-stock, catalogue products (cars live in their own module and never appear).
+	RecsActiveVersion(ctx context.Context) (RecsActiveVersionRow, error)
+	// Products in the same paid orders as the anchor over the last 180 days.
+	RecsBoughtTogetherRules(ctx context.Context, arg RecsBoughtTogetherRulesParams) ([]uuid.UUID, error)
+	// Which of these ids are live catalogue products (not vehicles, not archived).
+	RecsCatalogueProducts(ctx context.Context, ids []uuid.UUID) ([]uuid.UUID, error)
+	RecsClearPopularity(ctx context.Context) error
+	RecsCopyNeighbours(ctx context.Context, arg []RecsCopyNeighboursParams) (int64, error)
+	RecsCopyPopularity(ctx context.Context, arg []RecsCopyPopularityParams) (int64, error)
+	RecsFinishRun(ctx context.Context, arg RecsFinishRunParams) error
+	RecsImportedPopularity(ctx context.Context, arg RecsImportedPopularityParams) ([]uuid.UUID, error)
+	RecsInsertVersion(ctx context.Context, arg RecsInsertVersionParams) (uuid.UUID, error)
+	RecsNeighbours(ctx context.Context, arg RecsNeighboursParams) ([]uuid.UUID, error)
+	// Active staff pins and blocks for a shelf (anchor-specific ones and shelf-wide ones).
+	RecsOverrides(ctx context.Context, arg RecsOverridesParams) ([]RecsOverridesRow, error)
+	RecsProductBySlug(ctx context.Context, slug string) (uuid.UUID, error)
+	// Keep the most recent retired version for rollback; drop older ones (their rows cascade).
+	RecsPruneRetired(ctx context.Context) error
+	RecsPruneRuns(ctx context.Context) error
+	RecsRecentRuns(ctx context.Context, maxRows int32) ([]PersonalisationRecImportRun, error)
+	RecsRetireActive(ctx context.Context) error
+	// Shares the anchor's category or its parent. category_ids include parents, so the deepest match
+	// ranks first; then same brand, a damped rating and recent sales.
+	RecsSimilarRules(ctx context.Context, arg RecsSimilarRulesParams) ([]uuid.UUID, error)
+	// Imports ---------------------------------------------------------------------------------
+	RecsStartRun(ctx context.Context) (uuid.UUID, error)
+	RecsSummaries(ctx context.Context, ids []uuid.UUID) ([]RecsSummariesRow, error)
+	RecsTrendingRules(ctx context.Context, arg RecsTrendingRulesParams) ([]uuid.UUID, error)
+	RecsVersionKnown(ctx context.Context, sourceVersion *string) (bool, error)
 	ReviewsByUserLast24h(ctx context.Context, userID uuid.UUID) (int32, error)
 	ReviewsDecideReports(ctx context.Context, arg ReviewsDecideReportsParams) error
 	// Product reviews, reports and seller ratings (M4 slice 4). Plan: trust-safety.md §6.

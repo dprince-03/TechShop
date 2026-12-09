@@ -1056,3 +1056,15 @@ Sources: [Legit.ng on verifying ownership via FRSC](https://www.legit.ng/people/
 - **Funnel:** distinct visitors per step (viewed a product, added to cart, started checkout, bought) from `personalisation.user_events`. Only consented visitors are tracked, so the screen says these are lower bounds.
 - **Privacy:** aggregates only; the response carries no names, phones, emails or addresses (checked by the e2e test). Computed on request; materialised views or a reporting replica come later if the tables grow (indexes added on order date and event type and date).
 - **Chart:** one series (daily sales), so one accent colour and no legend; hover titles on bars and a table view for exact figures and screen readers.
+
+## 2026-12-09 — M7 slice 4: recommendations decisions
+
+- **Direction fixed in `recommendations.md` §4.1–4.2:** Go pulls finished results from the recommender's API, as the owner decided on 2026-10-06; the doc still said Python pushes. Python keeps reading pseudonymised exports from Go.
+- **Contract:** `GET /v1/results/latest` (manifest or 204) and `GET /v1/results/{version}/records` (NDJSON), bearer token, no redirects followed. Written up in §4.2.
+- **Pull schedule:** every `RECS_PULL_EVERY` (1h) when `RECS_API_URL` is set; a check is cheap when the version is already imported. A failed pull is not retried by the job: the next scheduled pull is the retry, and the current results keep serving. Staff with `recs.manage` can pull now.
+- **Validation and safety:** reject the whole set when over 5% of rows are bad or nothing is usable; drop rows about unknown, inactive or vehicle products; import each version once; switch in one transaction; keep the previous version for rollback. Every pull is recorded (30 days kept).
+- **What is imported now:** similar, bought-together and also-viewed neighbours, and site-wide popularity. Personal candidates, item vectors and the ranker wait for the pseudonymised export, because the subject ID is defined there. Category and state popularity wait for FK checks.
+- **Shelves served now** (`GET /api/v1/recommendations`): `trending`, `pdp_similar`, `pdp_bundle`. Imported results are used while fresh (`RECS_STALE_AFTER`, 72h by trained time), topped up from Go's rules, which also take over when the recommender is off or stale. Staff blocks are removed and pins go first; at most 3 items per brand unless the shelf would run short; in-stock retail products only; never the product being viewed.
+- **Go's rules:** similar = same category or its parent, deepest match first, then same brand, damped rating, recent sales; bought together = products in the same paid orders in the last 180 days; trending = sales in the last 30 days.
+- **Market site:** product pages show "Often bought together" and "Similar products" (replacing the category best-seller row); the home page band becomes "Trending now", linking to best sellers.
+- **Not done here:** the Python side of the contract (its dependencies are not installed; installing them needs the owner's approval), the export endpoints, and "for you" shelves.

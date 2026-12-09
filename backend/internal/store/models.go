@@ -2008,6 +2008,18 @@ type PersonalisationIdentityLink struct {
 	LinkedAt    time.Time `json:"linkedAt"`
 }
 
+// [personalisation] One row per pull from the recommender: outcome, counts and the reason for a rejection or failure (no personal data).
+type PersonalisationRecImportRun struct {
+	ID            uuid.UUID  `json:"id"`
+	StartedAt     time.Time  `json:"startedAt"`
+	FinishedAt    *time.Time `json:"finishedAt"`
+	Status        string     `json:"status"`
+	SourceVersion *string    `json:"sourceVersion"`
+	RowsImported  int32      `json:"rowsImported"`
+	RowsDropped   int32      `json:"rowsDropped"`
+	Detail        *string    `json:"detail"`
+}
+
 // [personalisation] Similar, bought-together and also-viewed products per product.
 type PersonalisationRecItemNeighbour struct {
 	ModelVersionID     uuid.UUID `json:"modelVersionId"`
@@ -2027,16 +2039,17 @@ type PersonalisationRecItemVector struct {
 
 // [personalisation] Imported model versions; one active at a time, the previous kept for one-click rollback.
 type PersonalisationRecModelVersion struct {
-	ID          uuid.UUID       `json:"id"`
-	ModelKind   string          `json:"modelKind"`
-	Status      string          `json:"status"`
-	TrainedAt   time.Time       `json:"trainedAt"`
-	DataCutoff  time.Time       `json:"dataCutoff"`
-	CodeVersion string          `json:"codeVersion"`
-	Metrics     json.RawMessage `json:"metrics"`
-	RowCounts   json.RawMessage `json:"rowCounts"`
-	ActivatedAt *time.Time      `json:"activatedAt"`
-	CreatedAt   time.Time       `json:"createdAt"`
+	ID            uuid.UUID       `json:"id"`
+	ModelKind     string          `json:"modelKind"`
+	Status        string          `json:"status"`
+	TrainedAt     time.Time       `json:"trainedAt"`
+	DataCutoff    time.Time       `json:"dataCutoff"`
+	CodeVersion   string          `json:"codeVersion"`
+	Metrics       json.RawMessage `json:"metrics"`
+	RowCounts     json.RawMessage `json:"rowCounts"`
+	ActivatedAt   *time.Time      `json:"activatedAt"`
+	CreatedAt     time.Time       `json:"createdAt"`
+	SourceVersion *string         `json:"sourceVersion"`
 }
 
 // [personalisation] Staff merchandising pins and blocks per shelf (audited, time-boxed).

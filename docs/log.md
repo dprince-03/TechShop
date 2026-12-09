@@ -1011,3 +1011,12 @@ Format: `### YYYY-MM-DD` heading, then one bullet per action.
 - **Fix:** two implicit-`any` type errors in `test/cars.test.ts` that the staff typecheck caught.
 - Spec and client types regenerated.
 - On the local stack the funnel is empty because no tracked events exist in development.
+
+## 2026-12-09 — M7 slice 4: recommendations
+
+- **Docs:** `recommendations.md` §4.1–4.2 rewritten for the Go pull, with the results contract and checks.
+- **Backend:** migration `00044_recs_imports` (`source_version` on model versions; `rec_import_runs`); queries in `db/queries/recommendations.sql`; module `recommendations` (shelves, importer, scheduled pull, staff status and pull-now). Config `RECS_API_URL`, `RECS_API_TOKEN` (strong outside development), `RECS_PULL_EVERY`, `RECS_STALE_AFTER`, documented in `backend/.env.example`.
+- **Tests:** unit tests for record validation, manifest checks and brand variety. E2e `TestRecommendations` runs a fake recommender: rules before import, a bad set rejected, a good set imported and served (similar, bundle, trending), the same version not imported twice, staff-only status that never shows the token. Passes.
+- **Fix during testing:** similar products first matched on any shared category, including the top level. Now they must share the anchor's category or its parent. In the seed data accessories sit in one flat category, so earbuds still show an SSD there.
+- **Market:** product page shelves and the home "Trending now" band from the API; e2e catalogue tests (5) pass, including that a product is never recommended on its own page.
+- Spec and client types regenerated.

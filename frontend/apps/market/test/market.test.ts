@@ -67,6 +67,7 @@ describe("catalogue pages", () => {
     const text = textOf(r.html);
     assert.match(text, /Shop by category/);
     assert.match(text, /Phones/);
+    assert.match(text, /Trending now/);
     assert.match(text, /₦[\d,]+/);
     assert.doesNotMatch(
       text,
@@ -98,6 +99,10 @@ describe("catalogue pages", () => {
     assert.match(text, /₦2,150,000/);
     assert.match(text, /Sold by TechShop/);
     assert.match(text, /Add to cart/);
+    // Recommendation shelf from the API (model results or Go's rules), never the product itself.
+    assert.match(text, /Similar products/);
+    const similar = r.html.slice(r.html.indexOf("related-title"));
+    assert.doesNotMatch(similar, /href="\/p\/orbit-one-15-max"/);
   });
 
   test("unknown product and category are 404", async () => {

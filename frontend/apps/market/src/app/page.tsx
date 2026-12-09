@@ -15,6 +15,7 @@ import { CarCard } from "@/features/cars/components/CarCard";
 import { getCategories, listProducts } from "@/features/catalogue/api";
 import { artFor, toCard } from "@/features/catalogue/mappers";
 import type { ListingQuery } from "@/features/catalogue/query";
+import { shelf } from "@/features/recommendations/api";
 
 import styles from "./page.module.css";
 
@@ -72,10 +73,10 @@ export default async function Home() {
   await connection();
   const categories = await getCategories();
   const productCategories = categories.filter((c) => c.kind !== "vehicle");
-  const [cars, deals, bestSellers, ...shelfItems] = await Promise.all([
+  const [cars, deals, trending, ...shelfItems] = await Promise.all([
     latestCars(4),
     cards("deals", { ...shelfQuery(), sort: "discount" }),
-    cards("best-sellers", shelfQuery()),
+    shelf("trending"),
     ...productCategories.map((c) =>
       cards("search", shelfQuery(c.slug), c.slug),
     ),
@@ -250,17 +251,17 @@ export default async function Home() {
         </section>
       ) : null}
 
-      {/* ---------- Best sellers ---------- */}
-      {bestSellers.length ? (
+      {/* ---------- Trending (recommendations; falls back to best sellers) ---------- */}
+      {trending.length ? (
         <section className="section" aria-labelledby="best-title">
           <div className="container container--wide">
             <SectionHeader
               id="best-title"
-              title="Best sellers"
-              action={{ label: "See all", href: "/best-sellers" }}
+              title="Trending now"
+              action={{ label: "See best sellers", href: "/best-sellers" }}
             />
             <ul role="list" className="grid grid--catalog">
-              {bestSellers.map((p) => (
+              {trending.map((p) => (
                 <li key={p.id}>
                   <ProductCard product={p} href={productHref(p.slug)} />
                 </li>

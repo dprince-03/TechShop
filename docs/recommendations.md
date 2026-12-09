@@ -163,7 +163,7 @@ Margin is **never** a main feature; at most a tie-breaker, to protect trust.
 | **A. Live Python service** | Go calls FastAPI on each request | **Adopted for real-time models only** (G8, G9), behind a feature flag, 80 ms timeout, circuit breaker and Go fallback |
 | **B1. Python reads a read replica** | The batch job queries a copy of the database | **Rejected:** breaks "only Go touches the DB", needs a replica (~$15–50/month) and a second credential set, and makes personal data easy to expose |
 | **B2. File drops in object storage** | Go writes Parquet files; Python reads them; Go imports results | **Kept as the scale-up path** if HTTP exports get too big (~10M+ events per night) |
-| **B3. Go-mediated internal API** | Python pulls pseudonymised exports from Go and pushes results back to Go | **Adopted: the nightly backbone** |
+| **B3. Go-mediated internal API** | Python pulls pseudonymised exports from Go; Go pulls finished results from Python's API (owner decision 2026-10-06; this row said "pushes" until 2026-12-09) | **Adopted: the nightly backbone** |
 | **C. Go session re-ranking** | Go re-ranks candidates live using vectors from the batch | **Adopted** |
 | **E. Go SQL rules only** | No Python | **Adopted as v0 and as the permanent fallback** |
 
@@ -171,36 +171,55 @@ Margin is **never** a main feature; at most a tie-breaker, to protect trust.
 
 ### 4.2 Nightly batch (B3)
 
+Each service owns its database, and data crosses only through APIs. Python reads pseudonymised exports from Go; **Go pulls the finished results from Python** (owner decision 2026-10-06, architecture decision #29). Python never writes into Go.
+
 ```mermaid
 sequenceDiagram
   autonumber
   participant CRON as Scheduler (02:00 WAT)
   participant PY as Python recommender
-  participant GO as Go API (internal port)
-  participant DB as PostgreSQL
+  participant RDB as recs-postgres (Python's own)
+  participant GO as Go API
+  participant DB as Go's PostgreSQL
 
   CRON->>PY: run-nightly
   PY->>GO: GET /internal/recs/export/catalogue (service token)
-  GO->>DB: COPY active products (no cars)
+  GO->>DB: active products (no cars)
   GO-->>PY: gzipped CSV
   PY->>GO: GET /internal/recs/export/interactions?since=
-  GO->>DB: COPY events + purchases, IDs replaced by HMAC subject IDs
+  GO->>DB: events + purchases, IDs replaced by HMAC subject IDs
   GO-->>PY: gzipped CSV (no personal data)
   PY->>PY: train gated generators, ranker, evaluate vs baselines
-  PY->>GO: POST /internal/recs/import (manifest + candidates + metrics)
-  GO->>DB: COPY into staging, validate (no cars, IDs exist, coverage, no regression)
-  GO->>DB: activate new model version atomically (previous kept for rollback)
-  GO-->>PY: 200 accepted / 422 rejected with reasons
+  PY->>RDB: store the finished result set under a new version id
+  loop every RECS_PULL_EVERY (default 1h)
+    GO->>PY: GET /v1/results/latest (bearer token)
+    PY-->>GO: manifest, or 204 when nothing is ready
+    opt version not imported yet
+      GO->>PY: GET /v1/results/{version}/records
+      PY-->>GO: NDJSON records
+      GO->>DB: validate, write under a new model version, switch to it in one transaction
+    end
+  end
 ```
 
-**Contract:**
-- The import carries a manifest (`model_kind`, `trained_at`, `data_cutoff`, `metrics`, `code_version`, `row_counts`) and records of type `item_neighbour`, `subject_candidate`, `item_vector`, `popularity` and `ranker_model`.
-- JSON Schemas for these live in `backend/internal/modules/recommendations/contract/`. Python's tests validate its output against them, so the formats can't drift.
+**Results contract** (implemented in `backend/internal/modules/recommendations/importer.go`):
+- `GET {RECS_API_URL}/v1/results/latest` returns `204` when nothing is ready, or a manifest: `version` (1–100 of `A–Z a–z 0–9 . _ : -`), `trainedAt`, `dataCutoff`, `codeVersion`, `metrics`, `rowCounts`.
+- `GET {RECS_API_URL}/v1/results/{version}/records` returns NDJSON, one record per line:
+  - `{"type":"item_neighbour","kind":"similar|bought_together|also_viewed","productId","neighbourProductId","score","rank"}`
+  - `{"type":"popularity","window":"7d|30d","productId","score","rank"}` (site-wide; category and state popularity come later)
+  - `subject_candidate`, `item_vector` and `ranker_model` are accepted and skipped until Go uses them. Personal candidates need the pseudonymised export first, because the subject ID is defined there.
+- Both calls carry `Authorization: Bearer RECS_API_TOKEN`. Redirects are never followed, so the token only reaches the configured host.
 
-**Internal port:**
-- `INTERNAL_PORT` (e.g. 8081), never routed by nginx.
-- Bearer service token compared in constant time.
-- Go maps HMAC subject IDs back to users in SQL, so the key never leaves Go.
+**What Go checks before shoppers see anything:**
+- The manifest: version format, `trainedAt` not in the future, `dataCutoff` not after `trainedAt`.
+- Each record: products exist, are active and are catalogue products (never vehicles); no self-neighbours; rank 1–1000; finite scores; no duplicate ranks. Bad rows are dropped.
+- The whole set is **rejected** when more than 5% of rows are bad or nothing is usable. Limits: 2M records, 64 KB per line, 512 MB per set.
+- A version is imported once (unique `source_version`). Results are written under a new model version and switched to in one transaction; the previous version is kept for rollback.
+- Every pull is recorded in `personalisation.rec_import_runs` (outcome, counts, reason), and staff with `recs.manage` see it at `GET /api/v1/staff/recommendations/status` or can pull now with `POST /api/v1/staff/recommendations/pull`.
+
+**Export endpoints (still to build):** served on the internal port (`INTERNAL_ADDR`, never routed by nginx) with a bearer service token compared in constant time. Go maps HMAC subject IDs back to users in SQL, so the key never leaves Go.
+
+**Config:** `RECS_API_URL`, `RECS_API_TOKEN` (required and strong outside development when the URL is set), `RECS_PULL_EVERY` (1h), `RECS_STALE_AFTER` (72h).
 
 ### 4.3 Live serving
 

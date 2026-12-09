@@ -133,6 +133,24 @@ components:
         - kind
         - occurredAt
       type: object
+    ActiveVersion:
+      additionalProperties: false
+      properties:
+        activatedAt:
+          format: date-time
+          type: string
+        fresh:
+          type: boolean
+        sourceVersion:
+          type: string
+        trainedAt:
+          format: date-time
+          type: string
+      required:
+        - sourceVersion
+        - trainedAt
+        - fresh
+      type: object
     AddCartItemRequest:
       additionalProperties: false
       properties:
@@ -8872,6 +8890,45 @@ components:
         - amount
         - deliveredAt
       type: object
+    PersonalisationRecImportRun:
+      additionalProperties: false
+      properties:
+        detail:
+          type:
+            - string
+            - "null"
+        finishedAt:
+          format: date-time
+          type:
+            - string
+            - "null"
+        id:
+          type: string
+        rowsDropped:
+          format: int32
+          type: integer
+        rowsImported:
+          format: int32
+          type: integer
+        sourceVersion:
+          type:
+            - string
+            - "null"
+        startedAt:
+          format: date-time
+          type: string
+        status:
+          type: string
+      required:
+        - id
+        - startedAt
+        - finishedAt
+        - status
+        - sourceVersion
+        - rowsImported
+        - rowsDropped
+        - detail
+      type: object
     PickListView:
       additionalProperties: false
       properties:
@@ -11827,6 +11884,31 @@ components:
             - array
             - "null"
       type: object
+    RunResult:
+      additionalProperties: false
+      properties:
+        detail:
+          type: string
+        rowsDropped:
+          format: int64
+          type: integer
+        rowsImported:
+          format: int64
+          type: integer
+        sourceVersion:
+          type: string
+        status:
+          enum:
+            - imported
+            - up_to_date
+            - rejected
+            - failed
+          type: string
+      required:
+        - status
+        - rowsImported
+        - rowsDropped
+      type: object
     SalesOrder:
       additionalProperties: false
       properties:
@@ -12804,6 +12886,29 @@ components:
         - lastUsedAt
         - createdAt
         - current
+      type: object
+    Shelf:
+      additionalProperties: false
+      properties:
+        items:
+          items:
+            $ref: "#/components/schemas/ProductSummary"
+          type:
+            - array
+            - "null"
+        strategy:
+          enum:
+            - model
+            - popularity
+            - rules
+            - none
+          type: string
+        surface:
+          type: string
+      required:
+        - surface
+        - strategy
+        - items
       type: object
     Shop:
       additionalProperties: false
@@ -14600,6 +14705,28 @@ components:
             - active
             - archived
           type: string
+      type: object
+    Status:
+      additionalProperties: false
+      properties:
+        activeVersion:
+          $ref: "#/components/schemas/ActiveVersion"
+        configured:
+          description: Whether RECS_API_URL is set
+          type: boolean
+        runs:
+          items:
+            $ref: "#/components/schemas/PersonalisationRecImportRun"
+          type:
+            - array
+            - "null"
+        staleAfter:
+          description: Older results fall back to Go's rules
+          type: string
+      required:
+        - configured
+        - staleAfter
+        - runs
       type: object
     StepInput:
       additionalProperties: false
@@ -20663,6 +20790,61 @@ paths:
       summary: Ask for a quote (business members give businessId; anyone else gives contact details)
       tags:
         - Business
+  /api/v1/recommendations:
+    get:
+      operationId: recommendations
+      parameters:
+        - explode: false
+          in: query
+          name: surface
+          required: true
+          schema:
+            enum:
+              - trending
+              - pdp_similar
+              - pdp_bundle
+            type: string
+        - description: Anchor product slug (product-page shelves)
+          explode: false
+          in: query
+          name: product
+          schema:
+            description: Anchor product slug (product-page shelves)
+            maxLength: 200
+            type: string
+        - description: Category slug (trending only)
+          explode: false
+          in: query
+          name: category
+          schema:
+            description: Category slug (trending only)
+            maxLength: 200
+            type: string
+        - explode: false
+          in: query
+          name: limit
+          schema:
+            default: 8
+            format: int64
+            maximum: 12
+            minimum: 1
+            type: integer
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Shelf"
+          description: OK
+        default:
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problem"
+          description: Error
+      summary: One shelf of recommended products (trending, similar, bought together)
+      tags:
+        - Recommendations
   /api/v1/reviews/{id}/report:
     post:
       operationId: reportReview
@@ -27435,6 +27617,50 @@ paths:
       summary: Find products to order by SKU (prefix) or product name
       tags:
         - Staff · Purchasing
+  /api/v1/staff/recommendations/pull:
+    post:
+      description: Requires permission `recs.manage`.
+      operationId: recsPull
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/RunResult"
+          description: OK
+        default:
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problem"
+          description: Error
+      security:
+        - bearer: []
+      summary: Pull the latest results from the recommender now
+      tags:
+        - Staff · Recommendations
+  /api/v1/staff/recommendations/status:
+    get:
+      description: Requires permission `recs.manage`.
+      operationId: recsStatus
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Status"
+          description: OK
+        default:
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problem"
+          description: Error
+      security:
+        - bearer: []
+      summary: Recommender connection, the result set in use and recent pulls
+      tags:
+        - Staff · Recommendations
   /api/v1/staff/returns:
     get:
       description: Requires permission `returns.manage`.
