@@ -10,6 +10,7 @@ import {
   API_URL,
   api,
   account,
+  customerToken,
   deliveredOrder,
   form,
   latestCode,
@@ -927,5 +928,62 @@ describe("cars", () => {
   test("home page shows live cars", async () => {
     const text = textOf((await browser().get("/")).html);
     assert.match(text, /Inspected cars with checked papers/);
+  });
+});
+
+describe("privacy choices and suggestions for you", () => {
+  type Saved = { ok: boolean; message?: string };
+
+  test("the banner asks once; choices are saved at the API; suggestions follow consent", async () => {
+    const b = browser();
+    const home = textOf((await b.get("/")).html);
+    assert.match(
+      home,
+      /Your privacy choices/,
+      "banner shown before any choice",
+    );
+
+    await signInWithPassword(b, "customer_b");
+    await b.get("/privacy-choices");
+    const yes = await b.action<Saved>("/privacy-choices", "saveChoices", [
+      { analytics: true, personalisation: true },
+    ]);
+    assert.equal(yes.value.ok, true, JSON.stringify(yes.value));
+    assert.equal(b.cookie("ts_privacy"), "a1p1");
+    assert.match(b.cookie("ts_anon") ?? "", /^[0-9a-f-]{36}$/);
+
+    // The API holds the record of consent for the signed-in customer.
+    const token = (await customerToken("customer_b")) as string;
+    const consents = await api.get("/api/v1/me/consents", { token });
+    const latest = (p: string) =>
+      (consents as { purpose: string; granted: boolean }[]).find(
+        (c) => c.purpose === p,
+      )?.granted;
+    assert.equal(latest("analytics"), true);
+    assert.equal(latest("personalisation"), true);
+
+    // A product view is recorded (server action used by the product page), then the home page
+    // has a personal shelf and no banner.
+    const found = await api.get("/api/v1/search", {
+      query: { limit: 1, inStock: true },
+    });
+    const product = found.items![0];
+    await b.get(`/p/${product.slug}`);
+    await b.action("/p/[slug]", "trackView", [product.id], {
+      url: `/p/${product.slug}`,
+    });
+    const after = textOf((await b.get("/")).html);
+    assert.doesNotMatch(after, /Your privacy choices/, "banner gone");
+    assert.match(after, /Picked for you/);
+    const page = textOf((await b.get("/privacy-choices")).html);
+    assert.match(page, /Suggestions for you/);
+
+    // Personalisation can't be on without shopping activity; switching off removes the shelf.
+    const no = await b.action<Saved>("/privacy-choices", "saveChoices", [
+      { analytics: false, personalisation: true },
+    ]);
+    assert.equal(no.value.ok, true);
+    assert.equal(b.cookie("ts_privacy"), "a0p0");
+    assert.doesNotMatch(textOf((await b.get("/")).html), /Picked for you/);
   });
 });

@@ -2,6 +2,7 @@
 
 import { refresh } from "next/cache";
 
+import { track } from "@/features/privacy/track";
 import { bff } from "@/lib/bff";
 
 export type SaveResult =
@@ -21,6 +22,7 @@ export async function toggleSaved(productId: string): Promise<SaveResult> {
     const r = await api.post("/api/v1/me/saved/{productId}", {
       path: { productId },
     });
+    if (r.saved) await track([{ type: "save", productId }]);
     refresh();
     return { ok: true, saved: r.saved };
   } catch {

@@ -15,7 +15,7 @@ import { CarCard } from "@/features/cars/components/CarCard";
 import { getCategories, listProducts } from "@/features/catalogue/api";
 import { artFor, toCard } from "@/features/catalogue/mappers";
 import type { ListingQuery } from "@/features/catalogue/query";
-import { shelf } from "@/features/recommendations/api";
+import { forYou, shelf } from "@/features/recommendations/api";
 
 import styles from "./page.module.css";
 
@@ -73,10 +73,11 @@ export default async function Home() {
   await connection();
   const categories = await getCategories();
   const productCategories = categories.filter((c) => c.kind !== "vehicle");
-  const [cars, deals, trending, ...shelfItems] = await Promise.all([
+  const [cars, deals, trending, picked, ...shelfItems] = await Promise.all([
     latestCars(4),
     cards("deals", { ...shelfQuery(), sort: "discount" }),
     shelf("trending"),
+    forYou(),
     ...productCategories.map((c) =>
       cards("search", shelfQuery(c.slug), c.slug),
     ),
@@ -244,6 +245,27 @@ export default async function Home() {
               {cars.map((car) => (
                 <li key={car.slug}>
                   <CarCard car={car} />
+                </li>
+              ))}
+            </ul>
+          </div>
+        </section>
+      ) : null}
+
+      {/* ---------- Picked for you (signed in, with permission for suggestions) ---------- */}
+      {picked.length ? (
+        <section className="section" aria-labelledby="for-you-title">
+          <div className="container container--wide">
+            <SectionHeader
+              id="for-you-title"
+              title="Picked for you"
+              description="Based on what you’ve looked at recently."
+              action={{ label: "Privacy choices", href: "/privacy-choices" }}
+            />
+            <ul role="list" className="grid grid--catalog">
+              {picked.map((p) => (
+                <li key={p.id}>
+                  <ProductCard product={p} href={productHref(p.slug)} />
                 </li>
               ))}
             </ul>

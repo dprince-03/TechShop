@@ -14,6 +14,7 @@ import {
 import { getCategories } from "@/features/catalogue/api";
 import { artFor, conditionLabel } from "@/features/catalogue/mappers";
 import { shelf } from "@/features/recommendations/api";
+import { TrackView } from "@/features/privacy/TrackView";
 import { savedProductIds } from "@/features/saved/server";
 
 import { BuyBox } from "./components/BuyBox";
@@ -67,6 +68,7 @@ export async function ProductDetail({
 
   return (
     <main id="main" className={styles.page}>
+      <TrackView productId={product.id} />
       <div className="container container--wide stack stack--lg">
         <Breadcrumbs
           items={[

@@ -35,3 +35,22 @@ export async function shelf(
     return [];
   }
 }
+
+/**
+ * "Picked for you": personal only for a signed-in shopper who allowed suggestions; the API
+ * decides and says so. Never cached, because it differs per person. Empty when not personal,
+ * so the page shows its usual trending band instead.
+ */
+export async function forYou(art?: string): Promise<Product[]> {
+  try {
+    if (!(await bff.getSession())) return [];
+    const api = await bff.api();
+    const r = await api.get("/api/v1/recommendations", {
+      query: { surface: "home_for_you", limit: 8 },
+      init: { cache: "no-store" },
+    });
+    return r.personal ? (r.items ?? []).map((p) => toCard(p, art)) : [];
+  } catch {
+    return [];
+  }
+}

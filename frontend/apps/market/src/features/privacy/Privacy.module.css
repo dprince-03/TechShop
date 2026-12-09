@@ -1,0 +1,73 @@
+.banner {
+  position: sticky;
+  inset-block-end: 0;
+  z-index: var(--z-sticky);
+  background: var(--color-surface-raised);
+  border-block-start: 1px solid var(--color-border-strong);
+  box-shadow: var(--shadow-lg);
+  padding-block: var(--space-4);
+}
+
+.bannerInner {
+  display: grid;
+  gap: var(--space-4);
+}
+
+@media (min-width: 48rem) {
+  .bannerInner {
+    grid-template-columns: 1fr auto;
+    align-items: center;
+  }
+}
+
+.bannerTitle {
+  font-size: var(--text-lg);
+}
+
+.bannerText {
+  font-size: var(--text-sm);
+  color: var(--color-text-muted);
+  max-inline-size: var(--measure);
+}
+
+.bannerActions {
+  gap: var(--space-2);
+}
+
+.form {
+  max-inline-size: var(--container-narrow);
+}
+
+.legend {
+  font-weight: 600;
+  margin-block-end: var(--space-2);
+}
+
+.option {
+  display: grid;
+  grid-template-columns: auto 1fr;
+  gap: var(--space-3);
+  align-items: start;
+  min-block-size: var(--control-md);
+}
+
+.option input {
+  inline-size: 1.25rem;
+  block-size: 1.25rem;
+  margin-block-start: 0.125rem;
+}
+
+.option > span {
+  display: grid;
+  gap: var(--space-1);
+}
+
+.hint {
+  font-size: var(--text-sm);
+  color: var(--color-text-muted);
+}
+
+.error {
+  font-size: var(--text-sm);
+  color: var(--color-danger);
+}
