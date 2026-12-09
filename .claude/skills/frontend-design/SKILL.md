@@ -82,7 +82,7 @@ Reuse these before writing new ones. Each has a CSS Module next to it in `fronte
   - Flex children holding a horizontal scroll row need `min-width: 0`, or they widen the page.
   - `.card--flat` is only for grey (`section--surface`) bands. On white pages use `.card`, or the cards have no visible edge.
   - `.card--roomy` is for form and content panels.
-  - Staff modules are config, not pages: add or extend an entry in `frontend/apps/staff/src/lib/moduleData.ts`, and `ModulePage` renders header, figures, tabs, search and table.
+  - Staff modules are real pages under `frontend/apps/staff/src/app/(portal)/<module>/`, listed in the sidebar config `src/features/shell/modules.ts`. Reuse the staff building blocks (`PageHead`, `Figures`, `Table`, `Status`, `ActionButton`). The sample-data preview pages were removed in M7 once every module had an API.
   - Never invent business facts in UI copy (fees, legal terms, job posts, press, company stats). Use empty states, outlines or clearly marked sample text.
   - Client forms validate on blur and on submit, move focus to the first invalid field, and use `aria-invalid` plus `aria-describedby` errors. Interface-only forms say plainly that nothing was sent.
 

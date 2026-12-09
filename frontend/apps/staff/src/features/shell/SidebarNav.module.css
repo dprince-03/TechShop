@@ -45,8 +45,3 @@
 }
 
 /* Modules whose backend isn't live yet. */
-.preview {
-  margin-inline-start: auto;
-  font-size: var(--text-xs);
-  color: var(--color-text-subtle);
-}

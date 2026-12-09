@@ -38,9 +38,6 @@ export function SidebarNav({ groups }: { groups: ModuleGroup[] }) {
                 >
                   <Icon name={m.icon} size={18} />
                   {m.label}
-                  {m.live ? null : (
-                    <span className={styles.preview}>Preview</span>
-                  )}
                 </Link>
               </li>
             ))}

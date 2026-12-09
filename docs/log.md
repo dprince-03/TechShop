@@ -1036,3 +1036,9 @@ Format: `### YYYY-MM-DD` heading, then one bullet per action.
   - A rejected recommender pull now records how many rows were dropped.
   - The staff shell test expected `/analytics` to be a preview; every staff module is now a real page, so it checks that none shows sample data.
 - **Known test-data clash (from the POS work, not M7):** the backend POS e2e and the staff POS e2e both sell seeded phone `posImei1`. On one stack, whichever runs second fails with "device is sold". Each passes on its own stack. Fix proposed: seed a separate phone for the staff test.
+
+## 2026-12-09 — Follow-ups from the M7 review (owner approved)
+
+- **POS test clash fixed:** the seed now receives a fourth phone at the store (`posImei4`). The backend POS e2e sells phones 1-3, the staff screen test sells phone 4, so both suites can run on one database.
+- **Preview code removed:** every staff module has a real page, so the catch-all `[module]` route, `features/preview` (ModulePage and its sample data) and the sidebar and dashboard "Preview" badges are deleted, along with the `live` flag on modules. Unknown module paths still return Next's 404. The frontend-design skill's note about config-driven staff modules is updated to match.
+- **Other:** stopped the owner's `bibliomania-control-plane` container at their request. Port 3000 belongs to AdGuard Home (a root-run system service), not bibliomania, so it was left running.

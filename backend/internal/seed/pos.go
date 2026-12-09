@@ -69,7 +69,9 @@ func seedPOS(ctx context.Context, d *kit.Deps, out *Output, _ map[string]uuid.UU
 			out.Extra[fmt.Sprintf("posTill%dId", i+1)] = t.ID.String()
 		}
 		cost := int64(50_000_000)
-		for i := 1; i <= 3; i++ {
+		// Phones 1-3 are for the backend POS e2e test, phone 4 for the staff screen test, so the
+		// two suites can run against one database without selling the same device twice.
+		for i := 1; i <= 4; i++ {
 			imei := luhnIMEI(fmt.Sprintf("3569900000%04d", i))
 			if _, err := Inventory.ReceiveUnit(ctx, tx, serial.variant, storeID, fp.ID, serial.cond, imei, "", "purchase", &cost, "seed", nil, nil); err != nil {
 				return fmt.Errorf("seed pos unit: %w", err)
