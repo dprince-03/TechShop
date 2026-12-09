@@ -35,7 +35,7 @@ func TestIntegrationsNeverShowSecrets(t *testing.T) {
 		configured bool
 	}{
 		{"Paystack", "live", true},
-		{"OPay", "live", false},              // secret key missing
+		{"OPay", "live", false},               // secret key missing
 		{"Moniepoint (Monnify)", "off", true}, // not enabled
 		{"SMS", "live", true},
 		{"Email", "fake", true},

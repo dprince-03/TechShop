@@ -136,7 +136,9 @@ func (s *Service) pull(ctx context.Context) RunResult {
 	}
 	neighbours, popularity, dropped, err := s.fetchRecords(ctx, m)
 	if err != nil {
-		return failure(err, m.Version)
+		res := failure(err, m.Version)
+		res.RowsDropped = dropped // say how much was wrong when a set is rejected
+		return res
 	}
 	if err := s.activate(ctx, m, neighbours, popularity); err != nil {
 		var pg *pgconn.PgError

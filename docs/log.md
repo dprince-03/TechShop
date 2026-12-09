@@ -1026,3 +1026,13 @@ Format: `### YYYY-MM-DD` heading, then one bullet per action.
 - **Backend:** queries in `db/queries/it.sql`; module `ittools` with `GET /api/v1/staff/it/flags`, `PUT /api/v1/staff/it/flags/{key}` (audited) and `GET /api/v1/staff/it/health`; `Enabled` for server-side flag checks. Unit test: the integration report never contains a secret and reports modes correctly. E2e `TestITTools`: permission, switching a flag on and back off with who changed it, unknown flag 404, health with no leaked secrets. Passes.
 - **Staff:** `/it` screen with headline health figures, feature flags with switch buttons, connected services, the recommender's status and pulls, and failed jobs. Marked live, and its preview data removed. E2e `test/it.test.ts` (2 tests) passes.
 - Spec and client types regenerated.
+
+## 2026-12-09 — M7 verification on a fresh stack
+
+- **Backend e2e (whole suite) passes** on a freshly built database, with `WORKER_IN_PROCESS=true` and `ORDER_PAYMENT_TTL=100s` as `TestUnpaidOrderExpires` needs. `golangci-lint`: 0 issues; unit tests pass.
+- **Market e2e:** 22/22. **Staff e2e:** 31/31 on a fresh stack.
+- **Test fixes:**
+  - `TestAnalytics` assumed earlier tests had placed orders and failed when it ran first. It now places and pays its own order and checks that today's totals, the market channel and top products include it. Its personal-data check now looks for contact keys, phone numbers and emails, not words like "phone" (a product is called "Headphones").
+  - A rejected recommender pull now records how many rows were dropped.
+  - The staff shell test expected `/analytics` to be a preview; every staff module is now a real page, so it checks that none shows sample data.
+- **Known test-data clash (from the POS work, not M7):** the backend POS e2e and the staff POS e2e both sell seeded phone `posImei1`. On one stack, whichever runs second fails with "device is sold". Each passes on its own stack. Fix proposed: seed a separate phone for the staff test.

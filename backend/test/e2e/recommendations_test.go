@@ -126,7 +126,7 @@ func TestRecommendations(t *testing.T) {
 	})
 	bad := post(t, "/api/v1/staff/recommendations/pull", admin, nil)
 	expect(t, bad, 200, "pull bad set")
-	if bad.str("status") != "rejected" || !strings.Contains(bad.str("detail"), "invalid") {
+	if bad.str("status") != "rejected" || !strings.Contains(bad.str("detail"), "invalid") || bad.num("rowsDropped") != 2 {
 		t.Fatalf("bad set should be rejected: %s", truncate(string(bad.Raw)))
 	}
 
