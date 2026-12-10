@@ -141,3 +141,13 @@ func TestWholesaleCart(t *testing.T) {
 	}
 	expect(t, call(t, req{method: "DELETE", path: "/api/v1/cart/items/" + vendorLine, token: wholesale}), 200, "remove vendor line")
 }
+
+// A verified business buyer can't take trade prices on a personal order: the business's
+// approval limits and credit must apply (docs/plan.md 2026-12-10).
+func TestWholesalePersonalOrderNeedsBusiness(t *testing.T) {
+	t.Parallel()
+	buyer := businessLogin(t, "business_buyer")
+	r := call(t, req{method: "POST", path: "/api/v1/orders", token: buyer, headers: map[string]string{"Idempotency-Key": newUUID()},
+		body: map[string]any{"addressId": newUUID(), "priceHash": "0123456789abcdef", "provider": "paystack"}})
+	expectCode(t, r, 422, "use_business_checkout", "personal wholesale order by a trade buyer")
+}

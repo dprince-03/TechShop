@@ -310,6 +310,17 @@ func (s *Service) PlaceOrder(ctx context.Context, in CheckoutInput) (*Placed, er
 	case in.Provider != "store_credit" && in.Provider != "credit" && !contains(s.Pay.Providers(ctx), in.Provider):
 		return nil, httpx.Invalid("provider_unavailable", "That payment method isn't available right now; please choose another.")
 	}
+	// Trade prices are for business orders: a verified business buyer on the wholesale site orders
+	// for the business, so its approval limits and credit apply (docs/plan.md 2026-12-10).
+	if in.Channel == "wholesale" && in.BusinessID == nil {
+		trade, err := s.d.Q.B2BIsTradeBuyer(ctx, in.UserID)
+		if err != nil {
+			return nil, err
+		}
+		if trade {
+			return nil, httpx.Invalid("use_business_checkout", "Place this order for your business; trade prices apply to business orders.")
+		}
+	}
 	var out Placed
 	var paymentID uuid.UUID
 	deferred := false
