@@ -1100,3 +1100,30 @@ Format: `### YYYY-MM-DD` heading, then one bullet per action.
 - **Found while testing:** a wholesale line of 22 failed as "sold out" with 32 in stock across two warehouses. Reservation is per warehouse; see the plan entry.
 - **Left in place:** `frontend/apps/wholesale/src/components/WholesaleCard.tsx` is now unused. Deleting it needs the owner's OK.
 - **Still to do from this request:** accessory compatibility, the recommender gaps (impression export; category and state popularity), and the line-by-line docs audit.
+
+## 2026-12-10 — M7 follow-ups, continued: compatibility, recommender gaps, docs audit
+
+- **Commits on `feat/m7-follow-ups`:**
+  - `0f49a97`, `1b1608f`: accessory compatibility API (staff list, add and verify, remove; migration 00048), and the bundle shelf leading with verified accessories;
+  - `ea15fb1`: the staff "What fits" screen;
+  - `d9b6033`: shelf request IDs, the impressions export (index 00049), category and state popularity import and serving, length limits on event fields;
+  - `d288939`: market shelf impression and click tracking, and a canonical URL on product pages;
+  - `c42f9a9`: the recommender reads impressions, trains R2 behind its gate, and sends category and state popularity;
+  - `0221cf9`: the docs audit and the plan entry.
+- **Verification:**
+  - **Backend:** the full e2e suite passes on a fresh stack (241 s). New or extended tests: `TestCompatibility` (403 for an auditor, unknown and self accessory refused, adding twice is idempotent, the product page and the bundle shelf show the pair, removal), `TestRecommenderExportsAndForYou` (a labelled list in the impressions export, with no user, visitor or request IDs in it), and `TestRecommendations` (category and state trending, falling back to site-wide for a state without a list). Unit test for the import checks on categories and states. `golangci-lint`: 0 issues.
+  - **Staff:** e2e 32/32, including the new "accessories that fit" test.
+  - **Market:** e2e 24/24, including a check that shelf links carry their request ID and the product page keeps one canonical URL.
+  - **Python:** 52 passed, 2 skipped. New tests: impressions client, R2 trained from labelled lists, per-category and per-state popularity, a failed impressions export not failing the run. ruff and mypy clean.
+  - **Typecheck:** all five web apps and both mobile apps.
+- **Docs audit method:** I updated every statement this branch made stale, then ran two mechanical checks across the design docs: every backticked repo path must exist, and every backticked env var must be read by the code. Plan-only items (mobile `shared/fixtures`, the deploy workflow) were left as plans.
+- **What the audit found and fixed:**
+  - `backend.md` §0 pointed at scaffold files that no longer exist (the fixes are done under `internal/platform/`; health is `/livez` and `/readyz`).
+  - The planned Dockerfile was in `backend/`; it is now in `infra/docker/`.
+  - `backend.md` §5.1 listed env vars that are not implemented.
+  - `recommendations.md` gave the wrong module name (`events`, really `tracking`), config names that don't exist, and a rate limit and bot filter on events that don't exist.
+  - `database.md` said the frontend runs on sample data.
+  - `orders-fulfilment.md` described splitting reservations across warehouses, which is not built.
+  - `SEED_PASSWORD` was missing from `backend/.env.example`.
+  - The generated schema docs are regenerated (49 constraint tests pass). Only the diagrams whose content changed are kept; the others differed only in embedded font bytes.
+- **Not done:** a full read of every API path the plan docs propose against the OpenAPI spec. Most of those docs are plans, so the gap list would be the roadmap itself.
