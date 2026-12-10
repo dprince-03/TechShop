@@ -58,3 +58,24 @@ def candidate_features(candidates: pl.DataFrame, items: pl.DataFrame) -> pl.Data
 
 def matrix(rows: pl.DataFrame) -> np.ndarray:
     return rows.select(FEATURES).to_numpy().astype(np.float32)
+
+
+def impression_rows(
+    impressions: pl.DataFrame, candidates: pl.DataFrame, items: pl.DataFrame
+) -> pl.DataFrame:
+    """Training rows for R2: each shown product with its features and label (1 when opened).
+
+    `candidates` is candidate_features() output: a source's score for a shown product the source
+    didn't propose is 0. The list id goes in subject_id, so each shelf view is one ranking query.
+    """
+    src = [f for f in FEATURES if f.startswith("src_")]
+    rows = impressions.join(
+        candidates.select("subject_id", "product_id", *src),
+        on=["subject_id", "product_id"],
+        how="left",
+    ).join(items, on="product_id", how="left")
+    return rows.select(
+        pl.col("list_id").alias("subject_id"),
+        *(pl.col(f).fill_null(0.0).cast(pl.Float64) for f in FEATURES),
+        "label",
+    )

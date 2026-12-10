@@ -1,3 +1,6 @@
 # G1 time-decayed popularity.
 tau_days: 7
 top_n: 500
+# Per-category and per-state 7-day lists: only for groups with enough distinct scored products.
+group_top_n: 50
+min_group_products: 8

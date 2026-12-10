@@ -1,8 +1,9 @@
 """R2: LightGBM LambdaMART ranker over the same features as R1.
 
-Learns the weights R1 sets by hand, from labelled impressions: rows shown on a shelf, label 1 when
-clicked. It stays gated off until enough labelled impressions exist (configs/gates.yaml); Go does
-not export impressions yet, so for now R1 ranks.
+Learns the weights R1 sets by hand, from labelled impressions: products a shelf showed a consenting
+signed-in shopper, label 1 when they opened one (Go's /recs/export/impressions). It stays gated off
+until enough labelled impressions exist (configs/gates.yaml), and replaces R1 only when it beats R1
+offline.
 """
 
 from __future__ import annotations

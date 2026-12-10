@@ -64,6 +64,19 @@ class InteractionRow(_In):
     source: Literal["event", "order"]
 
 
+class ImpressionRow(_In):
+    """One product a shelf showed a consenting signed-in shopper; clicked when they opened it."""
+
+    list_id: str = Field(alias="listId")
+    subject_id: str = Field(alias="subjectId")
+    surface: str
+    strategy: str | None = None
+    product_id: UUID = Field(alias="productId")
+    position: int = Field(ge=0)
+    clicked: bool
+    shown_at: datetime = Field(alias="shownAt")
+
+
 def _finite(v: float) -> float:
     if not math.isfinite(v):
         raise ValueError("score must be finite")
@@ -91,8 +104,14 @@ class ItemNeighbour(_Out):
 
 
 class Popularity(_Out):
+    """Site-wide when neither category_id nor state_code is set; Go drops unknown ones."""
+
     type: Literal["popularity"] = "popularity"
     window: Literal["7d", "30d"]
+    category_id: UUID | None = Field(default=None, serialization_alias="categoryId")
+    state_code: str | None = Field(
+        default=None, serialization_alias="stateCode", pattern=r"^[A-Z]{2}$"
+    )
     product_id: UUID = Field(serialization_alias="productId")
     score: float
     rank: Rank

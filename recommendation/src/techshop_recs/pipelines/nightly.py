@@ -21,16 +21,19 @@ import polars as pl
 from pydantic import ValidationError
 
 from .. import __version__
-from ..data.load import catalogue_frame, interactions_frame
+from ..data.load import catalogue_frame, impressions_frame, interactions_frame, labelled_lists
 from ..data.sessions import clean, sessions
 from ..data.splits import time_split
 from ..evaluation import metrics as qm
 from ..evaluation.baselines import popularity_ranked, same_category_best_rated
 from ..evaluation.report import Cases, item_cases, markdown, personal_cases, score
+from ..features.ranking import candidate_features, impression_rows, item_features
 from ..gating import DataStats, Decision, baseline_gate, data_gate
+from ..io.api import ExportError
 from ..io.contracts import (
     SUBJECT_RE,
     CatalogueRow,
+    ImpressionRow,
     InteractionRow,
     ItemNeighbour,
     ItemVector,
@@ -44,11 +47,12 @@ from ..io.store import ResultStore
 from ..models import _torch, item2vec
 from ..models.als import ALS
 from ..models.base import Neighbours, Ranked, TrainingData, fuse
-from ..models.blender import Blender
+from ..models.blender import Blender, candidates_frame
 from ..models.bpr import BPR
 from ..models.content import Content
 from ..models.cooccurrence import Cooccurrence
 from ..models.popularity import Popularity as PopularityModel
+from ..models.ranker import Ranker
 
 log = logging.getLogger(__name__)
 PERSONAL_K = 50
@@ -60,6 +64,9 @@ class Exports(Protocol):
     def interactions(
         self, since: datetime, until: datetime | None = None
     ) -> Iterator[InteractionRow]: ...
+    def impressions(
+        self, since: datetime, until: datetime | None = None
+    ) -> Iterator[ImpressionRow]: ...
 
 
 @dataclass
@@ -86,13 +93,20 @@ class Trainer:
         events: pl.DataFrame,
         now: datetime,
         ignore_gates: bool = False,
+        impressions: pl.DataFrame | None = None,
     ) -> None:
         self.catalogue, self.events, self.now = catalogue, events, now
+        live = catalogue.select("product_id")
+        self.labelled = labelled_lists(
+            (impressions if impressions is not None else impressions_frame([])).join(
+                live, on="product_id", how="semi"
+            )
+        )
         self.ignore = ignore_gates
         self.split = time_split(events)
         self.train = TrainingData(catalogue, self.split.train, now)
         self.full = TrainingData(catalogue, events, now)
-        self.stats = DataStats.of(catalogue, events)
+        self.stats = DataStats.of(catalogue, events, self.labelled)
         self.out = Outcome()
 
     # ---------- helpers ----------
@@ -136,6 +150,11 @@ class Trainer:
         for window, ranked in model.ranked.items():
             for rank, (p, s) in enumerate(ranked, start=1):
                 self._add(Popularity, {"window": window, "product_id": p, "score": s, "rank": rank})
+        for key, groups in (("category_id", model.by_category), ("state_code", model.by_state)):
+            for group, ranked in groups.items():
+                for rank, (p, s) in enumerate(ranked, start=1):
+                    row = {"window": "7d", key: group, "product_id": p, "score": s, "rank": rank}
+                    self._add(Popularity, row)
         self.out.decisions["popularity"].reason = "always on (last fallback)"
         return model
 
@@ -213,11 +232,11 @@ class Trainer:
                 trials[name] = lists
                 finals[name] = factories[name]().fit(self.full).recommend_all(PERSONAL_K)
 
-        d = self._gate("ranker")
-        d.on, d.reason = False, "no labelled impressions are exported yet; R1 ranks"
         blend = self.out.decisions.setdefault("blender", Decision("blender", bool(finals), ""))
         if not finals:
             blend.on, blend.reason = False, "no personal generator is switched on"
+            d = self._gate("ranker")
+            d.on, d.reason = False, "no personal generator to rank"
             return
         blender = Blender()
         trial_blend = blender.blend(
@@ -228,9 +247,13 @@ class Trainer:
         )
         blend.baseline = score(base_cases)
         blend.reason = "blends " + ", ".join(sorted(finals))
-        blended = blender.blend(
-            self.full, finals | {"popularity": _popular_for(finals, popularity)}
-        )
+        final_sources = finals | {"popularity": _popular_for(finals, popularity)}
+        trial_sources = trials | {"popularity": _popular_for(trials, trial_pop)}
+        blended = self._ranker(
+            trial_sources,
+            final_sources,
+            personal_cases(self.split.test, self.split.train, _lookup(trial_blend)),
+        ) or blender.blend(self.full, final_sources)
         if not blended:
             blend.on, blend.reason = False, "no consenting subjects to recommend for"
             return
@@ -242,6 +265,33 @@ class Trainer:
                 row = {"subject_id": subject, "product_id": p, "score": s, "rank": rank}
                 self._add(SubjectCandidate, row)
         self._quality("for_you", [[p for p, _ in r] for r in blended.values()])
+
+    def _ranker(
+        self,
+        trial_sources: dict[str, dict[str, Ranked]],
+        final_sources: dict[str, dict[str, Ranked]],
+        blend_cases: Cases,
+    ) -> dict[str, Ranked] | None:
+        """R2: learns from labelled shelf impressions; replaces R1 only if it beats R1 offline."""
+        d = self._gate("ranker")
+        if d.on and self.labelled.is_empty():
+            d.on, d.reason = False, "no labelled impressions yet; R1 ranks"
+        if not d.on:
+            return None
+        items = item_features(self.catalogue)
+
+        def features(sources: dict[str, dict[str, Ranked]]) -> pl.DataFrame:
+            return candidate_features(candidates_frame(sources), items)
+
+        def fitted(sources: dict[str, dict[str, Ranked]]) -> Ranker:
+            return Ranker().fit(impression_rows(self.labelled, features(sources), items))
+
+        trial = fitted(trial_sources).rank(features(trial_sources))
+        ours = personal_cases(self.split.test, self.split.train, _lookup(trial))
+        if not self._judge(d, ours, blend_cases):
+            return None
+        d.reason = f"learned from {self.labelled.height} labelled impressions; beats R1"
+        return fitted(final_sources).rank(features(final_sources))
 
     def sequence(self) -> None:
         d = self._gate("sequence")
@@ -361,8 +411,9 @@ def train_and_store(
     now: datetime,
     keep: int = 7,
     ignore_gates: bool = False,
+    impressions: pl.DataFrame | None = None,
 ) -> RunResult:
-    trainer = Trainer(catalogue, events, now, ignore_gates)
+    trainer = Trainer(catalogue, events, now, ignore_gates, impressions)
     outcome = trainer.run()
     cutoff = events["occurred_at"].max() if not events.is_empty() else now
     manifest = build_manifest(outcome, trainer.stats, cutoff)  # type: ignore[arg-type]
@@ -388,10 +439,23 @@ def run(
         exports.interactions(since=now - timedelta(days=history_days), until=now)
     )
     events = clean(raw, catalogue)
+    impressions = _impressions(exports, now - timedelta(days=history_days), now)
     log.info(
-        "exports: %d products, %d interactions (%d after cleaning)",
+        "exports: %d products, %d interactions (%d after cleaning), %d impressions",
         catalogue.height,
         raw.height,
         events.height,
+        impressions.height,
     )
-    return train_and_store(catalogue, events, store, artifact_dir, now, keep, ignore_gates)
+    return train_and_store(
+        catalogue, events, store, artifact_dir, now, keep, ignore_gates, impressions
+    )
+
+
+def _impressions(exports: Exports, since: datetime, until: datetime) -> pl.DataFrame:
+    """Impressions only feed the optional ranker: a failed export means R1 ranks, not a failed run."""
+    try:
+        return impressions_frame(exports.impressions(since=since, until=until))
+    except ExportError as e:
+        log.warning("impressions export failed, the ranker stays off: %s", e)
+        return impressions_frame([])
