@@ -28,7 +28,7 @@ const (
 	StrategyRules      = "rules"      // Go's own SQL rules
 	// StrategyCompatibility: the shelf leads with accessories the catalogue team verified as fitting.
 	StrategyCompatibility = "compatibility"
-	StrategyNone       = "none"       // nothing to show; the client hides the shelf
+	StrategyNone          = "none" // nothing to show; the client hides the shelf
 )
 
 const (
