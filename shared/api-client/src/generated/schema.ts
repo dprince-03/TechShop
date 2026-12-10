@@ -7637,6 +7637,23 @@ export interface paths {
     patch?: never;
     trace?: never;
   };
+  "/api/v1/trade-prices": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /** Quantity price breaks for listings, if you buy for a verified business */
+    get: operations["tradePrices"];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
   "/api/v1/unsubscribe": {
     parameters: {
       query?: never;
@@ -13965,6 +13982,17 @@ export interface components {
        * @description Accepted, to be paid by bank transfer
        */
       payoutsDue: number;
+    };
+    TradePrices: {
+      tiers: components["schemas"]["TradeTier"][] | null;
+      tradeBuyer: boolean;
+    };
+    TradeTier: {
+      listingId: string;
+      /** Format: int32 */
+      minQuantity: number;
+      /** Format: int64 */
+      unitPriceKobo: number;
     };
     TransferAccount: {
       accountNumber: string;
@@ -28858,6 +28886,38 @@ export interface operations {
         };
         content: {
           "application/json": components["schemas"]["TradeInDevice"][] | null;
+        };
+      };
+      /** @description Error */
+      default: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+    };
+  };
+  tradePrices: {
+    parameters: {
+      query: {
+        /** @description Comma-separated listing ids */
+        listings: string[] | null;
+      };
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description OK */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["TradePrices"];
         };
       };
       /** @description Error */

@@ -52,6 +52,13 @@ on conflict (cart_id, listing_id) do update set quantity = greatest(sales.cart_i
 -- Best wholesale tier unit price for a quantity (null when no tier applies).
 select unit_price_kobo from catalog.price_tiers where listing_id = $1 and min_quantity <= $2 order by min_quantity desc limit 1;
 
+-- name: SalesTradeTiers :many
+-- Quantity price breaks for active listings, for showing trade prices to business buyers.
+select t.listing_id, t.min_quantity, t.unit_price_kobo from catalog.price_tiers t
+join catalog.listings l on l.id = t.listing_id
+where t.listing_id = any(@listing_ids::uuid[]) and l.status = 'active'
+order by t.listing_id, t.min_quantity;
+
 -- name: SalesLiveFlashPrice :one
 select plp.promotion_id, plp.price_kobo, plp.stock_limit, plp.claimed, plp.per_user_limit
 from marketing.promotion_listing_prices plp

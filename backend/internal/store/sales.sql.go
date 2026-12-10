@@ -2145,6 +2145,40 @@ func (q *Queries) SalesTouchCart(ctx context.Context, id uuid.UUID) error {
 	return err
 }
 
+const salesTradeTiers = `-- name: SalesTradeTiers :many
+select t.listing_id, t.min_quantity, t.unit_price_kobo from catalog.price_tiers t
+join catalog.listings l on l.id = t.listing_id
+where t.listing_id = any($1::uuid[]) and l.status = 'active'
+order by t.listing_id, t.min_quantity
+`
+
+type SalesTradeTiersRow struct {
+	ListingID     uuid.UUID `json:"listingId"`
+	MinQuantity   int32     `json:"minQuantity"`
+	UnitPriceKobo int64     `json:"unitPriceKobo"`
+}
+
+// Quantity price breaks for active listings, for showing trade prices to business buyers.
+func (q *Queries) SalesTradeTiers(ctx context.Context, listingIds []uuid.UUID) ([]SalesTradeTiersRow, error) {
+	rows, err := q.db.Query(ctx, salesTradeTiers, listingIds)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []SalesTradeTiersRow{}
+	for rows.Next() {
+		var i SalesTradeTiersRow
+		if err := rows.Scan(&i.ListingID, &i.MinQuantity, &i.UnitPriceKobo); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const salesUnpaidExpiredOrders = `-- name: SalesUnpaidExpiredOrders :many
 select id, order_number, channel, customer_user_id, business_id, quote_id, pos_shift_id, status, subtotal_kobo, delivery_fee_kobo, discount_kobo, vat_kobo, total_kobo, currency, ship_to, contact_phone, price_hash, payment_due_at, attributed_notification_id, placed_at, cancelled_at, created_at, updated_at, review_hold_at, review_case_id from sales.orders where status = 'pending_payment' and payment_due_at < now() order by payment_due_at limit 50
 `

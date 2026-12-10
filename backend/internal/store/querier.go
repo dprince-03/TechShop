@@ -1022,6 +1022,8 @@ type Querier interface {
 	// Best wholesale tier unit price for a quantity (null when no tier applies).
 	SalesTierPrice(ctx context.Context, arg SalesTierPriceParams) (int64, error)
 	SalesTouchCart(ctx context.Context, id uuid.UUID) error
+	// Quantity price breaks for active listings, for showing trade prices to business buyers.
+	SalesTradeTiers(ctx context.Context, listingIds []uuid.UUID) ([]SalesTradeTiersRow, error)
 	SalesUnpaidExpiredOrders(ctx context.Context) ([]SalesOrder, error)
 	SalesUpsertCartItem(ctx context.Context, arg SalesUpsertCartItemParams) (SalesCartItem, error)
 	SearchActivePins(ctx context.Context, queryNorm string) ([]SearchSearchPin, error)

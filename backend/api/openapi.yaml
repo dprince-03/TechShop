@@ -15771,6 +15771,37 @@ components:
         - paidThisMonth
         - avgPaid
       type: object
+    TradePrices:
+      additionalProperties: false
+      properties:
+        tiers:
+          items:
+            $ref: "#/components/schemas/TradeTier"
+          type:
+            - array
+            - "null"
+        tradeBuyer:
+          type: boolean
+      required:
+        - tradeBuyer
+        - tiers
+      type: object
+    TradeTier:
+      additionalProperties: false
+      properties:
+        listingId:
+          type: string
+        minQuantity:
+          format: int32
+          type: integer
+        unitPriceKobo:
+          format: int64
+          type: integer
+      required:
+        - listingId
+        - minQuantity
+        - unitPriceKobo
+      type: object
     TransferAccount:
       additionalProperties: false
       properties:
@@ -30568,6 +30599,42 @@ paths:
       summary: Models we can price instantly, with an estimate per condition (final value after inspection)
       tags:
         - Trade-ins
+  /api/v1/trade-prices:
+    get:
+      operationId: tradePrices
+      parameters:
+        - description: Comma-separated listing ids
+          explode: false
+          in: query
+          name: listings
+          required: true
+          schema:
+            description: Comma-separated listing ids
+            items:
+              type: string
+            maxItems: 50
+            minItems: 1
+            type:
+              - array
+              - "null"
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/TradePrices"
+          description: OK
+        default:
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problem"
+          description: Error
+      security:
+        - bearer: []
+      summary: Quantity price breaks for listings, if you buy for a verified business
+      tags:
+        - Cart & checkout
   /api/v1/unsubscribe:
     get:
       operationId: checkUnsubscribe
