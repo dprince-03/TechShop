@@ -2417,6 +2417,58 @@ components:
         - createdAt
         - updatedAt
       type: object
+    Compatibility:
+      additionalProperties: false
+      properties:
+        deviceId:
+          type: string
+        deviceName:
+          type: string
+        deviceSlug:
+          type: string
+        pairs:
+          items:
+            $ref: "#/components/schemas/CompatibilityPair"
+          type:
+            - array
+            - "null"
+      required:
+        - deviceId
+        - deviceSlug
+        - deviceName
+        - pairs
+      type: object
+    CompatibilityPair:
+      additionalProperties: false
+      properties:
+        accessoryId:
+          type: string
+        accessoryName:
+          type: string
+        accessorySlug:
+          type: string
+        accessoryStatus:
+          description: Only active accessories are shown to shoppers
+          type: string
+        id:
+          type: string
+        source:
+          enum:
+            - manual
+            - attribute_rule
+            - inferred
+          type: string
+        verified:
+          type: boolean
+      required:
+        - id
+        - accessoryId
+        - accessorySlug
+        - accessoryName
+        - accessoryStatus
+        - source
+        - verified
+      type: object
     CompleteSignupRequest:
       additionalProperties: false
       properties:
@@ -13074,6 +13126,7 @@ components:
             - model
             - popularity
             - rules
+            - compatibility
             - none
           type: string
         surface:
@@ -13205,6 +13258,16 @@ components:
           type: string
       required:
         - fileId
+      type: object
+    StaffAddCompatibilityRequest:
+      additionalProperties: false
+      properties:
+        accessorySlug:
+          maxLength: 200
+          minLength: 1
+          type: string
+      required:
+        - accessorySlug
       type: object
     StaffAddProductImageRequest:
       additionalProperties: false
@@ -24802,6 +24865,96 @@ paths:
       security:
         - bearer: []
       summary: Edit product content or status
+      tags:
+        - Staff · Catalogue
+  /api/v1/staff/catalog/products/{id}/compatibility:
+    get:
+      description: Requires permission `catalog.view`.
+      operationId: staffCompatibility
+      parameters:
+        - in: path
+          name: id
+          required: true
+          schema:
+            type: string
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Compatibility"
+          description: OK
+        default:
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problem"
+          description: Error
+      security:
+        - bearer: []
+      summary: Accessories recorded as fitting a device
+      tags:
+        - Staff · Catalogue
+    post:
+      description: Requires permission `catalog.edit`.
+      operationId: staffAddCompatibility
+      parameters:
+        - in: path
+          name: id
+          required: true
+          schema:
+            type: string
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/StaffAddCompatibilityRequest"
+        required: true
+      responses:
+        "201":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Compatibility"
+          description: Created
+        default:
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problem"
+          description: Error
+      security:
+        - bearer: []
+      summary: Record (and verify) that an accessory fits the device
+      tags:
+        - Staff · Catalogue
+  /api/v1/staff/catalog/products/{id}/compatibility/{pairId}:
+    delete:
+      description: Requires permission `catalog.edit`.
+      operationId: staffRemoveCompatibility
+      parameters:
+        - in: path
+          name: id
+          required: true
+          schema:
+            type: string
+        - in: path
+          name: pairId
+          required: true
+          schema:
+            type: string
+      responses:
+        "204":
+          description: No Content
+        default:
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problem"
+          description: Error
+      security:
+        - bearer: []
+      summary: Remove an accessory from the device's list
       tags:
         - Staff · Catalogue
   /api/v1/staff/catalog/products/{id}/images:

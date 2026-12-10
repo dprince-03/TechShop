@@ -132,6 +132,40 @@ func (q *Queries) RecsClearPopularity(ctx context.Context) error {
 	return err
 }
 
+const recsCompatibleAccessories = `-- name: RecsCompatibleAccessories :many
+select c.accessory_product_id from catalog.product_compatibility c
+join catalog.products p on p.id = c.accessory_product_id
+where c.device_product_id = $1 and c.verified and p.status = 'active'
+order by c.created_at
+limit $2
+`
+
+type RecsCompatibleAccessoriesParams struct {
+	ProductID *uuid.UUID `json:"productId"`
+	MaxRows   int32      `json:"maxRows"`
+}
+
+// Verified accessories for a device, oldest pair first (catalogue team's curation order).
+func (q *Queries) RecsCompatibleAccessories(ctx context.Context, arg RecsCompatibleAccessoriesParams) ([]uuid.UUID, error) {
+	rows, err := q.db.Query(ctx, recsCompatibleAccessories, arg.ProductID, arg.MaxRows)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []uuid.UUID{}
+	for rows.Next() {
+		var accessory_product_id uuid.UUID
+		if err := rows.Scan(&accessory_product_id); err != nil {
+			return nil, err
+		}
+		items = append(items, accessory_product_id)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 type RecsCopyItemVectorsParams struct {
 	ModelVersionID uuid.UUID `json:"modelVersionId"`
 	ProductID      uuid.UUID `json:"productId"`

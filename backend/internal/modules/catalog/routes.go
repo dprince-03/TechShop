@@ -390,6 +390,7 @@ func Slugify(s string) string { return slugify(s) }
 
 func (s *Service) staffRoutes(g *httpx.Guard) {
 	st := func(op httpx.Op) httpx.Op { op.Tag = "Staff · Catalogue"; op.Auth = staff; return op }
+	s.compatibilityRoutes(g, st)
 
 	httpx.Register(g, st(httpx.Op{ID: "staffCreateCategory", Method: http.MethodPost, Path: "/api/v1/staff/catalog/categories", Perm: "catalog.edit", Status: 201, Summary: "Create or update a category"}),
 		func(ctx context.Context, in *struct {

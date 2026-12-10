@@ -187,7 +187,7 @@ type Querier interface {
 	CarsVerifyDocument(ctx context.Context, arg CarsVerifyDocumentParams) (CarsCarDocument, error)
 	CarsViewingForUpdate(ctx context.Context, id uuid.UUID) (CarsViewingForUpdateRow, error)
 	CarsViewings(ctx context.Context, arg CarsViewingsParams) ([]CarsViewingsRow, error)
-	CatalogAddCompatibility(ctx context.Context, arg CatalogAddCompatibilityParams) error
+	CatalogAddCompatibility(ctx context.Context, arg CatalogAddCompatibilityParams) (uuid.UUID, error)
 	CatalogAddImage(ctx context.Context, arg CatalogAddImageParams) (CatalogProductImage, error)
 	CatalogAddStockAlert(ctx context.Context, arg CatalogAddStockAlertParams) error
 	CatalogAllProductIDs(ctx context.Context) ([]uuid.UUID, error)
@@ -197,6 +197,7 @@ type Querier interface {
 	CatalogCreateSuggestion(ctx context.Context, arg CatalogCreateSuggestionParams) (CatalogProductSuggestion, error)
 	CatalogCreateVariant(ctx context.Context, arg CatalogCreateVariantParams) (CatalogProductVariant, error)
 	CatalogDecideSuggestion(ctx context.Context, arg CatalogDecideSuggestionParams) (CatalogProductSuggestion, error)
+	CatalogDeleteCompatibility(ctx context.Context, arg CatalogDeleteCompatibilityParams) (int64, error)
 	// A product with no offers on a channel has no row there (wholesale products TechShop doesn't stock).
 	CatalogDeleteEmptySummary(ctx context.Context, arg CatalogDeleteEmptySummaryParams) error
 	CatalogDeleteOfferSummary(ctx context.Context, productID uuid.UUID) error
@@ -218,6 +219,7 @@ type Querier interface {
 	// Catalogue queries (docs/search-catalogue.md). Search itself is the documented dynamic
 	// query in internal/modules/catalog/search_query.go.
 	CatalogListCategories(ctx context.Context) ([]CatalogCategory, error)
+	// Shoppers only see verified pairs: a wrong "fits your device" costs a return.
 	CatalogListCompatible(ctx context.Context, deviceProductID *uuid.UUID) ([]CatalogListCompatibleRow, error)
 	CatalogListImages(ctx context.Context, productID uuid.UUID) ([]CatalogListImagesRow, error)
 	CatalogListListingReviews(ctx context.Context, listingID uuid.UUID) ([]CatalogListingReview, error)
@@ -252,6 +254,7 @@ type Querier interface {
 	CatalogSetAttributeValue(ctx context.Context, arg CatalogSetAttributeValueParams) error
 	CatalogSetListingStatus(ctx context.Context, arg CatalogSetListingStatusParams) (CatalogListing, error)
 	CatalogSetListingStock(ctx context.Context, arg CatalogSetListingStockParams) (CatalogListing, error)
+	CatalogStaffCompatibility(ctx context.Context, deviceProductID *uuid.UUID) ([]CatalogStaffCompatibilityRow, error)
 	CatalogSuggestCategories(ctx context.Context, dollar_1 *string) ([]CatalogSuggestCategoriesRow, error)
 	CatalogSuggestProducts(ctx context.Context, prefix *string) ([]CatalogSuggestProductsRow, error)
 	CatalogSuggestQueries(ctx context.Context, prefix string) ([]string, error)
@@ -840,6 +843,8 @@ type Querier interface {
 	// Which of these ids are live catalogue products (not vehicles, not archived).
 	RecsCatalogueProducts(ctx context.Context, ids []uuid.UUID) ([]uuid.UUID, error)
 	RecsClearPopularity(ctx context.Context) error
+	// Verified accessories for a device, oldest pair first (catalogue team's curation order).
+	RecsCompatibleAccessories(ctx context.Context, arg RecsCompatibleAccessoriesParams) ([]uuid.UUID, error)
 	RecsCopyItemVectors(ctx context.Context, arg []RecsCopyItemVectorsParams) (int64, error)
 	RecsCopyNeighbours(ctx context.Context, arg []RecsCopyNeighboursParams) (int64, error)
 	RecsCopyPopularity(ctx context.Context, arg []RecsCopyPopularityParams) (int64, error)

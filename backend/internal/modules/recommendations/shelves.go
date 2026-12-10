@@ -26,6 +26,8 @@ const (
 	StrategyModel      = "model"      // the recommender's imported results
 	StrategyPopularity = "popularity" // the recommender's imported popularity
 	StrategyRules      = "rules"      // Go's own SQL rules
+	// StrategyCompatibility: the shelf leads with accessories the catalogue team verified as fitting.
+	StrategyCompatibility = "compatibility"
 	StrategyNone       = "none"       // nothing to show; the client hides the shelf
 )
 
@@ -38,7 +40,7 @@ const (
 // Shelf is one recommendation row.
 type Shelf struct {
 	Surface  string                   `json:"surface"`
-	Strategy string                   `json:"strategy" enum:"model,popularity,rules,none"`
+	Strategy string                   `json:"strategy" enum:"model,popularity,rules,compatibility,none"`
 	Personal bool                     `json:"personal" doc:"Built from this shopper's own activity (home_for_you only)"`
 	Items    []catalog.ProductSummary `json:"items"`
 }
@@ -130,7 +132,14 @@ func (s *Service) Shelf(ctx context.Context, in ShelfQuery) (Shelf, error) {
 	}
 
 	ids := s.rerank(ctx, in.Surface, anchor, who, dedupe(primary, fallback))
-	ids = dedupe(pins, ids)
+	// Verified accessories lead the bundle shelf: they are known to fit (docs/plan.md 2026-12-10).
+	var fits []uuid.UUID
+	if in.Surface == SurfaceBundle {
+		if fits, err = s.d.Q.RecsCompatibleAccessories(ctx, store.RecsCompatibleAccessoriesParams{ProductID: anchor, MaxRows: int32(limit)}); err != nil {
+			return out, err
+		}
+	}
+	ids = dedupe(pins, fits, ids)
 	rows, err := s.d.Q.RecsSummaries(ctx, ids)
 	if err != nil {
 		return out, err
@@ -142,6 +151,9 @@ func (s *Service) Shelf(ctx context.Context, in ShelfQuery) (Shelf, error) {
 	out.Items = pick(ids, cards, blocked, pinSet(pins), limit)
 	if len(out.Items) > 0 {
 		out.Strategy = strategy
+		if leadsWithAny(out.Items, fits) {
+			out.Strategy = StrategyCompatibility
+		}
 	}
 	return out, nil
 }
@@ -411,4 +423,19 @@ func summary(r store.RecsSummariesRow) catalog.ProductSummary {
 		p.RatingAvg = &avg
 	}
 	return p
+}
+
+// leadsWithAny reports whether the shelf contains any of the given products (here: verified
+// accessories, which sort first, so their presence means the shelf leads with them).
+func leadsWithAny(items []catalog.ProductSummary, ids []uuid.UUID) bool {
+	want := make(map[uuid.UUID]bool, len(ids))
+	for _, id := range ids {
+		want[id] = true
+	}
+	for _, it := range items {
+		if want[it.ID] {
+			return true
+		}
+	}
+	return false
 }

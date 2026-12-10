@@ -203,13 +203,29 @@ limit 200;
 update catalog.stock_alerts set notified_at = now() where user_id = $1 and product_id = $2;
 
 -- name: CatalogListCompatible :many
+-- Shoppers only see verified pairs: a wrong "fits your device" costs a return.
 select p.id, p.slug, p.name from catalog.product_compatibility c
 join catalog.products p on p.id = c.accessory_product_id
-where c.device_product_id = $1 and p.status = 'active'
+where c.device_product_id = $1 and c.verified and p.status = 'active'
+order by c.created_at
 limit 12;
 
--- name: CatalogAddCompatibility :exec
-insert into catalog.product_compatibility (accessory_product_id, device_product_id, source, verified) values ($1, $2, $3, $4);
+-- name: CatalogAddCompatibility :one
+insert into catalog.product_compatibility (accessory_product_id, device_product_id, source, verified) values ($1, $2, $3, $4)
+on conflict (device_product_id, accessory_product_id) where device_product_id is not null
+do update set verified = excluded.verified, source = excluded.source
+returning id;
+
+-- name: CatalogStaffCompatibility :many
+select c.id, c.source, c.verified, c.created_at, p.id as accessory_id, p.slug as accessory_slug, p.name as accessory_name, p.status as accessory_status
+from catalog.product_compatibility c
+join catalog.products p on p.id = c.accessory_product_id
+where c.device_product_id = $1
+order by c.verified, c.created_at desc
+limit 200;
+
+-- name: CatalogDeleteCompatibility :execrows
+delete from catalog.product_compatibility where id = @id and device_product_id = @device_id;
 
 -- Read model ------------------------------------------------------------------
 

@@ -4190,6 +4190,50 @@ export interface paths {
     patch: operations["staffUpdateProduct"];
     trace?: never;
   };
+  "/api/v1/staff/catalog/products/{id}/compatibility": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /**
+     * Accessories recorded as fitting a device
+     * @description Requires permission `catalog.view`.
+     */
+    get: operations["staffCompatibility"];
+    put?: never;
+    /**
+     * Record (and verify) that an accessory fits the device
+     * @description Requires permission `catalog.edit`.
+     */
+    post: operations["staffAddCompatibility"];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/api/v1/staff/catalog/products/{id}/compatibility/{pairId}": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    post?: never;
+    /**
+     * Remove an accessory from the device's list
+     * @description Requires permission `catalog.edit`.
+     */
+    delete: operations["staffRemoveCompatibility"];
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
   "/api/v1/staff/catalog/products/{id}/images": {
     parameters: {
       query?: never;
@@ -8668,6 +8712,23 @@ export interface components {
       updatedAt: string;
       variantName: string | null;
     };
+    Compatibility: {
+      deviceId: string;
+      deviceName: string;
+      deviceSlug: string;
+      pairs: components["schemas"]["CompatibilityPair"][] | null;
+    };
+    CompatibilityPair: {
+      accessoryId: string;
+      accessoryName: string;
+      accessorySlug: string;
+      /** @description Only active accessories are shown to shoppers */
+      accessoryStatus: string;
+      id: string;
+      /** @enum {string} */
+      source: "manual" | "attribute_rule" | "inferred";
+      verified: boolean;
+    };
     CompleteSignupRequest: {
       appVersion?: string;
       /** @enum {string} */
@@ -12910,7 +12971,7 @@ export interface components {
       /** @description Built from this shopper's own activity (home_for_you only) */
       personal: boolean;
       /** @enum {string} */
-      strategy: "model" | "popularity" | "rules" | "none";
+      strategy: "model" | "popularity" | "rules" | "compatibility" | "none";
       surface: string;
     };
     Shop: {
@@ -12959,6 +13020,9 @@ export interface components {
     StaffAddCarPhotoRequest: {
       alt?: string;
       fileId: string;
+    };
+    StaffAddCompatibilityRequest: {
+      accessorySlug: string;
     };
     StaffAddProductImageRequest: {
       alt: string;
@@ -22741,6 +22805,102 @@ export interface operations {
         content: {
           "application/json": components["schemas"]["CatalogProduct"];
         };
+      };
+      /** @description Error */
+      default: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+    };
+  };
+  staffCompatibility: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        id: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description OK */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["Compatibility"];
+        };
+      };
+      /** @description Error */
+      default: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+    };
+  };
+  staffAddCompatibility: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        id: string;
+      };
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        "application/json": components["schemas"]["StaffAddCompatibilityRequest"];
+      };
+    };
+    responses: {
+      /** @description Created */
+      201: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["Compatibility"];
+        };
+      };
+      /** @description Error */
+      default: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+    };
+  };
+  staffRemoveCompatibility: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        id: string;
+        pairId: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description No Content */
+      204: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content?: never;
       };
       /** @description Error */
       default: {

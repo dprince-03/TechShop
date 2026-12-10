@@ -259,3 +259,11 @@ where v.model_version_id = @model_version_id and v.product_id = any(@ids::uuid[]
 
 -- name: RecsSubjectOf :one
 select subject_id from personalisation.rec_subjects where user_id = @user_id;
+
+-- name: RecsCompatibleAccessories :many
+-- Verified accessories for a device, oldest pair first (catalogue team's curation order).
+select c.accessory_product_id from catalog.product_compatibility c
+join catalog.products p on p.id = c.accessory_product_id
+where c.device_product_id = @product_id and c.verified and p.status = 'active'
+order by c.created_at
+limit @max_rows;
