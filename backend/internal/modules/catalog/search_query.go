@@ -133,6 +133,7 @@ type SearchParams struct {
 	Offset     int
 	Limit      int
 	Deals      bool
+	Channel    string // retail (default) or wholesale
 }
 
 // ProductSummary is a product card.
@@ -180,8 +181,12 @@ const rankExpr = `(case when $1 = '' then 1 else ts_rank_cd(s.search_vector, web
   * (case s.stock_band when 'in' then 1.0 when 'low' then 0.9 else 0.2 end)`
 
 func (s *Service) search(ctx context.Context, p SearchParams, u Understood, fuzzy bool) (*SearchResult, error) {
-	args := []any{u.Text}
-	where := []string{"s.channel = 'retail'", "$1::text is not null"}
+	channel := p.Channel
+	if channel == "" {
+		channel = "retail"
+	}
+	args := []any{u.Text, channel}
+	where := []string{"s.channel = $2", "$1::text is not null"}
 	add := func(cond string, v any) {
 		args = append(args, v)
 		where = append(where, strings.ReplaceAll(cond, "?", fmt.Sprintf("$%d", len(args))))

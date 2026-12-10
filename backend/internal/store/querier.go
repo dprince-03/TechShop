@@ -197,6 +197,8 @@ type Querier interface {
 	CatalogCreateSuggestion(ctx context.Context, arg CatalogCreateSuggestionParams) (CatalogProductSuggestion, error)
 	CatalogCreateVariant(ctx context.Context, arg CatalogCreateVariantParams) (CatalogProductVariant, error)
 	CatalogDecideSuggestion(ctx context.Context, arg CatalogDecideSuggestionParams) (CatalogProductSuggestion, error)
+	// A product with no offers on a channel has no row there (wholesale products TechShop doesn't stock).
+	CatalogDeleteEmptySummary(ctx context.Context, arg CatalogDeleteEmptySummaryParams) error
 	CatalogDeleteOfferSummary(ctx context.Context, productID uuid.UUID) error
 	CatalogDeleteSaved(ctx context.Context, arg CatalogDeleteSavedParams) (int64, error)
 	CatalogDueStockAlerts(ctx context.Context) ([]CatalogDueStockAlertsRow, error)
@@ -239,7 +241,8 @@ type Querier interface {
 	CatalogProductIDForVariant(ctx context.Context, id uuid.UUID) (uuid.UUID, error)
 	// Read model ------------------------------------------------------------------
 	// Rebuilds the search/browse row for one product and channel from listings, stock, ratings and
-	// promotions. Called by the outbox subscriber within seconds of a change (and nightly).
+	// promotions. Called by the outbox subscriber within seconds of a change (and nightly). The
+	// wholesale channel is TechShop's own stock, so it counts first-party offers only.
 	CatalogRefreshOfferSummary(ctx context.Context, arg CatalogRefreshOfferSummaryParams) error
 	CatalogSellerListingCount(ctx context.Context, sellerID uuid.UUID) (int32, error)
 	// A shop's own listings for Seller Centre, newest first (keyset by created_at).

@@ -16901,6 +16901,17 @@ paths:
           schema:
             description: Include ranking scores
             type: boolean
+        - description: "retail (default): every seller; wholesale: TechShop's own stock and prices"
+          explode: false
+          in: query
+          name: channel
+          schema:
+            description: "retail (default): every seller; wholesale: TechShop's own stock and prices"
+            enum:
+              - retail
+              - wholesale
+              - ""
+            type: string
       responses:
         "200":
           content:
@@ -18292,6 +18303,104 @@ paths:
           required: true
           schema:
             type: string
+        - explode: false
+          in: query
+          name: q
+          schema:
+            maxLength: 120
+            type: string
+        - explode: false
+          in: query
+          name: category
+          schema:
+            type: string
+        - description: Comma-separated brand slugs
+          explode: false
+          in: query
+          name: brand
+          schema:
+            description: Comma-separated brand slugs
+            type: string
+        - description: "Comma-separated: new,uk_used,refurbished,open_box"
+          explode: false
+          in: query
+          name: condition
+          schema:
+            description: "Comma-separated: new,uk_used,refurbished,open_box"
+            type: string
+        - explode: false
+          in: query
+          name: sellerType
+          schema:
+            enum:
+              - first_party
+              - business
+              - individual
+              - ""
+            type: string
+        - description: Kobo
+          explode: false
+          in: query
+          name: minPrice
+          schema:
+            description: Kobo
+            format: int64
+            type: integer
+        - description: Kobo
+          explode: false
+          in: query
+          name: maxPrice
+          schema:
+            description: Kobo
+            format: int64
+            type: integer
+        - explode: false
+          in: query
+          name: inStock
+          schema:
+            type: boolean
+        - explode: false
+          in: query
+          name: sort
+          schema:
+            enum:
+              - relevance
+              - price_asc
+              - price_desc
+              - rating
+              - discount
+              - best_selling
+              - ""
+            type: string
+        - explode: false
+          in: query
+          name: cursor
+          schema:
+            type: string
+        - explode: false
+          in: query
+          name: limit
+          schema:
+            format: int64
+            type: integer
+        - description: Include ranking scores
+          explode: false
+          in: query
+          name: explain
+          schema:
+            description: Include ranking scores
+            type: boolean
+        - description: "retail (default): every seller; wholesale: TechShop's own stock and prices"
+          explode: false
+          in: query
+          name: channel
+          schema:
+            description: "retail (default): every seller; wholesale: TechShop's own stock and prices"
+            enum:
+              - retail
+              - wholesale
+              - ""
+            type: string
       responses:
         "200":
           content:
@@ -18639,6 +18748,17 @@ paths:
           schema:
             description: Include ranking scores
             type: boolean
+        - description: "retail (default): every seller; wholesale: TechShop's own stock and prices"
+          explode: false
+          in: query
+          name: channel
+          schema:
+            description: "retail (default): every seller; wholesale: TechShop's own stock and prices"
+            enum:
+              - retail
+              - wholesale
+              - ""
+            type: string
       responses:
         "200":
           content:
@@ -21354,6 +21474,17 @@ paths:
           schema:
             description: Include ranking scores
             type: boolean
+        - description: "retail (default): every seller; wholesale: TechShop's own stock and prices"
+          explode: false
+          in: query
+          name: channel
+          schema:
+            description: "retail (default): every seller; wholesale: TechShop's own stock and prices"
+            enum:
+              - retail
+              - wholesale
+              - ""
+            type: string
       responses:
         "200":
           content:

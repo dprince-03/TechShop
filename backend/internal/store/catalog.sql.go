@@ -376,6 +376,21 @@ func (q *Queries) CatalogDecideSuggestion(ctx context.Context, arg CatalogDecide
 	return i, err
 }
 
+const catalogDeleteEmptySummary = `-- name: CatalogDeleteEmptySummary :exec
+delete from catalog.product_offer_summary where product_id = $1 and channel = $2 and offer_count = 0
+`
+
+type CatalogDeleteEmptySummaryParams struct {
+	ProductID uuid.UUID `json:"productId"`
+	Channel   string    `json:"channel"`
+}
+
+// A product with no offers on a channel has no row there (wholesale products TechShop doesn't stock).
+func (q *Queries) CatalogDeleteEmptySummary(ctx context.Context, arg CatalogDeleteEmptySummaryParams) error {
+	_, err := q.db.Exec(ctx, catalogDeleteEmptySummary, arg.ProductID, arg.Channel)
+	return err
+}
+
 const catalogDeleteOfferSummary = `-- name: CatalogDeleteOfferSummary :exec
 delete from catalog.product_offer_summary where product_id = $1
 `
@@ -1541,6 +1556,7 @@ with recursive up as (
   join catalog.product_variants v on v.id = l.variant_id
   join sellers.sellers s on s.id = l.seller_id
   where v.product_id = $2 and l.status = 'active' and s.status = 'active'
+    and ($1::text = 'retail' or s.type = 'first_party')
 ), stock as (
   select o.id, o.seller_id, o.variant_id, o.condition, o.grade, o.price_kobo, o.compare_at_kobo, o.currency, o.fulfilled_by, o.seller_stock, o.min_order_quantity, o.handling_days, o.warranty_provider, o.warranty_months, o.condition_notes, o.battery_health_pct, o.status, o.risk_score, o.published_at, o.created_at, o.updated_at, o.seller_type, o.wh_stock, case when o.fulfilled_by = 'seller' then coalesce(o.seller_stock, 0) else o.wh_stock end as available
   from offers o
@@ -1607,7 +1623,8 @@ type CatalogRefreshOfferSummaryParams struct {
 
 // Read model ------------------------------------------------------------------
 // Rebuilds the search/browse row for one product and channel from listings, stock, ratings and
-// promotions. Called by the outbox subscriber within seconds of a change (and nightly).
+// promotions. Called by the outbox subscriber within seconds of a change (and nightly). The
+// wholesale channel is TechShop's own stock, so it counts first-party offers only.
 func (q *Queries) CatalogRefreshOfferSummary(ctx context.Context, arg CatalogRefreshOfferSummaryParams) error {
 	_, err := q.db.Exec(ctx, catalogRefreshOfferSummary, arg.Channel, arg.ProductID)
 	return err

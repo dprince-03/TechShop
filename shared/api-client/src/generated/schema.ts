@@ -14698,6 +14698,8 @@ export interface operations {
         limit?: number;
         /** @description Include ranking scores */
         explain?: boolean;
+        /** @description retail (default): every seller; wholesale: TechShop's own stock and prices */
+        channel?: "retail" | "wholesale" | "";
       };
       header?: never;
       path?: never;
@@ -16064,7 +16066,34 @@ export interface operations {
   };
   categoryProducts: {
     parameters: {
-      query?: never;
+      query?: {
+        q?: string;
+        category?: string;
+        /** @description Comma-separated brand slugs */
+        brand?: string;
+        /** @description Comma-separated: new,uk_used,refurbished,open_box */
+        condition?: string;
+        sellerType?: "first_party" | "business" | "individual" | "";
+        /** @description Kobo */
+        minPrice?: number;
+        /** @description Kobo */
+        maxPrice?: number;
+        inStock?: boolean;
+        sort?:
+          | "relevance"
+          | "price_asc"
+          | "price_desc"
+          | "rating"
+          | "discount"
+          | "best_selling"
+          | "";
+        cursor?: string;
+        limit?: number;
+        /** @description Include ranking scores */
+        explain?: boolean;
+        /** @description retail (default): every seller; wholesale: TechShop's own stock and prices */
+        channel?: "retail" | "wholesale" | "";
+      };
       header?: never;
       path: {
         slug: string;
@@ -16374,6 +16403,8 @@ export interface operations {
         limit?: number;
         /** @description Include ranking scores */
         explain?: boolean;
+        /** @description retail (default): every seller; wholesale: TechShop's own stock and prices */
+        channel?: "retail" | "wholesale" | "";
       };
       header?: never;
       path?: never;
@@ -19355,6 +19386,8 @@ export interface operations {
         limit?: number;
         /** @description Include ranking scores */
         explain?: boolean;
+        /** @description retail (default): every seller; wholesale: TechShop's own stock and prices */
+        channel?: "retail" | "wholesale" | "";
       };
       header?: never;
       path?: never;

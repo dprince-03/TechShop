@@ -272,8 +272,18 @@ func (s *Service) Refresh(ctx context.Context, productID uuid.UUID) error {
 	if p.Status != "active" {
 		return s.d.Q.CatalogDeleteOfferSummary(ctx, productID)
 	}
-	return s.d.Q.CatalogRefreshOfferSummary(ctx, store.CatalogRefreshOfferSummaryParams{ProductID: productID, Channel: "retail"})
+	for _, ch := range Channels {
+		if err := s.d.Q.CatalogRefreshOfferSummary(ctx, store.CatalogRefreshOfferSummaryParams{ProductID: productID, Channel: ch}); err != nil {
+			return err
+		}
+	}
+	// Retail keeps a row even with no offers (the product page still exists); wholesale doesn't.
+	return s.d.Q.CatalogDeleteEmptySummary(ctx, store.CatalogDeleteEmptySummaryParams{ProductID: productID, Channel: "wholesale"})
 }
+
+// Channels are the storefronts with their own search rows: the marketplace (every seller) and
+// the wholesale site (TechShop's own stock).
+var Channels = []string{"retail", "wholesale"}
 
 // RebuildAll refreshes every product (nightly safety net and the staff "reindex" action).
 func (s *Service) RebuildAll(ctx context.Context) (int, error) {

@@ -215,7 +215,8 @@ insert into catalog.product_compatibility (accessory_product_id, device_product_
 
 -- name: CatalogRefreshOfferSummary :exec
 -- Rebuilds the search/browse row for one product and channel from listings, stock, ratings and
--- promotions. Called by the outbox subscriber within seconds of a change (and nightly).
+-- promotions. Called by the outbox subscriber within seconds of a change (and nightly). The
+-- wholesale channel is TechShop's own stock, so it counts first-party offers only.
 with recursive up as (
   select c.id, c.parent_id, c.name from catalog.categories c join catalog.products p on p.category_id = c.id where p.id = @product_id
   union all
@@ -228,6 +229,7 @@ with recursive up as (
   join catalog.product_variants v on v.id = l.variant_id
   join sellers.sellers s on s.id = l.seller_id
   where v.product_id = @product_id and l.status = 'active' and s.status = 'active'
+    and (@channel::text = 'retail' or s.type = 'first_party')
 ), stock as (
   select o.*, case when o.fulfilled_by = 'seller' then coalesce(o.seller_stock, 0) else o.wh_stock end as available
   from offers o
@@ -285,6 +287,10 @@ on conflict (product_id, channel) do update set
   offer_count = excluded.offer_count, conditions = excluded.conditions, seller_types = excluded.seller_types, in_stock = excluded.in_stock,
   stock_band = excluded.stock_band, rating_avg = excluded.rating_avg, rating_count = excluded.rating_count, sales_30d = excluded.sales_30d,
   attrs = excluded.attrs, facet_keys = excluded.facet_keys, search_vector = excluded.search_vector, refreshed_at = now();
+
+-- name: CatalogDeleteEmptySummary :exec
+-- A product with no offers on a channel has no row there (wholesale products TechShop doesn't stock).
+delete from catalog.product_offer_summary where product_id = $1 and channel = $2 and offer_count = 0;
 
 -- name: CatalogDeleteOfferSummary :exec
 delete from catalog.product_offer_summary where product_id = $1;
