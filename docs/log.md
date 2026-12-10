@@ -1081,3 +1081,49 @@ Format: `### YYYY-MM-DD` heading, then one bullet per action.
   - `database/SCHEMA.md` gains the tables added after 00023 (00031, 00032, 00038, 00040, 00041, 00044, 00045). Six earlier counts are corrected: they included partition default tables. Each migration's count was measured by loading the migrations one at a time; the column now sums to the real 210 (205 plus River's 5).
   - `database.md` and `backend.md` point to `MIGRATIONS.md`; the `backend.md` milestone numbering is marked as the original plan.
 - **Status lines:** six design docs (identity, trust and safety, search and catalogue, orders and fulfilment, messaging and marketing, payments and finance) and the domain-knowledge skill said nothing was built. They now say what is built, at module level, and point to this log for details. The original plan-stage lines are kept and marked as such.
+
+## 2026-12-10 — M7 follow-ups: staff fixtures, IT role, wholesale and corporate on the API
+
+- **Commits on `feat/m7-follow-ups`:**
+  - `104262e`: staff drops `@techshop/fixtures`;
+  - `522aff9`: `it_admin` role template;
+  - `3b21e76`: `GET /trade-prices`;
+  - `348caa3`: wholesale search channel. Also fixed: category browse ignored every query parameter, because `searchIn` was an unexported embedded struct that Huma doesn't bind. It is now `SearchQuery`.
+  - `99e6d58`: cart per storefront (00047);
+  - `ad29991`: trade buyers must order for the business;
+  - `8f927d3`: wholesale front end on the API;
+  - `9b404e5`: corporate tiles.
+- **Verification:**
+  - **Backend:** the full e2e suite passes (297 s) after 00047, on a fresh stack. New e2e tests: `TestTradePrices`, `TestTradePricesNeedVerifiedBusiness`, `TestWholesaleChannel`, `TestWholesaleCart`, `TestWholesalePersonalOrderNeedsBusiness`, and `TestITTools` (`it_admin`). `golangci-lint` reports 0 issues; unit tests pass.
+  - **Wholesale:** e2e 10/10 against `next dev` and the seeded API. The new tests cover live pages (no sample data, no vendor products, 404s), tiers shown to the business buyer only, the cart needing a sign-in, refusal of a personal order, and a business checkout to Kano with the repriced total confirmed. Production build, typecheck, lint and format check pass.
+  - **Market and corporate:** typecheck and lint pass; `@techshop/api-client` unit tests pass (5/5).
+- **Found while testing:** a wholesale line of 22 failed as "sold out" with 32 in stock across two warehouses. Reservation is per warehouse; see the plan entry.
+- **Left in place:** `frontend/apps/wholesale/src/components/WholesaleCard.tsx` is now unused. Deleting it needs the owner's OK.
+- **Still to do from this request:** accessory compatibility, the recommender gaps (impression export; category and state popularity), and the line-by-line docs audit.
+
+## 2026-12-10 — M7 follow-ups, continued: compatibility, recommender gaps, docs audit
+
+- **Commits on `feat/m7-follow-ups`:**
+  - `0f49a97`, `1b1608f`: accessory compatibility API (staff list, add and verify, remove; migration 00048), and the bundle shelf leading with verified accessories;
+  - `ea15fb1`: the staff "What fits" screen;
+  - `d9b6033`: shelf request IDs, the impressions export (index 00049), category and state popularity import and serving, length limits on event fields;
+  - `d288939`: market shelf impression and click tracking, and a canonical URL on product pages;
+  - `c42f9a9`: the recommender reads impressions, trains R2 behind its gate, and sends category and state popularity;
+  - `0221cf9`: the docs audit and the plan entry.
+- **Verification:**
+  - **Backend:** the full e2e suite passes on a fresh stack (241 s). New or extended tests: `TestCompatibility` (403 for an auditor, unknown and self accessory refused, adding twice is idempotent, the product page and the bundle shelf show the pair, removal), `TestRecommenderExportsAndForYou` (a labelled list in the impressions export, with no user, visitor or request IDs in it), and `TestRecommendations` (category and state trending, falling back to site-wide for a state without a list). Unit test for the import checks on categories and states. `golangci-lint`: 0 issues.
+  - **Staff:** e2e 32/32, including the new "accessories that fit" test.
+  - **Market:** e2e 24/24, including a check that shelf links carry their request ID and the product page keeps one canonical URL.
+  - **Python:** 52 passed, 2 skipped. New tests: impressions client, R2 trained from labelled lists, per-category and per-state popularity, a failed impressions export not failing the run. ruff and mypy clean.
+  - **Typecheck:** all five web apps and both mobile apps.
+- **Docs audit method:** I updated every statement this branch made stale, then ran two mechanical checks across the design docs: every backticked repo path must exist, and every backticked env var must be read by the code. Plan-only items (mobile `shared/fixtures`, the deploy workflow) were left as plans.
+- **What the audit found and fixed:**
+  - `backend.md` §0 pointed at scaffold files that no longer exist (the fixes are done under `internal/platform/`; health is `/livez` and `/readyz`).
+  - The planned Dockerfile was in `backend/`; it is now in `infra/docker/`.
+  - `backend.md` §5.1 listed env vars that are not implemented.
+  - `recommendations.md` gave the wrong module name (`events`, really `tracking`), config names that don't exist, and a rate limit and bot filter on events that don't exist.
+  - `database.md` said the frontend runs on sample data.
+  - `orders-fulfilment.md` described splitting reservations across warehouses, which is not built.
+  - `SEED_PASSWORD` was missing from `backend/.env.example`.
+  - The generated schema docs are regenerated (49 constraint tests pass). Only the diagrams whose content changed are kept; the others differed only in embedded font bytes.
+- **Not done:** a full read of every API path the plan docs propose against the OpenAPI spec. Most of those docs are plans, so the gap list would be the roadmap itself.

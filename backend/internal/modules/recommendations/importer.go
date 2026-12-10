@@ -259,15 +259,11 @@ func (s *Service) fetchRecords(ctx context.Context, m Manifest) (resultSet, int,
 		return resultSet{}, 0, errRejected{"records stream is unreadable: " + err.Error()}
 	}
 
-	live, err := s.liveProducts(ctx, recs)
+	refs, err := s.references(ctx, recs)
 	if err != nil {
 		return resultSet{}, 0, err
 	}
-	subjects, err := s.consentingSubjects(ctx, recs)
-	if err != nil {
-		return resultSet{}, 0, err
-	}
-	set, dropped := validate(recs, live, subjects, m.TrainedAt)
+	set, dropped := validate(recs, refs, m.TrainedAt)
 	usable := set.rows() + dropped
 	if set.rows() == 0 {
 		return resultSet{}, dropped, errRejected{"no usable records"}
@@ -303,6 +299,53 @@ func (s *Service) consentingSubjects(ctx context.Context, recs []Record) (map[st
 	return out, nil
 }
 
+// refs is what a result set may point at: live products, consenting subjects, product categories
+// and Nigerian states. Rows pointing anywhere else are dropped, so the foreign keys never fail.
+type refs struct {
+	live       map[uuid.UUID]bool
+	subjects   map[string]uuid.UUID
+	categories map[uuid.UUID]bool
+	states     map[string]bool
+}
+
+func (s *Service) references(ctx context.Context, recs []Record) (refs, error) {
+	var r refs
+	var err error
+	if r.live, err = s.liveProducts(ctx, recs); err != nil {
+		return r, err
+	}
+	if r.subjects, err = s.consentingSubjects(ctx, recs); err != nil {
+		return r, err
+	}
+	var cats []uuid.UUID
+	seen := map[uuid.UUID]bool{}
+	for _, rec := range recs {
+		if rec.CategoryID != nil && !seen[*rec.CategoryID] {
+			seen[*rec.CategoryID] = true
+			cats = append(cats, *rec.CategoryID)
+		}
+	}
+	r.categories = map[uuid.UUID]bool{}
+	if len(cats) > 0 {
+		known, err := s.d.Q.RecsKnownCategories(ctx, cats)
+		if err != nil {
+			return r, err
+		}
+		for _, id := range known {
+			r.categories[id] = true
+		}
+	}
+	codes, err := s.d.Q.RecsStateCodes(ctx)
+	if err != nil {
+		return r, err
+	}
+	r.states = make(map[string]bool, len(codes))
+	for _, c := range codes {
+		r.states[c] = true
+	}
+	return r, nil
+}
+
 // liveProducts looks up which referenced products are live catalogue products.
 func (s *Service) liveProducts(ctx context.Context, recs []Record) (map[uuid.UUID]bool, error) {
 	seen := map[uuid.UUID]bool{}
@@ -331,7 +374,8 @@ func (s *Service) liveProducts(ctx context.Context, recs []Record) (map[uuid.UUI
 // validate keeps well-formed rows about live products and counts the rest. Personal candidates
 // for subjects who no longer consent are skipped without counting as invalid: that is a choice
 // the person made, not a fault in the set.
-func validate(recs []Record, live map[uuid.UUID]bool, subjects map[string]uuid.UUID, computedAt time.Time) (resultSet, int) {
+func validate(recs []Record, ref refs, computedAt time.Time) (resultSet, int) {
+	live, subjects := ref.live, ref.subjects
 	var set resultSet
 	dropped := 0
 	type nKey struct {
@@ -377,15 +421,16 @@ func validate(recs []Record, live map[uuid.UUID]bool, subjects map[string]uuid.U
 				state = *r.StateCode
 			}
 			k := pKey{r.Window, cat, state, r.Rank}
-			// Category- and state-level popularity need FK checks Go doesn't run yet: site-wide only.
-			if (r.Window != "7d" && r.Window != "30d") || r.CategoryID != nil || r.StateCode != nil ||
-				!live[r.ProductID] || !okRank(r.Rank) || !okScore(r.Score) || pSeen[k] {
+			// Site-wide, per product category or per state; a category or state Go doesn't know is dropped.
+			if (r.Window != "7d" && r.Window != "30d") || (r.CategoryID != nil && !ref.categories[cat]) ||
+				(r.StateCode != nil && !ref.states[state]) || !live[r.ProductID] || !okRank(r.Rank) || !okScore(r.Score) || pSeen[k] {
 				dropped++
 				continue
 			}
 			pSeen[k] = true
 			set.popularity = append(set.popularity, store.RecsCopyPopularityParams{
-				ComputedAt: computedAt, PopularityWindow: r.Window, ProductID: r.ProductID, Score: float32(r.Score), Rank: int16(r.Rank),
+				ComputedAt: computedAt, PopularityWindow: r.Window, CategoryID: r.CategoryID, StateCode: r.StateCode, ProductID: r.ProductID,
+				Score: float32(r.Score), Rank: int16(r.Rank),
 			})
 		case "subject_candidate":
 			k := cKey{r.SubjectID, r.Rank}

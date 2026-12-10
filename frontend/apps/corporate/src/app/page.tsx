@@ -1,10 +1,25 @@
 import Link from "next/link";
+import { connection } from "next/server";
 
-import { categories } from "@techshop/fixtures";
+import { artFor, categoryTree } from "@techshop/api-client";
 import { CategoryArt, Icon, SectionHeader } from "@techshop/ui/components";
 import { sites } from "@techshop/ui/sites";
 
+import { api } from "@/lib/api";
+
 import styles from "./page.module.css";
+
+/** Top-level catalogue categories from the API (cached five minutes); none if it's down. */
+async function topCategories() {
+  try {
+    const rows = await api().get("/api/v1/categories", {
+      init: { next: { revalidate: 300 } },
+    });
+    return categoryTree(rows ?? []);
+  } catch {
+    return [];
+  }
+}
 
 const businesses = [
   {
@@ -55,7 +70,9 @@ const principles = [
   },
 ] as const;
 
-export default function Home() {
+export default async function Home() {
+  await connection();
+  const categories = await topCategories();
   return (
     <main id="main">
       {/* ---------- Hero ---------- */}
@@ -120,14 +137,21 @@ export default function Home() {
             title="Everything tech, under one roof"
             action={{ label: "Browse the Market", href: sites.market }}
           />
-          <ul role="list" className={styles.categories}>
-            {categories.map((c) => (
-              <li key={c.slug} className={styles.category}>
-                <CategoryArt category={c.slug} size="sm" />
-                <span className={styles.categoryName}>{c.name}</span>
-              </li>
-            ))}
-          </ul>
+          {categories.length ? (
+            <ul role="list" className={styles.categories}>
+              {categories.map((c) => (
+                <li key={c.slug}>
+                  <a
+                    href={`${sites.market}/c/${c.slug}`}
+                    className={styles.category}
+                  >
+                    <CategoryArt category={artFor(c.slug)} size="sm" />
+                    <span className={styles.categoryName}>{c.name}</span>
+                  </a>
+                </li>
+              ))}
+            </ul>
+          ) : null}
         </div>
       </section>
 

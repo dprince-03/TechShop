@@ -55,6 +55,27 @@ def test_reads_catalogue_and_interactions(
     assert [r.url.path for r in seen].count("/internal/auth/token") == 2
 
 
+def test_reads_impressions() -> None:
+    row = {
+        "listId": "l1",
+        "subjectId": "s" * 32,
+        "surface": "trending",
+        "strategy": "popularity",
+        "productId": "8f1c2b8e-1c1a-4b7e-9a2e-0d5f3c1b2a11",
+        "position": 0,
+        "clicked": True,
+        "shownAt": "2026-12-01T10:00:00Z",
+        "newField": 1,
+    }
+    seen: list[httpx.Request] = []
+    with client(transport([row], seen=seen)) as c:
+        until = datetime(2026, 12, 2, tzinfo=UTC)
+        rows = list(c.impressions(until - timedelta(days=30), until))
+    assert len(rows) == 1 and rows[0].clicked and rows[0].list_id == "l1"
+    assert seen[-1].url.path == "/internal/recs/export/impressions"
+    assert seen[-1].url.params["until"] == "2026-12-02T00:00:00Z"
+
+
 def test_cut_short_export_is_an_error(
     raw: tuple[list[dict[str, Any]], list[dict[str, Any]]],
 ) -> None:

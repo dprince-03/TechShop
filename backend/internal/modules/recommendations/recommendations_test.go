@@ -14,7 +14,8 @@ import (
 func TestValidateDropsBadRows(t *testing.T) {
 	a, b, c, gone := uuid.New(), uuid.New(), uuid.New(), uuid.New()
 	live := map[uuid.UUID]bool{a: true, b: true, c: true}
-	cat := uuid.New()
+	cat, other := uuid.New(), uuid.New()
+	lagos, nowhere := "LA", "ZZ"
 	recs := []Record{
 		{Type: "item_neighbour", Kind: "similar", ProductID: a, NeighbourProductID: b, Score: 0.9, Rank: 1},
 		{Type: "item_neighbour", Kind: "similar", ProductID: a, NeighbourProductID: c, Score: 0.8, Rank: 1},        // duplicate rank
@@ -24,14 +25,21 @@ func TestValidateDropsBadRows(t *testing.T) {
 		{Type: "item_neighbour", Kind: "similar", ProductID: b, NeighbourProductID: a, Score: math.NaN(), Rank: 1}, // NaN
 		{Type: "item_neighbour", Kind: "bought_together", ProductID: b, NeighbourProductID: c, Score: 2, Rank: 1},
 		{Type: "popularity", Window: "7d", ProductID: c, Score: 10, Rank: 1},
-		{Type: "popularity", Window: "7d", ProductID: b, Score: 9, Rank: 0},                   // rank 0
-		{Type: "popularity", Window: "7d", CategoryID: &cat, ProductID: b, Score: 9, Rank: 1}, // category-level not yet
+		{Type: "popularity", Window: "7d", ProductID: b, Score: 9, Rank: 0},                      // rank 0
+		{Type: "popularity", Window: "7d", CategoryID: &cat, ProductID: b, Score: 9, Rank: 1},    // known category
+		{Type: "popularity", Window: "7d", CategoryID: &other, ProductID: b, Score: 9, Rank: 1},  // unknown category
+		{Type: "popularity", Window: "7d", StateCode: &lagos, ProductID: b, Score: 9, Rank: 1},   // known state
+		{Type: "popularity", Window: "7d", StateCode: &nowhere, ProductID: b, Score: 9, Rank: 1}, // unknown state
 		{Type: "ranker_model"}, // not used yet: skipped, not counted
 	}
-	set, dropped := validate(recs, live, nil, time.Now())
+	ref := refs{live: live, categories: map[uuid.UUID]bool{cat: true}, states: map[string]bool{"LA": true}}
+	set, dropped := validate(recs, ref, time.Now())
 	n, p := set.neighbours, set.popularity
-	if len(n) != 2 || len(p) != 1 || dropped != 7 {
-		t.Fatalf("neighbours %d popularity %d dropped %d; want 2, 1, 7", len(n), len(p), dropped)
+	if len(n) != 2 || len(p) != 3 || dropped != 8 {
+		t.Fatalf("neighbours %d popularity %d dropped %d; want 2, 3, 8", len(n), len(p), dropped)
+	}
+	if p[1].CategoryID == nil || *p[1].CategoryID != cat || p[2].StateCode == nil || *p[2].StateCode != "LA" {
+		t.Fatalf("category and state rows should keep their keys: %+v", p[1:])
 	}
 	if n[1].Kind != "bought_together" || n[1].Rank != 1 {
 		t.Fatalf("second neighbour: %+v", n[1])
@@ -55,7 +63,7 @@ func TestValidatePersonalCandidatesAndVectors(t *testing.T) {
 		{Type: "item_vector", ProductID: b, Vector: vec(4)},  // too short
 		{Type: "item_vector", ProductID: a, Vector: vec(16)}, // duplicate product
 	}
-	set, dropped := validate(recs, live, subjects, time.Now())
+	set, dropped := validate(recs, refs{live: live, subjects: subjects}, time.Now())
 	if len(set.candidates) != 1 || set.candidates[0].UserID != user || len(set.vectors) != 1 || dropped != 6 {
 		t.Fatalf("candidates %d vectors %d dropped %d; want 1, 1, 6", len(set.candidates), len(set.vectors), dropped)
 	}

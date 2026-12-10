@@ -52,7 +52,9 @@ type Image struct {
 	Position int32  `json:"position"`
 }
 
-type searchIn struct {
+// SearchQuery is the query string shared by search, category browse, deals and best sellers.
+// Exported so the category route can embed it: Huma only binds exported fields.
+type SearchQuery struct {
 	Q          string `query:"q" maxLength:"120"`
 	Category   string `query:"category"`
 	Brand      string `query:"brand" doc:"Comma-separated brand slugs"`
@@ -65,6 +67,7 @@ type searchIn struct {
 	Cursor     string `query:"cursor"`
 	Limit      int    `query:"limit"`
 	Explain    bool   `query:"explain" doc:"Include ranking scores"`
+	Channel    string `query:"channel" enum:"retail,wholesale," doc:"retail (default): every seller; wholesale: TechShop's own stock and prices"`
 }
 
 type searchOut struct {

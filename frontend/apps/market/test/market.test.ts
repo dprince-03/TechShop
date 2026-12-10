@@ -76,6 +76,22 @@ describe("catalogue pages", () => {
     );
   });
 
+  test("shelf links carry their shelf, and the product page keeps one canonical URL", async () => {
+    const home = await browser().get("/");
+    const link =
+      /href="(\/p\/[a-z0-9-]+\?rec=[0-9a-f-]{36}&amp;from=trending&amp;pos=0)"/.exec(
+        home.html,
+      )?.[1];
+    assert.ok(link, "trending cards should link with the shelf's request id");
+    const page = await browser().get(link.replaceAll("&amp;", "&"));
+    assert.equal(page.status, 200);
+    const slug = /^\/p\/([a-z0-9-]+)/.exec(link)![1];
+    assert.match(
+      page.html,
+      new RegExp(`rel="canonical" href="[^"]*/p/${slug}"`),
+    );
+  });
+
   test("category, subcategory, search with filters, deals, best sellers", async () => {
     const b = browser();
     for (const p of [

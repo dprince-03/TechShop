@@ -1,6 +1,8 @@
 package recommendations
 
 import (
+	"time"
+
 	"context"
 	"errors"
 	"math"
@@ -26,7 +28,9 @@ const (
 	StrategyModel      = "model"      // the recommender's imported results
 	StrategyPopularity = "popularity" // the recommender's imported popularity
 	StrategyRules      = "rules"      // Go's own SQL rules
-	StrategyNone       = "none"       // nothing to show; the client hides the shelf
+	// StrategyCompatibility: the shelf leads with accessories the catalogue team verified as fitting.
+	StrategyCompatibility = "compatibility"
+	StrategyNone          = "none" // nothing to show; the client hides the shelf
 )
 
 const (
@@ -37,10 +41,13 @@ const (
 
 // Shelf is one recommendation row.
 type Shelf struct {
-	Surface  string                   `json:"surface"`
-	Strategy string                   `json:"strategy" enum:"model,popularity,rules,none"`
-	Personal bool                     `json:"personal" doc:"Built from this shopper's own activity (home_for_you only)"`
-	Items    []catalog.ProductSummary `json:"items"`
+	Surface  string `json:"surface"`
+	Strategy string `json:"strategy" enum:"model,popularity,rules,compatibility,none"`
+	Personal bool   `json:"personal" doc:"Built from this shopper's own activity (home_for_you only)"`
+	// RequestID ties the shelf's rec_impression and rec_click events together, so the ranker can
+	// learn which shown products were opened (exported as labelled lists).
+	RequestID string                   `json:"requestId,omitempty" doc:"Send with this shelf's rec_impression and rec_click events"`
+	Items     []catalog.ProductSummary `json:"items"`
 }
 
 // ShelfQuery asks for one shelf.
@@ -48,6 +55,7 @@ type ShelfQuery struct {
 	Surface  string
 	Product  string     // anchor product slug, for product-page shelves
 	Category string     // optional category slug, for trending
+	State    string     // optional delivery state code, for trending (site-wide only)
 	UserID   *uuid.UUID // signed-in shopper, if any (home_for_you)
 	Limit    int
 }
@@ -130,7 +138,14 @@ func (s *Service) Shelf(ctx context.Context, in ShelfQuery) (Shelf, error) {
 	}
 
 	ids := s.rerank(ctx, in.Surface, anchor, who, dedupe(primary, fallback))
-	ids = dedupe(pins, ids)
+	// Verified accessories lead the bundle shelf: they are known to fit (docs/plan.md 2026-12-10).
+	var fits []uuid.UUID
+	if in.Surface == SurfaceBundle {
+		if fits, err = s.d.Q.RecsCompatibleAccessories(ctx, store.RecsCompatibleAccessoriesParams{ProductID: anchor, MaxRows: int32(limit)}); err != nil {
+			return out, err
+		}
+	}
+	ids = dedupe(pins, fits, ids)
 	rows, err := s.d.Q.RecsSummaries(ctx, ids)
 	if err != nil {
 		return out, err
@@ -141,9 +156,33 @@ func (s *Service) Shelf(ctx context.Context, in ShelfQuery) (Shelf, error) {
 	}
 	out.Items = pick(ids, cards, blocked, pinSet(pins), limit)
 	if len(out.Items) > 0 {
-		out.Strategy = strategy
+		out.Strategy, out.RequestID = strategy, uuid.NewString()
+		if leadsWithAny(out.Items, fits) {
+			out.Strategy = StrategyCompatibility
+		}
 	}
 	return out, nil
+}
+
+// trending reads imported popularity: the category's own list for a category shelf, else the
+// shopper's state, then site-wide. Each falls through when the recommender had too little data
+// for it (it only sends lists with enough activity behind them).
+func (s *Service) trending(ctx context.Context, in ShelfQuery, freshAfter time.Time, want int32) ([]uuid.UUID, string, error) {
+	q := store.RecsImportedPopularityParams{FreshAfter: freshAfter, MaxRows: want}
+	if in.Category != "" {
+		q.CategorySlug = &in.Category
+		ids, err := s.d.Q.RecsImportedPopularity(ctx, q)
+		return ids, StrategyPopularity, err
+	}
+	if in.State != "" {
+		q.StateCode = &in.State
+		if ids, err := s.d.Q.RecsImportedPopularity(ctx, q); err != nil || len(ids) > 0 {
+			return ids, StrategyPopularity, err
+		}
+		q.StateCode = nil
+	}
+	ids, err := s.d.Q.RecsImportedPopularity(ctx, q)
+	return ids, StrategyPopularity, err
 }
 
 // primary returns candidates from the recommender's results while they are fresh.
@@ -162,11 +201,7 @@ func (s *Service) primary(ctx context.Context, in ShelfQuery, anchor *uuid.UUID,
 		ids, err := s.d.Q.RecsSubjectCandidates(ctx, store.RecsSubjectCandidatesParams{ModelVersionID: v, UserID: who.user, MaxRows: want})
 		return ids, StrategyModel, err
 	case SurfaceTrending:
-		if in.Category != "" {
-			return nil, "", nil // imported popularity is site-wide for now; category trending is Go's
-		}
-		ids, err := s.d.Q.RecsImportedPopularity(ctx, store.RecsImportedPopularityParams{FreshAfter: freshAfter, MaxRows: want})
-		return ids, StrategyPopularity, err
+		return s.trending(ctx, in, freshAfter, want)
 	case SurfaceSimilar, SurfaceBundle:
 		v, ok, err := s.freshVersion(ctx)
 		if err != nil || !ok {
@@ -411,4 +446,19 @@ func summary(r store.RecsSummariesRow) catalog.ProductSummary {
 		p.RatingAvg = &avg
 	}
 	return p
+}
+
+// leadsWithAny reports whether the shelf contains any of the given products (here: verified
+// accessories, which sort first, so their presence means the shelf leads with them).
+func leadsWithAny(items []catalog.ProductSummary, ids []uuid.UUID) bool {
+	want := make(map[uuid.UUID]bool, len(ids))
+	for _, id := range ids {
+		want[id] = true
+	}
+	for _, it := range items {
+		if want[it.ID] {
+			return true
+		}
+	}
+	return false
 }

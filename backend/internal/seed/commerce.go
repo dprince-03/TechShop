@@ -255,13 +255,19 @@ func seedCommerce(ctx context.Context, d *kit.Deps, out *Output,
 					return err
 				}
 			}
+			// Trade tiers only on TechShop's own listings: the wholesale site sells its own stock
+			// (docs/plan.md, "Wholesale & retail site serves both").
 			for _, t := range tiers[p.Slug] {
+				if fulfilled != "techshop" {
+					break
+				}
 				if err := tx.Q.CatalogInsertTier(ctx, store.CatalogInsertTierParams{ListingID: l.ID, MinQuantity: t.MinQuantity, UnitPriceKobo: t.UnitPrice.Amount}); err != nil {
 					return err
 				}
 			}
 			if len(tiers[p.Slug]) > 0 && fulfilled == "techshop" && out.Extra["tierListingId"] == "" {
 				out.Extra["tierListingId"] = l.ID.String()
+				out.Extra["tierProductSlug"] = p.Slug
 			}
 			if fulfilled == "techshop" {
 				qty := int32(30)

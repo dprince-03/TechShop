@@ -59,9 +59,10 @@ func (s *Service) Routes(r *kit.Routes) {
 			Surface  string `query:"surface" required:"true" enum:"home_for_you,trending,pdp_similar,pdp_bundle"`
 			Product  string `query:"product" maxLength:"200" doc:"Anchor product slug (product-page shelves)"`
 			Category string `query:"category" maxLength:"200" doc:"Category slug (trending only)"`
+			State    string `query:"state" pattern:"^[A-Z]{2}$" doc:"Delivery state code, e.g. LA (trending only; ignored with a category)"`
 			Limit    int    `query:"limit" minimum:"1" maximum:"12" default:"8"`
 		}) (*struct{ Body Shelf }, error) {
-			q := ShelfQuery{Surface: in.Surface, Product: in.Product, Category: in.Category, Limit: in.Limit}
+			q := ShelfQuery{Surface: in.Surface, Product: in.Product, Category: in.Category, State: in.State, Limit: in.Limit}
 			if p := httpx.PrincipalFrom(ctx); p != nil {
 				q.UserID = &p.UserID // personal only with consent; checked in Shelf
 			}

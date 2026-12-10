@@ -187,7 +187,7 @@ type Querier interface {
 	CarsVerifyDocument(ctx context.Context, arg CarsVerifyDocumentParams) (CarsCarDocument, error)
 	CarsViewingForUpdate(ctx context.Context, id uuid.UUID) (CarsViewingForUpdateRow, error)
 	CarsViewings(ctx context.Context, arg CarsViewingsParams) ([]CarsViewingsRow, error)
-	CatalogAddCompatibility(ctx context.Context, arg CatalogAddCompatibilityParams) error
+	CatalogAddCompatibility(ctx context.Context, arg CatalogAddCompatibilityParams) (uuid.UUID, error)
 	CatalogAddImage(ctx context.Context, arg CatalogAddImageParams) (CatalogProductImage, error)
 	CatalogAddStockAlert(ctx context.Context, arg CatalogAddStockAlertParams) error
 	CatalogAllProductIDs(ctx context.Context) ([]uuid.UUID, error)
@@ -197,6 +197,9 @@ type Querier interface {
 	CatalogCreateSuggestion(ctx context.Context, arg CatalogCreateSuggestionParams) (CatalogProductSuggestion, error)
 	CatalogCreateVariant(ctx context.Context, arg CatalogCreateVariantParams) (CatalogProductVariant, error)
 	CatalogDecideSuggestion(ctx context.Context, arg CatalogDecideSuggestionParams) (CatalogProductSuggestion, error)
+	CatalogDeleteCompatibility(ctx context.Context, arg CatalogDeleteCompatibilityParams) (int64, error)
+	// A product with no offers on a channel has no row there (wholesale products TechShop doesn't stock).
+	CatalogDeleteEmptySummary(ctx context.Context, arg CatalogDeleteEmptySummaryParams) error
 	CatalogDeleteOfferSummary(ctx context.Context, productID uuid.UUID) error
 	CatalogDeleteSaved(ctx context.Context, arg CatalogDeleteSavedParams) (int64, error)
 	CatalogDueStockAlerts(ctx context.Context) ([]CatalogDueStockAlertsRow, error)
@@ -216,6 +219,7 @@ type Querier interface {
 	// Catalogue queries (docs/search-catalogue.md). Search itself is the documented dynamic
 	// query in internal/modules/catalog/search_query.go.
 	CatalogListCategories(ctx context.Context) ([]CatalogCategory, error)
+	// Shoppers only see verified pairs: a wrong "fits your device" costs a return.
 	CatalogListCompatible(ctx context.Context, deviceProductID *uuid.UUID) ([]CatalogListCompatibleRow, error)
 	CatalogListImages(ctx context.Context, productID uuid.UUID) ([]CatalogListImagesRow, error)
 	CatalogListListingReviews(ctx context.Context, listingID uuid.UUID) ([]CatalogListingReview, error)
@@ -239,7 +243,8 @@ type Querier interface {
 	CatalogProductIDForVariant(ctx context.Context, id uuid.UUID) (uuid.UUID, error)
 	// Read model ------------------------------------------------------------------
 	// Rebuilds the search/browse row for one product and channel from listings, stock, ratings and
-	// promotions. Called by the outbox subscriber within seconds of a change (and nightly).
+	// promotions. Called by the outbox subscriber within seconds of a change (and nightly). The
+	// wholesale channel is TechShop's own stock, so it counts first-party offers only.
 	CatalogRefreshOfferSummary(ctx context.Context, arg CatalogRefreshOfferSummaryParams) error
 	CatalogSellerListingCount(ctx context.Context, sellerID uuid.UUID) (int32, error)
 	// A shop's own listings for Seller Centre, newest first (keyset by created_at).
@@ -249,6 +254,7 @@ type Querier interface {
 	CatalogSetAttributeValue(ctx context.Context, arg CatalogSetAttributeValueParams) error
 	CatalogSetListingStatus(ctx context.Context, arg CatalogSetListingStatusParams) (CatalogListing, error)
 	CatalogSetListingStock(ctx context.Context, arg CatalogSetListingStockParams) (CatalogListing, error)
+	CatalogStaffCompatibility(ctx context.Context, deviceProductID *uuid.UUID) ([]CatalogStaffCompatibilityRow, error)
 	CatalogSuggestCategories(ctx context.Context, dollar_1 *string) ([]CatalogSuggestCategoriesRow, error)
 	CatalogSuggestProducts(ctx context.Context, prefix *string) ([]CatalogSuggestProductsRow, error)
 	CatalogSuggestQueries(ctx context.Context, prefix string) ([]string, error)
@@ -837,6 +843,8 @@ type Querier interface {
 	// Which of these ids are live catalogue products (not vehicles, not archived).
 	RecsCatalogueProducts(ctx context.Context, ids []uuid.UUID) ([]uuid.UUID, error)
 	RecsClearPopularity(ctx context.Context) error
+	// Verified accessories for a device, oldest pair first (catalogue team's curation order).
+	RecsCompatibleAccessories(ctx context.Context, arg RecsCompatibleAccessoriesParams) ([]uuid.UUID, error)
 	RecsCopyItemVectors(ctx context.Context, arg []RecsCopyItemVectorsParams) (int64, error)
 	RecsCopyNeighbours(ctx context.Context, arg []RecsCopyNeighboursParams) (int64, error)
 	RecsCopyPopularity(ctx context.Context, arg []RecsCopyPopularityParams) (int64, error)
@@ -847,14 +855,22 @@ type Querier interface {
 	// One page of product events after a cursor. person_id is the signed-in user (directly or through
 	// the identity link) and personal says whether their latest personalisation consent is granted.
 	RecsExportEvents(ctx context.Context, arg RecsExportEventsParams) ([]RecsExportEventsRow, error)
+	// One page of shelf impressions after a cursor, for training the ranker: only signed-in shoppers
+	// whose latest personalisation consent is granted (the ranker learns per person). clicked says
+	// whether the same visitor opened that product from that same shelf response.
+	RecsExportImpressions(ctx context.Context, arg RecsExportImpressionsParams) ([]RecsExportImpressionsRow, error)
 	// One page of paid orders (by order id) with their catalogue lines and the buyer's
 	// personalisation consent. Every order in the page returns at least one row (product_id nil when
 	// it has no catalogue lines, e.g. a car), so the caller's cursor always moves on.
 	RecsExportOrderLines(ctx context.Context, arg RecsExportOrderLinesParams) ([]RecsExportOrderLinesRow, error)
 	RecsFinishRun(ctx context.Context, arg RecsFinishRunParams) error
+	// Imported 7-day popularity: site-wide when neither filter is given, else for that category (by
+	// slug) or that state. An unknown slug or state returns nothing, so the caller falls back.
 	RecsImportedPopularity(ctx context.Context, arg RecsImportedPopularityParams) ([]uuid.UUID, error)
 	RecsInsertVersion(ctx context.Context, arg RecsInsertVersionParams) (uuid.UUID, error)
 	RecsItemVectors(ctx context.Context, arg RecsItemVectorsParams) ([]RecsItemVectorsRow, error)
+	// Which of these ids are product categories (imported category popularity refers to them).
+	RecsKnownCategories(ctx context.Context, ids []uuid.UUID) ([]uuid.UUID, error)
 	RecsNeighbours(ctx context.Context, arg RecsNeighboursParams) ([]uuid.UUID, error)
 	// Active staff pins and blocks for a shelf (anchor-specific ones and shelf-wide ones).
 	RecsOverrides(ctx context.Context, arg RecsOverridesParams) ([]RecsOverridesRow, error)
@@ -874,6 +890,7 @@ type Querier interface {
 	RecsSimilarRules(ctx context.Context, arg RecsSimilarRulesParams) ([]uuid.UUID, error)
 	// Imports ---------------------------------------------------------------------------------
 	RecsStartRun(ctx context.Context) (uuid.UUID, error)
+	RecsStateCodes(ctx context.Context) ([]string, error)
 	RecsSubjectCandidates(ctx context.Context, arg RecsSubjectCandidatesParams) ([]uuid.UUID, error)
 	RecsSubjectOf(ctx context.Context, userID uuid.UUID) (string, error)
 	RecsSummaries(ctx context.Context, ids []uuid.UUID) ([]RecsSummariesRow, error)
@@ -981,7 +998,7 @@ type Querier interface {
 	SalesGetOrderForUpdate(ctx context.Context, id uuid.UUID) (SalesOrder, error)
 	SalesGetSellerFulfilment(ctx context.Context, arg SalesGetSellerFulfilmentParams) (SalesGetSellerFulfilmentRow, error)
 	// Sales: carts, orders, fulfilments, lines, status history (docs/orders-fulfilment.md §2).
-	SalesGetUserCart(ctx context.Context, userID *uuid.UUID) (SalesCart, error)
+	SalesGetUserCart(ctx context.Context, arg SalesGetUserCartParams) (SalesCart, error)
 	SalesInsertHistory(ctx context.Context, arg SalesInsertHistoryParams) error
 	SalesLineReservations(ctx context.Context, orderLineID uuid.UUID) ([]InventoryStockReservation, error)
 	SalesListCustomerOrders(ctx context.Context, arg SalesListCustomerOrdersParams) ([]SalesOrder, error)
@@ -1022,6 +1039,8 @@ type Querier interface {
 	// Best wholesale tier unit price for a quantity (null when no tier applies).
 	SalesTierPrice(ctx context.Context, arg SalesTierPriceParams) (int64, error)
 	SalesTouchCart(ctx context.Context, id uuid.UUID) error
+	// Quantity price breaks for active listings, for showing trade prices to business buyers.
+	SalesTradeTiers(ctx context.Context, listingIds []uuid.UUID) ([]SalesTradeTiersRow, error)
 	SalesUnpaidExpiredOrders(ctx context.Context) ([]SalesOrder, error)
 	SalesUpsertCartItem(ctx context.Context, arg SalesUpsertCartItemParams) (SalesCartItem, error)
 	SearchActivePins(ctx context.Context, queryNorm string) ([]SearchSearchPin, error)

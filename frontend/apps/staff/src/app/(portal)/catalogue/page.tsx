@@ -121,6 +121,14 @@ async function Products({ q, cursor }: { q?: string; cursor?: string }) {
         columns={[
           { label: "Product", cell: (p) => p.name },
           { label: "Brand", cell: (p) => p.brandName ?? "—" },
+          {
+            label: "Accessories",
+            cell: (p) => (
+              <Link href={`/catalogue/${p.id}/fits`} className="link">
+                What fits
+              </Link>
+            ),
+          },
           { label: "Offers", cell: (p) => p.offerCount, numeric: true },
           {
             label: "Stock",

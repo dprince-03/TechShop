@@ -75,6 +75,8 @@ Permissions follow the pattern `module.action` (`orders.read`, `orders.refund`, 
 | Admin console (`roles`, `staff_roles`, `audit_log`) | RWA | — | — | — | — | — | — | — | — | — | — | R |
 | IT tools (`feature_flags`) | RWA | — | — | — | — | — | — | — | — | — | — | — |
 
+**As built:** the role templates the API ships are in `backend/internal/platform/rbac/permissions.go`. Beyond this proposal there is an **IT administrator** (`it_admin`: `it.flags` and `recs.manage`, so feature flags and the recommender, with no admin console access). Accessory compatibility (which accessory fits which device) is catalogue work: viewing needs `catalog.view`, adding or removing needs `catalog.edit`.
+
 **Safeguards regardless of role:**
 - **Separation of duties:** whoever approves a refund (`refunds.approved_by`) or a KYC decision can't also be the one who requested it. The API enforces this.
 - **Sensitive reads are audited:** decrypted NIN or bank numbers and full customer exports are written to `audit_log`.

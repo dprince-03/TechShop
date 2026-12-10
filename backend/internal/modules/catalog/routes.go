@@ -74,7 +74,7 @@ func splitCSV(s string) []string {
 	return out
 }
 
-func (s *Service) runSearch(ctx context.Context, in *searchIn, deals bool, forced string) (*searchOut, error) {
+func (s *Service) runSearch(ctx context.Context, in *SearchQuery, deals bool, forced string) (*searchOut, error) {
 	start := time.Now()
 	var cur struct{ Offset int }
 	if err := s.d.Cursors.Decode(in.Cursor, &cur); err != nil {
@@ -89,7 +89,11 @@ func (s *Service) runSearch(ctx context.Context, in *searchIn, deals bool, force
 		}
 	}
 	p := SearchParams{Q: in.Q, Category: in.Category, Brands: splitCSV(in.Brand), Conditions: splitCSV(in.Condition), SellerType: in.SellerType,
-		MinPrice: in.MinPrice, MaxPrice: in.MaxPrice, InStock: in.InStock, Sort: in.Sort, Offset: cur.Offset, Limit: httpx.Limit(in.Limit), Deals: deals}
+		MinPrice: in.MinPrice, MaxPrice: in.MaxPrice, InStock: in.InStock, Sort: in.Sort, Offset: cur.Offset, Limit: httpx.Limit(in.Limit), Deals: deals,
+		Channel: in.Channel}
+	if p.Channel == "" {
+		p.Channel = "retail"
+	}
 	if forced != "" {
 		p.Sort = forced
 	}
@@ -134,7 +138,7 @@ func (s *Service) runSearch(ctx context.Context, in *searchIn, deals bool, force
 		if res.DidYouMean != "" {
 			corrected = &res.DidYouMean
 		}
-		_ = s.d.Q.SearchLogQuery(ctx, store.SearchLogQueryParams{UserID: user, QueryNorm: qNorm, Filters: filters, ResultsCount: int32(res.Total), CorrectedTo: corrected, LatencyMs: &lat, Channel: "retail"})
+		_ = s.d.Q.SearchLogQuery(ctx, store.SearchLogQueryParams{UserID: user, QueryNorm: qNorm, Filters: filters, ResultsCount: int32(res.Total), CorrectedTo: corrected, LatencyMs: &lat, Channel: p.Channel})
 	}
 	return out, nil
 }
@@ -155,21 +159,21 @@ func (s *Service) Routes(r *kit.Routes) {
 			return &struct{ Body []store.CatalogBrand }{rows}, err
 		})
 	httpx.Register(g, pub(httpx.Op{ID: "search", Method: http.MethodGet, Path: "/api/v1/search", Summary: "Search with synonyms, price intents, typo fallback and facets"}),
-		func(ctx context.Context, in *searchIn) (*searchOut, error) { return s.runSearch(ctx, in, false, "") })
+		func(ctx context.Context, in *SearchQuery) (*searchOut, error) { return s.runSearch(ctx, in, false, "") })
 	httpx.Register(g, pub(httpx.Op{ID: "categoryProducts", Method: http.MethodGet, Path: "/api/v1/categories/{slug}/products", Summary: "Products in a category (same engine as search)"}),
 		func(ctx context.Context, in *struct {
 			Slug string `path:"slug"`
-			searchIn
+			SearchQuery
 		}) (*searchOut, error) {
 			in.Category = in.Slug
-			return s.runSearch(ctx, &in.searchIn, false, "")
+			return s.runSearch(ctx, &in.SearchQuery, false, "")
 		})
 	httpx.Register(g, pub(httpx.Op{ID: "deals", Method: http.MethodGet, Path: "/api/v1/deals", Summary: "Discounted products, biggest discount first"}),
-		func(ctx context.Context, in *searchIn) (*searchOut, error) {
+		func(ctx context.Context, in *SearchQuery) (*searchOut, error) {
 			return s.runSearch(ctx, in, true, "discount")
 		})
 	httpx.Register(g, pub(httpx.Op{ID: "bestSellers", Method: http.MethodGet, Path: "/api/v1/best-sellers", Summary: "Best sellers (last 30 days)"}),
-		func(ctx context.Context, in *searchIn) (*searchOut, error) {
+		func(ctx context.Context, in *SearchQuery) (*searchOut, error) {
 			return s.runSearch(ctx, in, false, "best_selling")
 		})
 
@@ -386,6 +390,7 @@ func Slugify(s string) string { return slugify(s) }
 
 func (s *Service) staffRoutes(g *httpx.Guard) {
 	st := func(op httpx.Op) httpx.Op { op.Tag = "Staff · Catalogue"; op.Auth = staff; return op }
+	s.compatibilityRoutes(g, st)
 
 	httpx.Register(g, st(httpx.Op{ID: "staffCreateCategory", Method: http.MethodPost, Path: "/api/v1/staff/catalog/categories", Perm: "catalog.edit", Status: 201, Summary: "Create or update a category"}),
 		func(ctx context.Context, in *struct {

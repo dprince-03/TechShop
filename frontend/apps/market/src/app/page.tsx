@@ -15,7 +15,13 @@ import { CarCard } from "@/features/cars/components/CarCard";
 import { getCategories, listProducts } from "@/features/catalogue/api";
 import { artFor, toCard } from "@/features/catalogue/mappers";
 import type { ListingQuery } from "@/features/catalogue/query";
-import { forYou, shelf } from "@/features/recommendations/api";
+import {
+  forYou,
+  recHref,
+  shelf,
+  shelfIds,
+} from "@/features/recommendations/api";
+import { TrackShelf } from "@/features/recommendations/TrackShelf";
 
 import styles from "./page.module.css";
 
@@ -253,7 +259,7 @@ export default async function Home() {
       ) : null}
 
       {/* ---------- Picked for you (signed in, with permission for suggestions) ---------- */}
-      {picked.length ? (
+      {picked.items.length ? (
         <section className="section" aria-labelledby="for-you-title">
           <div className="container container--wide">
             <SectionHeader
@@ -263,18 +269,19 @@ export default async function Home() {
               action={{ label: "Privacy choices", href: "/privacy-choices" }}
             />
             <ul role="list" className="grid grid--catalog">
-              {picked.map((p) => (
+              {picked.items.map((p, i) => (
                 <li key={p.id}>
-                  <ProductCard product={p} href={productHref(p.slug)} />
+                  <ProductCard product={p} href={recHref(picked, p.slug, i)} />
                 </li>
               ))}
             </ul>
+            <TrackShelf {...shelfIds(picked)} />
           </div>
         </section>
       ) : null}
 
       {/* ---------- Trending (recommendations; falls back to best sellers) ---------- */}
-      {trending.length ? (
+      {trending.items.length ? (
         <section className="section" aria-labelledby="best-title">
           <div className="container container--wide">
             <SectionHeader
@@ -283,12 +290,16 @@ export default async function Home() {
               action={{ label: "See best sellers", href: "/best-sellers" }}
             />
             <ul role="list" className="grid grid--catalog">
-              {trending.map((p) => (
+              {trending.items.map((p, i) => (
                 <li key={p.id}>
-                  <ProductCard product={p} href={productHref(p.slug)} />
+                  <ProductCard
+                    product={p}
+                    href={recHref(trending, p.slug, i)}
+                  />
                 </li>
               ))}
             </ul>
+            <TrackShelf {...shelfIds(trending)} />
           </div>
         </section>
       ) : null}

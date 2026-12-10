@@ -23,15 +23,15 @@ import (
 type Event struct {
 	Type         string          `json:"type" enum:"product_view,list_impression,rec_impression,rec_click,search,search_click,add_to_cart,remove_from_cart,save,unsave,begin_checkout,purchase,car_view,car_enquiry,share"`
 	OccurredAt   time.Time       `json:"occurredAt"`
-	Surface      string          `json:"surface,omitempty"`
+	Surface      string          `json:"surface,omitempty" maxLength:"40"`
 	ProductID    *uuid.UUID      `json:"productId,omitempty"`
 	ListingID    *uuid.UUID      `json:"listingId,omitempty"`
 	CategoryID   *uuid.UUID      `json:"categoryId,omitempty"`
 	Query        string          `json:"query,omitempty" maxLength:"120"`
 	ResultsCount *int32          `json:"resultsCount,omitempty"`
 	Position     *int16          `json:"position,omitempty"`
-	RecRequestID string          `json:"recRequestId,omitempty"`
-	Strategy     string          `json:"strategy,omitempty"`
+	RecRequestID string          `json:"recRequestId,omitempty" maxLength:"64"`
+	Strategy     string          `json:"strategy,omitempty" maxLength:"20"`
 	Properties   json.RawMessage `json:"properties,omitempty"`
 }
 

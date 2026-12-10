@@ -1098,3 +1098,39 @@ Sources: [Legit.ng on verifying ownership via FRSC](https://www.legit.ng/people/
 
 - **River:** the `river` schema holds the job-queue library's own tables, so it is exempt from the "every table has a `[domain]` comment" check and left out of the domain ERD. Commenting a library's tables from our migrations would couple us to its internals.
 - **The missing foreign-key index** on `b2b.businesses.state_code` is added by `00046`. Migration 00038 is merged and is not edited.
+
+## 2026-12-10 — M7 follow-ups (owner: "do all except the legal review")
+
+- **IT administrator role.** The owner asked for it, which supersedes the earlier note that it was left to them. Template `it_admin` holds `it.flags` and `recs.manage` only. It can reach the IT screens but not the admin screens.
+- **The wholesale site sells TechShop's own stock only.** Sources: "Wholesale & retail site serves both" (this file) and `database.md` (the wholesale storefront is TechShop's shopfront).
+  - The search read model gains a `wholesale` channel built only from first-party offers. A product with no TechShop offer has no wholesale row.
+  - Search and category browse take `channel`, defaulting to `retail`.
+  - Trade tiers are seeded on first-party listings only.
+- **One cart per storefront** (migration 00047, `sales.carts.channel`: `market` or `wholesale`). One shared cart would let marketplace items into business orders. A wholesale cart line from another seller is flagged `not_on_wholesale` and blocks checkout.
+  - Guest carts exist only on the market. The wholesale cart needs a sign-in (phone code or password), which the business features need anyway.
+- **Trade prices are for business orders.** Before this, a verified business buyer could place a personal order on the wholesale site at trade prices. That skipped the business's approval limit and credit, and the order wasn't recorded against the business. `POST /orders` on the wholesale channel now refuses trade buyers (`use_business_checkout`); they order through `POST /business/{id}/orders`. People without a business still buy at retail as themselves.
+  - Quantity breaks (`GET /trade-prices`) are shown only to members of a verified business, on the product page. Search results carry no listing ids, so listing cards show retail prices; adding tier tables there would cost one lookup per card.
+- **Wholesale checkout confirms the delivered total.** The cart shows an estimate (Lagos delivery). At checkout the order is repriced for the chosen address. If the total differs, the buyer confirms the new total before anything is placed (the price hash is the one they confirmed). Line quantities are capped at the API's 50; larger orders go through a quote.
+- **Catalogue mappers move to `@techshop/api-client`** (`domain/catalogue.ts`), so market and wholesale render API data the same way (platform-neutral, usable from mobile).
+- **Corporate home tiles** come from the API and link to the market's category pages.
+- **Known limit, not changed:** stock is reserved from a single warehouse per order line. A bulk line larger than any one warehouse's free stock fails as "sold out", even when the total across warehouses would cover it. Splitting lines across warehouses changes fulfilment (several shipments) and needs an owner decision.
+
+## 2026-12-10 — M7 follow-ups, continued: compatibility, impressions, category and state popularity
+
+- **Open decision 6, accessory compatibility, is decided: the catalogue team maintains it.** Sources: `recommendations.md` §3.1 (G3 "Day one (catalogue team)") and §12 ("verified pairs preferred").
+  - Staff with `catalog.edit` add and remove pairs from the catalogue table ("What fits"). A pair they add is verified, because they checked it. Adding an existing pair verifies it (unique pair, migration 00048).
+  - Shoppers see verified pairs only. A wrong fit costs a return and the shopper's trust; a missing suggestion costs little.
+  - Seller suggestions come later as unverified rows that staff confirm. The staff screen already lists unverified rows first.
+  - Verified accessories lead the `pdp_bundle` shelf (strategy `compatibility`), ahead of bought-together results, because a known fit is the stronger signal for "complete your setup".
+- **Impressions for R2 need the clicks as well as the export.** Nothing sent shelf events before, and shelf responses carried no request ID, so an export alone would always be empty. Built end to end:
+  - every shelf response has a `requestId`;
+  - the market records what each shelf showed, once it has rendered;
+  - shelf cards link with `?rec={requestId}&from={surface}&pos={n}`, and the product page records the click. A link parameter needs no JavaScript on the card, and the page's canonical URL stays `/p/{slug}`, so search engines see one page;
+  - Go exports impressions labelled with clicks, for signed-in shoppers with personalisation consent only. The ranker learns per person, and guests have no subject ID to learn for. A list is one visitor's view of one shelf response (HMAC of visitor and request ID), so cached shelves shared by several visitors still form separate lists.
+- **R2 replaces R1 only when it beats R1 offline** (the same gate as every model), and only once `min_labelled_impressions` (200,000, `configs/gates.yaml`) is reached. Labelled means: a list showing two or more products, with at least one opened. If the impressions export fails, the nightly run carries on and R1 ranks: the ranker is optional, and the other models shouldn't wait on it.
+- **Category and state popularity:**
+  - Python sends 7-day lists per product category (a product counts for its category and the parents) and per delivery state, only where at least 8 products have activity. A list over fewer products says little.
+  - Go checks each category and state exists before inserting, so a bad row is dropped and never breaks the import.
+  - `trending` serves the category's own list when a category is asked for, else the shopper's state (new optional `state` parameter), else site-wide, then Go's rules.
+- **Event fields are now length-limited** (surface 40, request ID 64, strategy 20 characters). They were unbounded text written to the database.
+- **Not changed; raised with the owner:** `POST /api/v1/events` has no per-visitor rate limit or bot filter, though `recommendations.md` described both. The docs now say they are missing. Adding them is a design choice (limits per anonymous ID or per IP, and what counts as a bot), so it is proposed rather than built.

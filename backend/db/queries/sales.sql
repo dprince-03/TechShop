@@ -1,13 +1,13 @@
 -- Sales: carts, orders, fulfilments, lines, status history (docs/orders-fulfilment.md §2).
 
 -- name: SalesGetUserCart :one
-select * from sales.carts where user_id = $1 and status = 'active' and business_id is null;
+select * from sales.carts where user_id = $1 and channel = $2 and status = 'active' and business_id is null;
 
 -- name: SalesGetGuestCart :one
 select * from sales.carts where session_token_hash = $1 and status = 'active';
 
 -- name: SalesCreateCart :one
-insert into sales.carts (user_id, session_token_hash) values ($1, $2) returning *;
+insert into sales.carts (user_id, session_token_hash, channel) values ($1, $2, $3) returning *;
 
 -- name: SalesSetCartStatus :exec
 update sales.carts set status = $2 where id = $1;
@@ -51,6 +51,13 @@ on conflict (cart_id, listing_id) do update set quantity = greatest(sales.cart_i
 -- name: SalesTierPrice :one
 -- Best wholesale tier unit price for a quantity (null when no tier applies).
 select unit_price_kobo from catalog.price_tiers where listing_id = $1 and min_quantity <= $2 order by min_quantity desc limit 1;
+
+-- name: SalesTradeTiers :many
+-- Quantity price breaks for active listings, for showing trade prices to business buyers.
+select t.listing_id, t.min_quantity, t.unit_price_kobo from catalog.price_tiers t
+join catalog.listings l on l.id = t.listing_id
+where t.listing_id = any(@listing_ids::uuid[]) and l.status = 'active'
+order by t.listing_id, t.min_quantity;
 
 -- name: SalesLiveFlashPrice :one
 select plp.promotion_id, plp.price_kobo, plp.stock_limit, plp.claimed, plp.per_user_limit

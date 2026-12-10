@@ -5,9 +5,20 @@ import { bff } from "@/lib/bff";
 import { anonymousId, readChoices } from "./server";
 
 type TrackedEvent = {
-  type: "product_view" | "add_to_cart" | "save" | "begin_checkout";
+  type:
+    | "product_view"
+    | "add_to_cart"
+    | "save"
+    | "begin_checkout"
+    | "rec_impression"
+    | "rec_click";
   productId?: string;
   listingId?: string;
+  /** Shelf events: which shelf, which response, and the card's place on it. */
+  surface?: string;
+  recRequestId?: string;
+  strategy?: string;
+  position?: number;
 };
 
 /**

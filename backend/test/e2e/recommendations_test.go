@@ -153,8 +153,23 @@ func TestRecommendations(t *testing.T) {
 	}
 
 	// A good set is imported and served: c first, then b, on a's page; popularity drives trending.
+	// Category- and state-level popularity: c leads its own category's trending and Lagos's
+	// (unknown categories and states are dropped: see the importer's unit test).
+	cSlug := get(t, "/api/v1/products/"+c["slug"].(string), "").get("category", "Slug").(string)
+	var cCat any
+	var cats []map[string]any
+	if err := json.Unmarshal(get(t, "/api/v1/categories", "").Raw, &cats); err != nil {
+		t.Fatal(err)
+	}
+	for _, cat := range cats {
+		if cat["slug"] == cSlug {
+			cCat = cat["id"]
+		}
+	}
 	good := "e2e-" + run
 	fake.serve(good, []map[string]any{
+		{"type": "popularity", "window": "7d", "categoryId": cCat, "productId": c["id"], "score": 9, "rank": 1},
+		{"type": "popularity", "window": "7d", "stateCode": "LA", "productId": c["id"], "score": 9, "rank": 1},
 		{"type": "item_neighbour", "kind": "similar", "productId": a["id"], "neighbourProductId": c["id"], "score": 0.95, "rank": 1},
 		{"type": "item_neighbour", "kind": "similar", "productId": a["id"], "neighbourProductId": b["id"], "score": 0.9, "rank": 2},
 		{"type": "item_neighbour", "kind": "bought_together", "productId": a["id"], "neighbourProductId": b["id"], "score": 3, "rank": 1},
@@ -164,8 +179,8 @@ func TestRecommendations(t *testing.T) {
 	})
 	ok := post(t, "/api/v1/staff/recommendations/pull", admin, nil)
 	expect(t, ok, 200, "pull good set")
-	if ok.str("status") != "imported" || ok.num("rowsImported") != 5 || ok.num("rowsDropped") != 0 {
-		t.Fatalf("good set should import 5 rows: %s", truncate(string(ok.Raw)))
+	if ok.str("status") != "imported" || ok.num("rowsImported") != 7 || ok.num("rowsDropped") != 0 {
+		t.Fatalf("good set should import 7 rows: %s", truncate(string(ok.Raw)))
 	}
 	again := post(t, "/api/v1/staff/recommendations/pull", admin, nil)
 	if again.str("status") != "up_to_date" {
@@ -184,6 +199,16 @@ func TestRecommendations(t *testing.T) {
 	tr = get(t, "/api/v1/recommendations?surface=trending", "")
 	if tr.str("strategy") != "popularity" || tr.get("items").([]any)[0].(map[string]any)["id"] != b["id"] {
 		t.Fatalf("trending should use imported popularity: %s", truncate(string(tr.Raw)))
+	}
+	for _, q := range []string{"category=" + cSlug, "state=LA"} {
+		tr = get(t, "/api/v1/recommendations?surface=trending&"+q, "")
+		if tr.str("strategy") != "popularity" || tr.get("items").([]any)[0].(map[string]any)["id"] != c["id"] {
+			t.Fatalf("trending (%s) should lead with c from its own list: %s", q, truncate(string(tr.Raw)))
+		}
+	}
+	tr = get(t, "/api/v1/recommendations?surface=trending&state=KN", "")
+	if tr.get("items").([]any)[0].(map[string]any)["id"] != b["id"] {
+		t.Fatalf("a state without its own list should fall back to site-wide: %s", truncate(string(tr.Raw)))
 	}
 
 	st = get(t, "/api/v1/staff/recommendations/status", admin)

@@ -278,16 +278,17 @@ func (q *Queries) SalesCommissionForFulfilment(ctx context.Context, fulfilmentID
 }
 
 const salesCreateCart = `-- name: SalesCreateCart :one
-insert into sales.carts (user_id, session_token_hash) values ($1, $2) returning id, user_id, session_token_hash, business_id, status, created_at, updated_at
+insert into sales.carts (user_id, session_token_hash, channel) values ($1, $2, $3) returning id, user_id, session_token_hash, business_id, status, created_at, updated_at, channel
 `
 
 type SalesCreateCartParams struct {
 	UserID           *uuid.UUID `json:"userId"`
 	SessionTokenHash []byte     `json:"sessionTokenHash"`
+	Channel          string     `json:"channel"`
 }
 
 func (q *Queries) SalesCreateCart(ctx context.Context, arg SalesCreateCartParams) (SalesCart, error) {
-	row := q.db.QueryRow(ctx, salesCreateCart, arg.UserID, arg.SessionTokenHash)
+	row := q.db.QueryRow(ctx, salesCreateCart, arg.UserID, arg.SessionTokenHash, arg.Channel)
 	var i SalesCart
 	err := row.Scan(
 		&i.ID,
@@ -297,6 +298,7 @@ func (q *Queries) SalesCreateCart(ctx context.Context, arg SalesCreateCartParams
 		&i.Status,
 		&i.CreatedAt,
 		&i.UpdatedAt,
+		&i.Channel,
 	)
 	return i, err
 }
@@ -692,7 +694,7 @@ func (q *Queries) SalesGetFulfilmentForUpdate(ctx context.Context, id uuid.UUID)
 }
 
 const salesGetGuestCart = `-- name: SalesGetGuestCart :one
-select id, user_id, session_token_hash, business_id, status, created_at, updated_at from sales.carts where session_token_hash = $1 and status = 'active'
+select id, user_id, session_token_hash, business_id, status, created_at, updated_at, channel from sales.carts where session_token_hash = $1 and status = 'active'
 `
 
 func (q *Queries) SalesGetGuestCart(ctx context.Context, sessionTokenHash []byte) (SalesCart, error) {
@@ -706,6 +708,7 @@ func (q *Queries) SalesGetGuestCart(ctx context.Context, sessionTokenHash []byte
 		&i.Status,
 		&i.CreatedAt,
 		&i.UpdatedAt,
+		&i.Channel,
 	)
 	return i, err
 }
@@ -916,12 +919,17 @@ func (q *Queries) SalesGetSellerFulfilment(ctx context.Context, arg SalesGetSell
 
 const salesGetUserCart = `-- name: SalesGetUserCart :one
 
-select id, user_id, session_token_hash, business_id, status, created_at, updated_at from sales.carts where user_id = $1 and status = 'active' and business_id is null
+select id, user_id, session_token_hash, business_id, status, created_at, updated_at, channel from sales.carts where user_id = $1 and channel = $2 and status = 'active' and business_id is null
 `
 
+type SalesGetUserCartParams struct {
+	UserID  *uuid.UUID `json:"userId"`
+	Channel string     `json:"channel"`
+}
+
 // Sales: carts, orders, fulfilments, lines, status history (docs/orders-fulfilment.md §2).
-func (q *Queries) SalesGetUserCart(ctx context.Context, userID *uuid.UUID) (SalesCart, error) {
-	row := q.db.QueryRow(ctx, salesGetUserCart, userID)
+func (q *Queries) SalesGetUserCart(ctx context.Context, arg SalesGetUserCartParams) (SalesCart, error) {
+	row := q.db.QueryRow(ctx, salesGetUserCart, arg.UserID, arg.Channel)
 	var i SalesCart
 	err := row.Scan(
 		&i.ID,
@@ -931,6 +939,7 @@ func (q *Queries) SalesGetUserCart(ctx context.Context, userID *uuid.UUID) (Sale
 		&i.Status,
 		&i.CreatedAt,
 		&i.UpdatedAt,
+		&i.Channel,
 	)
 	return i, err
 }
@@ -2143,6 +2152,40 @@ update sales.carts set updated_at = now() where id = $1
 func (q *Queries) SalesTouchCart(ctx context.Context, id uuid.UUID) error {
 	_, err := q.db.Exec(ctx, salesTouchCart, id)
 	return err
+}
+
+const salesTradeTiers = `-- name: SalesTradeTiers :many
+select t.listing_id, t.min_quantity, t.unit_price_kobo from catalog.price_tiers t
+join catalog.listings l on l.id = t.listing_id
+where t.listing_id = any($1::uuid[]) and l.status = 'active'
+order by t.listing_id, t.min_quantity
+`
+
+type SalesTradeTiersRow struct {
+	ListingID     uuid.UUID `json:"listingId"`
+	MinQuantity   int32     `json:"minQuantity"`
+	UnitPriceKobo int64     `json:"unitPriceKobo"`
+}
+
+// Quantity price breaks for active listings, for showing trade prices to business buyers.
+func (q *Queries) SalesTradeTiers(ctx context.Context, listingIds []uuid.UUID) ([]SalesTradeTiersRow, error) {
+	rows, err := q.db.Query(ctx, salesTradeTiers, listingIds)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []SalesTradeTiersRow{}
+	for rows.Next() {
+		var i SalesTradeTiersRow
+		if err := rows.Scan(&i.ListingID, &i.MinQuantity, &i.UnitPriceKobo); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
 }
 
 const salesUnpaidExpiredOrders = `-- name: SalesUnpaidExpiredOrders :many

@@ -203,19 +203,36 @@ limit 200;
 update catalog.stock_alerts set notified_at = now() where user_id = $1 and product_id = $2;
 
 -- name: CatalogListCompatible :many
+-- Shoppers only see verified pairs: a wrong "fits your device" costs a return.
 select p.id, p.slug, p.name from catalog.product_compatibility c
 join catalog.products p on p.id = c.accessory_product_id
-where c.device_product_id = $1 and p.status = 'active'
+where c.device_product_id = $1 and c.verified and p.status = 'active'
+order by c.created_at
 limit 12;
 
--- name: CatalogAddCompatibility :exec
-insert into catalog.product_compatibility (accessory_product_id, device_product_id, source, verified) values ($1, $2, $3, $4);
+-- name: CatalogAddCompatibility :one
+insert into catalog.product_compatibility (accessory_product_id, device_product_id, source, verified) values ($1, $2, $3, $4)
+on conflict (device_product_id, accessory_product_id) where device_product_id is not null
+do update set verified = excluded.verified, source = excluded.source
+returning id;
+
+-- name: CatalogStaffCompatibility :many
+select c.id, c.source, c.verified, c.created_at, p.id as accessory_id, p.slug as accessory_slug, p.name as accessory_name, p.status as accessory_status
+from catalog.product_compatibility c
+join catalog.products p on p.id = c.accessory_product_id
+where c.device_product_id = $1
+order by c.verified, c.created_at desc
+limit 200;
+
+-- name: CatalogDeleteCompatibility :execrows
+delete from catalog.product_compatibility where id = @id and device_product_id = @device_id;
 
 -- Read model ------------------------------------------------------------------
 
 -- name: CatalogRefreshOfferSummary :exec
 -- Rebuilds the search/browse row for one product and channel from listings, stock, ratings and
--- promotions. Called by the outbox subscriber within seconds of a change (and nightly).
+-- promotions. Called by the outbox subscriber within seconds of a change (and nightly). The
+-- wholesale channel is TechShop's own stock, so it counts first-party offers only.
 with recursive up as (
   select c.id, c.parent_id, c.name from catalog.categories c join catalog.products p on p.category_id = c.id where p.id = @product_id
   union all
@@ -228,6 +245,7 @@ with recursive up as (
   join catalog.product_variants v on v.id = l.variant_id
   join sellers.sellers s on s.id = l.seller_id
   where v.product_id = @product_id and l.status = 'active' and s.status = 'active'
+    and (@channel::text = 'retail' or s.type = 'first_party')
 ), stock as (
   select o.*, case when o.fulfilled_by = 'seller' then coalesce(o.seller_stock, 0) else o.wh_stock end as available
   from offers o
@@ -285,6 +303,10 @@ on conflict (product_id, channel) do update set
   offer_count = excluded.offer_count, conditions = excluded.conditions, seller_types = excluded.seller_types, in_stock = excluded.in_stock,
   stock_band = excluded.stock_band, rating_avg = excluded.rating_avg, rating_count = excluded.rating_count, sales_30d = excluded.sales_30d,
   attrs = excluded.attrs, facet_keys = excluded.facet_keys, search_vector = excluded.search_vector, refreshed_at = now();
+
+-- name: CatalogDeleteEmptySummary :exec
+-- A product with no offers on a channel has no row there (wholesale products TechShop doesn't stock).
+delete from catalog.product_offer_summary where product_id = $1 and channel = $2 and offer_count = 0;
 
 -- name: CatalogDeleteOfferSummary :exec
 delete from catalog.product_offer_summary where product_id = $1;

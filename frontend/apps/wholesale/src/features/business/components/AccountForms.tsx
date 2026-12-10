@@ -15,6 +15,7 @@ import {
   type PayState,
 } from "../actions";
 import { Feedback, Field, TransferDetails } from "./Form";
+import { OrderFields, StateSelect, type Address } from "./OrderFields";
 
 type State = { code: string; name: string };
 
@@ -27,27 +28,6 @@ const TYPES: [string, string][] = [
   ["healthcare", "Healthcare"],
   ["other", "Other"],
 ];
-
-const StateSelect = ({
-  states,
-  a,
-  value,
-}: {
-  states: State[];
-  a: Record<string, unknown>;
-  value?: string;
-}) => (
-  <select {...a} className="input" defaultValue={value ?? ""}>
-    <option value="" disabled>
-      Choose a state
-    </option>
-    {states.map((s) => (
-      <option key={s.code} value={s.code}>
-        {s.name}
-      </option>
-    ))}
-  </select>
-);
 
 export function RegisterForm({ states }: { states: State[] }) {
   const [state, action, pending] = useActionState(
@@ -193,14 +173,6 @@ export function RegisterForm({ states }: { states: State[] }) {
   );
 }
 
-type Address = {
-  id: string;
-  recipientName: string;
-  line1: string;
-  city: string;
-  stateCode: string;
-};
-
 /** Accept a sent quote: where to deliver, how to pay (on account when credit is approved). */
 export function AcceptQuoteForm({
   businessId,
@@ -233,74 +205,14 @@ export function AcceptQuoteForm({
     <form action={action} className="stack" noValidate>
       <Feedback state={state} />
       <input type="hidden" name="key" value={idempotencyKey} />
-      <fieldset className="stack stack--sm">
-        <legend className="field__label">Deliver to</legend>
-        {addresses.map((a) => (
-          <label key={a.id} className="cluster">
-            <input
-              type="radio"
-              name="addressId"
-              value={a.id}
-              checked={addressId === a.id}
-              onChange={() => setAddressId(a.id)}
-            />
-            <span>
-              {a.recipientName}, {a.line1}, {a.city} ({a.stateCode})
-            </span>
-          </label>
-        ))}
-        <label className="cluster">
-          <input
-            type="radio"
-            name="addressId"
-            value="new"
-            checked={addressId === "new"}
-            onChange={() => setAddressId("new")}
-          />
-          <span>A new address</span>
-        </label>
-      </fieldset>
-      {addressId === "new" ? (
-        <div className="grid" style={{ ["--grid-min" as string]: "14rem" }}>
-          <Field name="recipientName" label="Received by" state={state}>
-            {(a) => <input {...a} className="input" maxLength={120} />}
-          </Field>
-          <Field name="phone" label="Their phone" state={state}>
-            {(a) => <input {...a} className="input" type="tel" />}
-          </Field>
-          <Field name="line1" label="Street address" state={state}>
-            {(a) => <input {...a} className="input" maxLength={200} />}
-          </Field>
-          <Field name="city" label="City" state={state}>
-            {(a) => <input {...a} className="input" maxLength={80} />}
-          </Field>
-          <Field name="stateCode" label="State" state={state}>
-            {(a) => <StateSelect states={states} a={a} />}
-          </Field>
-        </div>
-      ) : null}
-      <fieldset className="stack stack--sm">
-        <legend className="field__label">Pay by</legend>
-        {creditAvailable ? (
-          <label className="cluster">
-            <input type="radio" name="provider" value="credit" defaultChecked />
-            <span>On account (pay the invoice within your credit term)</span>
-          </label>
-        ) : null}
-        <label className="cluster">
-          <input
-            type="radio"
-            name="provider"
-            value="paystack"
-            defaultChecked={!creditAvailable}
-          />
-          <span>Card</span>
-        </label>
-        <label className="cluster">
-          <input type="radio" name="provider" value="moniepoint" />
-          <span>Bank transfer</span>
-        </label>
-      </fieldset>
+      <OrderFields
+        addresses={addresses}
+        states={states}
+        state={state}
+        creditAvailable={creditAvailable}
+        addressId={addressId}
+        onAddress={setAddressId}
+      />
       <div>
         <button className="btn btn--primary" disabled={pending}>
           {pending ? "Placing order…" : "Accept and place order"}

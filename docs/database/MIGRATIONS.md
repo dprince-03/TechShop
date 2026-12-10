@@ -67,6 +67,9 @@ Schema changes are SQL files in [`backend/db/migrations/`](../../backend/db/migr
 | 44 | `00044_recs_imports` | `personalisation.rec_import_runs`; result sets keyed by the recommender's version |
 | 45 | `00045_recs_subjects` | `personalisation.rec_subjects` (pseudonym to user, deleted with the account); export indexes |
 | 46 | `00046_b2b_state_index` | Missing index on `b2b.businesses.state_code` |
+| 47 | `00047_cart_channels` | `sales.carts.channel` (`market`, `wholesale`): one cart per storefront per user |
+| 48 | `00048_compatibility_pairs` | Unique device and accessory pair on `catalog.product_compatibility` (staff adds are idempotent) |
+| 49 | `00049_rec_click_index` | Partial index finding a shelf click by request and product, for the impressions export |
 
 The full schema was created up front (all milestones, 00001–00022); later milestones add **code**, and new migrations (00023 onward) only for changes.
 

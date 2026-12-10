@@ -20,6 +20,8 @@ The complete plan for the Go API in `backend/`. It's built on the existing scaff
 
 ## 0. Fixes to the current scaffold (first)
 
+> **Done.** Status checked against the code on 2026-12-10. The scaffold files below were since restructured into `backend/internal/platform/` (`app`, `middleware`, `database`, `config`). Trusted proxies, CORS headers, the request logger, the pool size and the statement timeout (`DB_STATEMENT_TIMEOUT`) are in place. Health is `/livez` and `/readyz`; `/health` is kept, and the internal listener has `/internal/healthz`. The table is kept as the original plan.
+
 | File | Problem | Fix |
 |---|---|---|
 | `internal/server/server.go` | Gin trusts all proxies, so client IPs can be spoofed | `SetTrustedProxies(cfg.TrustedProxies)` |
@@ -402,6 +404,8 @@ This revises [`database.md`](database.md) §9. Platform tables come first; marke
 
 ### 5.1 Configuration (new environment variables)
 
+> **As built (checked 2026-12-10):** `backend/.env.example` is the authoritative list. Of the plan below, these are not implemented yet: `LOG_FORMAT`, `DB_IDLE_IN_TX_TIMEOUT`, `REFRESH_TOKEN_TTL`, `STAFF_REFRESH_TOKEN_TTL`, `TURNSTILE_SECRET`, `KMS_KEY_ID`, `PAYOUT_PROVIDER`, `SMTP_URL`, `GEOCODER_PROVIDER`, `GOOGLE_MAPS_API_KEY`, and the OpenTelemetry and metrics settings.
+
 | Group | Variables |
 |---|---|
 | App | `APP_BASE_URL`, `APP_TIMEZONE=Africa/Lagos`, `LOG_LEVEL`, `LOG_FORMAT`, `TRUSTED_PROXIES`, `INTERNAL_ADDR`, `WORKER_IN_PROCESS`, `WORKER_CONCURRENCY` |
@@ -531,7 +535,7 @@ flowchart LR
 
 ## 8. Deployment readiness (plan only)
 
-- **Image:** a multi-stage `backend/Dockerfile` producing one distroless image with `api`, `worker`, `migrate` and `seed`.
+- **Image:** a multi-stage Dockerfile in `infra/docker/` (where every Docker file lives, per `.claude/CLAUDE.md`) producing one distroless image with `api`, `worker`, `migrate` and `seed`.
 - **Processes:**
   - **api:** at least 2 replicas, readiness probe.
   - **worker:** at least 1 (leader election makes 2 safe).

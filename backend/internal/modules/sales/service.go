@@ -94,8 +94,18 @@ func (s *Service) Name() string { return "sales" }
 
 // CartRef identifies the caller's cart: a signed-in user, or a guest token (X-Cart-Token).
 type CartRef struct {
-	UserID *uuid.UUID
-	Token  string
+	UserID  *uuid.UUID
+	Token   string
+	Channel string // cart channel: "market" (website and app) or "wholesale"; guests are always market
+}
+
+// cartChannel is the cart an order channel shops from: the marketplace's (website and app) or
+// the wholesale site's own.
+func cartChannel(orderChannel string) string {
+	if orderChannel == "wholesale" {
+		return "wholesale"
+	}
+	return "market"
 }
 
 func tokenHash(token string) []byte {
@@ -112,7 +122,7 @@ func newToken() string {
 // findCart returns the active cart for ref (pgx.ErrNoRows when there is none).
 func findCart(ctx context.Context, q *store.Queries, ref CartRef) (store.SalesCart, error) {
 	if ref.UserID != nil {
-		return q.SalesGetUserCart(ctx, ref.UserID)
+		return q.SalesGetUserCart(ctx, store.SalesGetUserCartParams{UserID: ref.UserID, Channel: cartChannel(ref.Channel)})
 	}
 	if ref.Token == "" {
 		return store.SalesCart{}, pgx.ErrNoRows
@@ -127,10 +137,10 @@ func (s *Service) ensureCart(ctx context.Context, tx *uow.Tx, ref *CartRef) (sto
 		return c, err
 	}
 	if ref.UserID != nil {
-		return tx.Q.SalesCreateCart(ctx, store.SalesCreateCartParams{UserID: ref.UserID})
+		return tx.Q.SalesCreateCart(ctx, store.SalesCreateCartParams{UserID: ref.UserID, Channel: cartChannel(ref.Channel)})
 	}
 	ref.Token = newToken()
-	return tx.Q.SalesCreateCart(ctx, store.SalesCreateCartParams{SessionTokenHash: tokenHash(ref.Token)})
+	return tx.Q.SalesCreateCart(ctx, store.SalesCreateCartParams{SessionTokenHash: tokenHash(ref.Token), Channel: "market"})
 }
 
 // CartView is the cart page: priced lines plus the guest token (only when newly issued).
@@ -219,7 +229,7 @@ func (s *Service) Merge(ctx context.Context, userID uuid.UUID, guestToken string
 		if err != nil {
 			return err
 		}
-		ref := CartRef{UserID: &userID}
+		ref := CartRef{UserID: &userID, Channel: "market"} // guest carts only exist on the market
 		mine, err := s.ensureCart(ctx, tx, &ref)
 		if err != nil {
 			return err
@@ -273,7 +283,7 @@ func (s *Service) Preview(ctx context.Context, userID uuid.UUID, channel string,
 		}
 		state, lga = a.StateCode, deref(a.Lga)
 	}
-	c, err := q.SalesGetUserCart(ctx, &userID)
+	c, err := q.SalesGetUserCart(ctx, store.SalesGetUserCartParams{UserID: &userID, Channel: cartChannel(channel)})
 	if err != nil {
 		return nil, httpx.Invalid("cart_empty", "Your cart is empty.")
 	}
@@ -300,6 +310,17 @@ func (s *Service) PlaceOrder(ctx context.Context, in CheckoutInput) (*Placed, er
 	case in.Provider != "store_credit" && in.Provider != "credit" && !contains(s.Pay.Providers(ctx), in.Provider):
 		return nil, httpx.Invalid("provider_unavailable", "That payment method isn't available right now; please choose another.")
 	}
+	// Trade prices are for business orders: a verified business buyer on the wholesale site orders
+	// for the business, so its approval limits and credit apply (docs/plan.md 2026-12-10).
+	if in.Channel == "wholesale" && in.BusinessID == nil {
+		trade, err := s.d.Q.B2BIsTradeBuyer(ctx, in.UserID)
+		if err != nil {
+			return nil, err
+		}
+		if trade {
+			return nil, httpx.Invalid("use_business_checkout", "Place this order for your business; trade prices apply to business orders.")
+		}
+	}
 	var out Placed
 	var paymentID uuid.UUID
 	deferred := false
@@ -316,7 +337,7 @@ func (s *Service) PlaceOrder(ctx context.Context, in CheckoutInput) (*Placed, er
 			}
 			qt.ShipState = addr.StateCode
 		} else {
-			if cart, err = tx.Q.SalesGetUserCart(ctx, &in.UserID); err != nil {
+			if cart, err = tx.Q.SalesGetUserCart(ctx, store.SalesGetUserCartParams{UserID: &in.UserID, Channel: cartChannel(in.Channel)}); err != nil {
 				return httpx.Invalid("cart_empty", "Your cart is empty.")
 			}
 			rows, err := tx.Q.SalesCartLines(ctx, cart.ID)

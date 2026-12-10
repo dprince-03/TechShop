@@ -13,8 +13,11 @@ import (
 	"github.com/google/uuid"
 )
 
-const catalogAddCompatibility = `-- name: CatalogAddCompatibility :exec
+const catalogAddCompatibility = `-- name: CatalogAddCompatibility :one
 insert into catalog.product_compatibility (accessory_product_id, device_product_id, source, verified) values ($1, $2, $3, $4)
+on conflict (device_product_id, accessory_product_id) where device_product_id is not null
+do update set verified = excluded.verified, source = excluded.source
+returning id
 `
 
 type CatalogAddCompatibilityParams struct {
@@ -24,14 +27,16 @@ type CatalogAddCompatibilityParams struct {
 	Verified           bool       `json:"verified"`
 }
 
-func (q *Queries) CatalogAddCompatibility(ctx context.Context, arg CatalogAddCompatibilityParams) error {
-	_, err := q.db.Exec(ctx, catalogAddCompatibility,
+func (q *Queries) CatalogAddCompatibility(ctx context.Context, arg CatalogAddCompatibilityParams) (uuid.UUID, error) {
+	row := q.db.QueryRow(ctx, catalogAddCompatibility,
 		arg.AccessoryProductID,
 		arg.DeviceProductID,
 		arg.Source,
 		arg.Verified,
 	)
-	return err
+	var id uuid.UUID
+	err := row.Scan(&id)
+	return id, err
 }
 
 const catalogAddImage = `-- name: CatalogAddImage :one
@@ -374,6 +379,38 @@ func (q *Queries) CatalogDecideSuggestion(ctx context.Context, arg CatalogDecide
 		&i.CreatedAt,
 	)
 	return i, err
+}
+
+const catalogDeleteCompatibility = `-- name: CatalogDeleteCompatibility :execrows
+delete from catalog.product_compatibility where id = $1 and device_product_id = $2
+`
+
+type CatalogDeleteCompatibilityParams struct {
+	ID       uuid.UUID  `json:"id"`
+	DeviceID *uuid.UUID `json:"deviceId"`
+}
+
+func (q *Queries) CatalogDeleteCompatibility(ctx context.Context, arg CatalogDeleteCompatibilityParams) (int64, error) {
+	result, err := q.db.Exec(ctx, catalogDeleteCompatibility, arg.ID, arg.DeviceID)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
+}
+
+const catalogDeleteEmptySummary = `-- name: CatalogDeleteEmptySummary :exec
+delete from catalog.product_offer_summary where product_id = $1 and channel = $2 and offer_count = 0
+`
+
+type CatalogDeleteEmptySummaryParams struct {
+	ProductID uuid.UUID `json:"productId"`
+	Channel   string    `json:"channel"`
+}
+
+// A product with no offers on a channel has no row there (wholesale products TechShop doesn't stock).
+func (q *Queries) CatalogDeleteEmptySummary(ctx context.Context, arg CatalogDeleteEmptySummaryParams) error {
+	_, err := q.db.Exec(ctx, catalogDeleteEmptySummary, arg.ProductID, arg.Channel)
+	return err
 }
 
 const catalogDeleteOfferSummary = `-- name: CatalogDeleteOfferSummary :exec
@@ -924,7 +961,8 @@ func (q *Queries) CatalogListCategories(ctx context.Context) ([]CatalogCategory,
 const catalogListCompatible = `-- name: CatalogListCompatible :many
 select p.id, p.slug, p.name from catalog.product_compatibility c
 join catalog.products p on p.id = c.accessory_product_id
-where c.device_product_id = $1 and p.status = 'active'
+where c.device_product_id = $1 and c.verified and p.status = 'active'
+order by c.created_at
 limit 12
 `
 
@@ -934,6 +972,7 @@ type CatalogListCompatibleRow struct {
 	Name string    `json:"name"`
 }
 
+// Shoppers only see verified pairs: a wrong "fits your device" costs a return.
 func (q *Queries) CatalogListCompatible(ctx context.Context, deviceProductID *uuid.UUID) ([]CatalogListCompatibleRow, error) {
 	rows, err := q.db.Query(ctx, catalogListCompatible, deviceProductID)
 	if err != nil {
@@ -1541,6 +1580,7 @@ with recursive up as (
   join catalog.product_variants v on v.id = l.variant_id
   join sellers.sellers s on s.id = l.seller_id
   where v.product_id = $2 and l.status = 'active' and s.status = 'active'
+    and ($1::text = 'retail' or s.type = 'first_party')
 ), stock as (
   select o.id, o.seller_id, o.variant_id, o.condition, o.grade, o.price_kobo, o.compare_at_kobo, o.currency, o.fulfilled_by, o.seller_stock, o.min_order_quantity, o.handling_days, o.warranty_provider, o.warranty_months, o.condition_notes, o.battery_health_pct, o.status, o.risk_score, o.published_at, o.created_at, o.updated_at, o.seller_type, o.wh_stock, case when o.fulfilled_by = 'seller' then coalesce(o.seller_stock, 0) else o.wh_stock end as available
   from offers o
@@ -1607,7 +1647,8 @@ type CatalogRefreshOfferSummaryParams struct {
 
 // Read model ------------------------------------------------------------------
 // Rebuilds the search/browse row for one product and channel from listings, stock, ratings and
-// promotions. Called by the outbox subscriber within seconds of a change (and nightly).
+// promotions. Called by the outbox subscriber within seconds of a change (and nightly). The
+// wholesale channel is TechShop's own stock, so it counts first-party offers only.
 func (q *Queries) CatalogRefreshOfferSummary(ctx context.Context, arg CatalogRefreshOfferSummaryParams) error {
 	_, err := q.db.Exec(ctx, catalogRefreshOfferSummary, arg.Channel, arg.ProductID)
 	return err
@@ -1853,6 +1894,55 @@ func (q *Queries) CatalogSetListingStock(ctx context.Context, arg CatalogSetList
 		&i.UpdatedAt,
 	)
 	return i, err
+}
+
+const catalogStaffCompatibility = `-- name: CatalogStaffCompatibility :many
+select c.id, c.source, c.verified, c.created_at, p.id as accessory_id, p.slug as accessory_slug, p.name as accessory_name, p.status as accessory_status
+from catalog.product_compatibility c
+join catalog.products p on p.id = c.accessory_product_id
+where c.device_product_id = $1
+order by c.verified, c.created_at desc
+limit 200
+`
+
+type CatalogStaffCompatibilityRow struct {
+	ID              uuid.UUID `json:"id"`
+	Source          string    `json:"source"`
+	Verified        bool      `json:"verified"`
+	CreatedAt       time.Time `json:"createdAt"`
+	AccessoryID     uuid.UUID `json:"accessoryId"`
+	AccessorySlug   string    `json:"accessorySlug"`
+	AccessoryName   string    `json:"accessoryName"`
+	AccessoryStatus string    `json:"accessoryStatus"`
+}
+
+func (q *Queries) CatalogStaffCompatibility(ctx context.Context, deviceProductID *uuid.UUID) ([]CatalogStaffCompatibilityRow, error) {
+	rows, err := q.db.Query(ctx, catalogStaffCompatibility, deviceProductID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []CatalogStaffCompatibilityRow{}
+	for rows.Next() {
+		var i CatalogStaffCompatibilityRow
+		if err := rows.Scan(
+			&i.ID,
+			&i.Source,
+			&i.Verified,
+			&i.CreatedAt,
+			&i.AccessoryID,
+			&i.AccessorySlug,
+			&i.AccessoryName,
+			&i.AccessoryStatus,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
 }
 
 const catalogSuggestCategories = `-- name: CatalogSuggestCategories :many

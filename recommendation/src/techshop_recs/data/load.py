@@ -7,12 +7,13 @@ from collections.abc import Iterable
 
 import polars as pl
 
-from ..io.contracts import CatalogueRow, InteractionRow
+from ..io.contracts import CatalogueRow, ImpressionRow, InteractionRow
 
 CATALOGUE_SCHEMA = pl.Schema(
     {
         "product_id": pl.String(),
         "category_id": pl.String(),
+        "category_ids": pl.List(pl.String()),  # the category and its parents
         "brand": pl.String(),
         "title": pl.String(),
         "attributes": pl.String(),  # JSON object, flattened in features/catalogue.py
@@ -44,6 +45,7 @@ def catalogue_frame(rows: Iterable[CatalogueRow]) -> pl.DataFrame:
         {
             "product_id": str(r.product_id),
             "category_id": str(r.category_id),
+            "category_ids": [str(c) for c in (r.category_ids or [r.category_id])],
             "brand": r.brand,
             "title": r.title,
             "attributes": json.dumps(r.attributes, sort_keys=True),
@@ -74,3 +76,44 @@ def interactions_frame(rows: Iterable[InteractionRow]) -> pl.DataFrame:
         for r in rows
     ]
     return pl.DataFrame(data, schema=INTERACTION_SCHEMA)
+
+
+IMPRESSION_SCHEMA = pl.Schema(
+    {
+        "list_id": pl.String(),
+        "subject_id": pl.String(),
+        "surface": pl.String(),
+        "product_id": pl.String(),
+        "position": pl.Int64(),
+        "label": pl.Int64(),
+        "shown_at": pl.Datetime("us", "UTC"),
+    }
+)
+
+
+def impressions_frame(rows: Iterable[ImpressionRow]) -> pl.DataFrame:
+    data = [
+        {
+            "list_id": r.list_id,
+            "subject_id": r.subject_id,
+            "surface": r.surface,
+            "product_id": str(r.product_id),
+            "position": r.position,
+            "label": int(r.clicked),
+            "shown_at": r.shown_at,
+        }
+        for r in rows
+    ]
+    return pl.DataFrame(data, schema=IMPRESSION_SCHEMA).unique(
+        ["list_id", "product_id"], keep="any"
+    )
+
+
+def labelled_lists(impressions: pl.DataFrame) -> pl.DataFrame:
+    """Lists the ranker can learn from: at least two products shown and at least one opened."""
+    keep = (
+        impressions.group_by("list_id")
+        .agg(n=pl.len(), clicks=pl.col("label").sum())
+        .filter((pl.col("n") >= 2) & (pl.col("clicks") >= 1))
+    )
+    return impressions.join(keep.select("list_id"), on="list_id", how="semi")

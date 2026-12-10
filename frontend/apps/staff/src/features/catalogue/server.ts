@@ -1,5 +1,7 @@
 import "server-only";
 
+import { ApiError } from "@techshop/api-client";
+
 import { bff } from "@/lib/bff";
 
 const NO_STORE = { cache: "no-store" } as const;
@@ -42,4 +44,19 @@ export async function reviewQueue() {
       await bff.api()
     ).get("/api/v1/staff/reviews/queue", { init: NO_STORE })) ?? []
   );
+}
+
+/** Accessories recorded as fitting a device; null when the product doesn't exist. */
+export async function compatibility(deviceId: string) {
+  try {
+    return await (
+      await bff.api()
+    ).get("/api/v1/staff/catalog/products/{id}/compatibility", {
+      path: { id: deviceId },
+      init: NO_STORE,
+    });
+  } catch (e) {
+    if (e instanceof ApiError && [404, 422].includes(e.status)) return null;
+    throw e;
+  }
 }

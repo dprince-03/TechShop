@@ -38,7 +38,7 @@ It takes payments through **Paystack, OPay and Moniepoint**, runs its own **disp
 
 **Surfaces:** five web apps (corporate, market, wholesale & retail, seller centre, staff portal) and two mobile apps (customer, logistics). All of them read and write data **only through the Go API**. The API is the sole owner of PostgreSQL (`CLAUDE.md`).
 
-The frontend currently runs on sample data (`frontend/packages/fixtures`), with domain types in `shared/api-client/src/types.ts`. This plan is the model those will be replaced by.
+When this plan was written the frontend ran on sample data (`frontend/packages/fixtures`). As of 2026-12-10 most pages read the API through `@techshop/api-client`, whose types are generated from the OpenAPI spec (`shared/api-client/src/generated/`); the market and seller apps still use some sample data.
 
 ## 2. Design principles
 

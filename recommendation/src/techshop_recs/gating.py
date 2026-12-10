@@ -31,10 +31,12 @@ class DataStats:
     interactions: int = 0
     orders: int = 0
     sessions: int = 0
-    labelled_impressions: int = 0  # Go does not export impressions yet
+    labelled_impressions: int = 0  # rows in lists with a click (data/load.labelled_lists)
 
     @classmethod
-    def of(cls, catalogue: pl.DataFrame, events: pl.DataFrame) -> DataStats:
+    def of(
+        cls, catalogue: pl.DataFrame, events: pl.DataFrame, labelled: pl.DataFrame | None = None
+    ) -> DataStats:
         personal = events.filter(pl.col("subject_id").is_not_null())
         orders = events.filter(pl.col("source") == "order")
         visits = events.filter(pl.col("source") == "event")
@@ -44,6 +46,7 @@ class DataStats:
             interactions=personal.height,
             orders=orders["group_id"].n_unique(),
             sessions=visits["group_id"].n_unique(),
+            labelled_impressions=0 if labelled is None else labelled.height,
         )
 
     def as_dict(self) -> dict[str, int]:

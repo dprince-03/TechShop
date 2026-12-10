@@ -84,9 +84,10 @@ func (s *Service) Routes(r *kit.Routes) {
 
 	ref := func(ctx context.Context, token string) (CartRef, string) {
 		if p := httpx.PrincipalFrom(ctx); p != nil {
-			return CartRef{UserID: &p.UserID}, channelFor(p.Audience)
+			ch := channelFor(p.Audience)
+			return CartRef{UserID: &p.UserID, Channel: ch}, ch
 		}
-		return CartRef{Token: token}, "market"
+		return CartRef{Token: token, Channel: "market"}, "market"
 	}
 	view := func(ctx context.Context, cr CartRef, ch, coupon string) (*cartOut, error) {
 		v, err := s.ViewCart(ctx, cr, ch, coupon)
@@ -157,9 +158,28 @@ func (s *Service) Routes(r *kit.Routes) {
 			if err := s.Merge(ctx, p.UserID, in.Body.CartToken); err != nil {
 				return nil, err
 			}
-			return view(ctx, CartRef{UserID: &p.UserID}, channelFor(p.Audience), "")
+			ch := channelFor(p.Audience)
+			return view(ctx, CartRef{UserID: &p.UserID, Channel: ch}, ch, "")
 		})
 
+	// Trade prices are shown only to members of an active business (docs/plan.md 2026-12-07); the
+	// cart applies the same rule when it prices, so this is for display only.
+	httpx.Register(g, httpx.Op{ID: "tradePrices", Method: http.MethodGet, Path: "/api/v1/trade-prices", Tag: "Cart & checkout",
+		Auth: []string{auth.AudWholesale}, Summary: "Quantity price breaks for listings, if you buy for a verified business"},
+		func(ctx context.Context, in *struct {
+			Listings []string `query:"listings" required:"true" minItems:"1" maxItems:"50" doc:"Comma-separated listing ids"`
+		}) (*struct{ Body TradePrices }, error) {
+			ids := make([]uuid.UUID, 0, len(in.Listings))
+			for _, v := range in.Listings {
+				id, err := uuid.Parse(v)
+				if err != nil {
+					return nil, httpx.Invalid("bad_listing", "Each listing must be a listing id.")
+				}
+				ids = append(ids, id)
+			}
+			out, err := s.TradePrices(ctx, httpx.MustPrincipal(ctx).UserID, ids)
+			return &struct{ Body TradePrices }{out}, err
+		})
 	httpx.Register(g, buyOp(httpx.Op{ID: "paymentMethods", Method: http.MethodGet, Path: "/api/v1/checkout/payment-methods", Summary: "Payment providers available right now"}),
 		func(ctx context.Context, _ *struct{}) (*struct{ Body []string }, error) {
 			return &struct{ Body []string }{s.Pay.Providers(ctx)}, nil

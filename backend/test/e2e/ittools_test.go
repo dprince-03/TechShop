@@ -12,6 +12,11 @@ import (
 func TestITTools(t *testing.T) {
 	expect(t, get(t, "/api/v1/staff/it/flags", staffLogin(t, "ops_manager")), 403, "ops manager has no it.flags")
 	admin := staffLogin(t, "admin")
+	// The IT role holds it.flags without being an admin: flags and health, not the role list.
+	itAdmin := staffLogin(t, "it_admin")
+	expect(t, get(t, "/api/v1/staff/it/flags", itAdmin), 200, "IT administrator reads flags")
+	expect(t, get(t, "/api/v1/staff/it/health", itAdmin), 200, "IT administrator reads health")
+	expect(t, get(t, "/api/v1/staff/admin/roles", itAdmin), 403, "IT administrator is not an admin")
 
 	flags := get(t, "/api/v1/staff/it/flags", admin)
 	expect(t, flags, 200, "flags")

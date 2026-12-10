@@ -205,3 +205,50 @@ export async function decideReview(
         : "Rejected.",
   );
 }
+
+const SLUG = /^[a-z0-9]+(?:-[a-z0-9]+)*$/;
+
+/** Records (and verifies) that an accessory fits the device. Form: `accessorySlug`. */
+export async function addCompatibility(
+  deviceId: string,
+  _prev: StaffResult | null,
+  form: FormData,
+): Promise<StaffResult> {
+  const slug = String(form.get("accessorySlug") ?? "")
+    .trim()
+    .toLowerCase()
+    .slice(0, 200);
+  if (!UUID.test(deviceId)) return { ok: false, message: "Unknown product." };
+  if (!SLUG.test(slug))
+    return {
+      ok: false,
+      message: "Check the accessory.",
+      errors: {
+        accessorySlug: "Enter the accessory’s slug, e.g. pulse-buds-pro",
+      },
+    };
+  return runStaffAction(
+    async () =>
+      (await bff.api({ refresh: true })).post(
+        "/api/v1/staff/catalog/products/{id}/compatibility",
+        { path: { id: deviceId }, body: { accessorySlug: slug } },
+      ),
+    "Accessory added and verified.",
+  );
+}
+
+export async function removeCompatibility(
+  deviceId: string,
+  pairId: string,
+): Promise<StaffResult> {
+  if (!UUID.test(deviceId) || !UUID.test(pairId))
+    return { ok: false, message: "Unknown pair." };
+  return runStaffAction(
+    async () =>
+      (await bff.api({ refresh: true })).delete(
+        "/api/v1/staff/catalog/products/{id}/compatibility/{pairId}",
+        { path: { id: deviceId, pairId } },
+      ),
+    "Accessory removed.",
+  );
+}

@@ -4190,6 +4190,50 @@ export interface paths {
     patch: operations["staffUpdateProduct"];
     trace?: never;
   };
+  "/api/v1/staff/catalog/products/{id}/compatibility": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /**
+     * Accessories recorded as fitting a device
+     * @description Requires permission `catalog.view`.
+     */
+    get: operations["staffCompatibility"];
+    put?: never;
+    /**
+     * Record (and verify) that an accessory fits the device
+     * @description Requires permission `catalog.edit`.
+     */
+    post: operations["staffAddCompatibility"];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/api/v1/staff/catalog/products/{id}/compatibility/{pairId}": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    post?: never;
+    /**
+     * Remove an accessory from the device's list
+     * @description Requires permission `catalog.edit`.
+     */
+    delete: operations["staffRemoveCompatibility"];
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
   "/api/v1/staff/catalog/products/{id}/images": {
     parameters: {
       query?: never;
@@ -7637,6 +7681,23 @@ export interface paths {
     patch?: never;
     trace?: never;
   };
+  "/api/v1/trade-prices": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /** Quantity price breaks for listings, if you buy for a verified business */
+    get: operations["tradePrices"];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
   "/api/v1/unsubscribe": {
     parameters: {
       query?: never;
@@ -8650,6 +8711,23 @@ export interface components {
       /** Format: date-time */
       updatedAt: string;
       variantName: string | null;
+    };
+    Compatibility: {
+      deviceId: string;
+      deviceName: string;
+      deviceSlug: string;
+      pairs: components["schemas"]["CompatibilityPair"][] | null;
+    };
+    CompatibilityPair: {
+      accessoryId: string;
+      accessoryName: string;
+      accessorySlug: string;
+      /** @description Only active accessories are shown to shoppers */
+      accessoryStatus: string;
+      id: string;
+      /** @enum {string} */
+      source: "manual" | "attribute_rule" | "inferred";
+      verified: boolean;
     };
     CompleteSignupRequest: {
       appVersion?: string;
@@ -10155,7 +10233,7 @@ export interface components {
       listingId: string;
       /** @enum {string} */
       priceSource: "list" | "tier" | "flash" | "quote";
-      /** @description Why this line can't be bought as is (unavailable, sold_out, min_quantity, …) */
+      /** @description Why this line can't be bought as is (unavailable, not_on_wholesale, sold_out, min_quantity, …) */
       problem?: string;
       productId: string;
       productName: string;
@@ -12892,8 +12970,10 @@ export interface components {
       items: components["schemas"]["ProductSummary"][] | null;
       /** @description Built from this shopper's own activity (home_for_you only) */
       personal: boolean;
+      /** @description Send with this shelf's rec_impression and rec_click events */
+      requestId?: string;
       /** @enum {string} */
-      strategy: "model" | "popularity" | "rules" | "none";
+      strategy: "model" | "popularity" | "rules" | "compatibility" | "none";
       surface: string;
     };
     Shop: {
@@ -12942,6 +13022,9 @@ export interface components {
     StaffAddCarPhotoRequest: {
       alt?: string;
       fileId: string;
+    };
+    StaffAddCompatibilityRequest: {
+      accessorySlug: string;
     };
     StaffAddProductImageRequest: {
       alt: string;
@@ -13966,6 +14049,17 @@ export interface components {
        */
       payoutsDue: number;
     };
+    TradePrices: {
+      tiers: components["schemas"]["TradeTier"][] | null;
+      tradeBuyer: boolean;
+    };
+    TradeTier: {
+      listingId: string;
+      /** Format: int32 */
+      minQuantity: number;
+      /** Format: int64 */
+      unitPriceKobo: number;
+    };
     TransferAccount: {
       accountNumber: string;
       /** Format: int64 */
@@ -14670,6 +14764,8 @@ export interface operations {
         limit?: number;
         /** @description Include ranking scores */
         explain?: boolean;
+        /** @description retail (default): every seller; wholesale: TechShop's own stock and prices */
+        channel?: "retail" | "wholesale" | "";
       };
       header?: never;
       path?: never;
@@ -16036,7 +16132,34 @@ export interface operations {
   };
   categoryProducts: {
     parameters: {
-      query?: never;
+      query?: {
+        q?: string;
+        category?: string;
+        /** @description Comma-separated brand slugs */
+        brand?: string;
+        /** @description Comma-separated: new,uk_used,refurbished,open_box */
+        condition?: string;
+        sellerType?: "first_party" | "business" | "individual" | "";
+        /** @description Kobo */
+        minPrice?: number;
+        /** @description Kobo */
+        maxPrice?: number;
+        inStock?: boolean;
+        sort?:
+          | "relevance"
+          | "price_asc"
+          | "price_desc"
+          | "rating"
+          | "discount"
+          | "best_selling"
+          | "";
+        cursor?: string;
+        limit?: number;
+        /** @description Include ranking scores */
+        explain?: boolean;
+        /** @description retail (default): every seller; wholesale: TechShop's own stock and prices */
+        channel?: "retail" | "wholesale" | "";
+      };
       header?: never;
       path: {
         slug: string;
@@ -16346,6 +16469,8 @@ export interface operations {
         limit?: number;
         /** @description Include ranking scores */
         explain?: boolean;
+        /** @description retail (default): every seller; wholesale: TechShop's own stock and prices */
+        channel?: "retail" | "wholesale" | "";
       };
       header?: never;
       path?: never;
@@ -19016,6 +19141,8 @@ export interface operations {
         product?: string;
         /** @description Category slug (trending only) */
         category?: string;
+        /** @description Delivery state code, e.g. LA (trending only; ignored with a category) */
+        state?: string;
         limit?: number;
       };
       header?: never;
@@ -19327,6 +19454,8 @@ export interface operations {
         limit?: number;
         /** @description Include ranking scores */
         explain?: boolean;
+        /** @description retail (default): every seller; wholesale: TechShop's own stock and prices */
+        channel?: "retail" | "wholesale" | "";
       };
       header?: never;
       path?: never;
@@ -22680,6 +22809,102 @@ export interface operations {
         content: {
           "application/json": components["schemas"]["CatalogProduct"];
         };
+      };
+      /** @description Error */
+      default: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+    };
+  };
+  staffCompatibility: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        id: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description OK */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["Compatibility"];
+        };
+      };
+      /** @description Error */
+      default: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+    };
+  };
+  staffAddCompatibility: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        id: string;
+      };
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        "application/json": components["schemas"]["StaffAddCompatibilityRequest"];
+      };
+    };
+    responses: {
+      /** @description Created */
+      201: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["Compatibility"];
+        };
+      };
+      /** @description Error */
+      default: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+    };
+  };
+  staffRemoveCompatibility: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        id: string;
+        pairId: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description No Content */
+      204: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content?: never;
       };
       /** @description Error */
       default: {
@@ -28858,6 +29083,38 @@ export interface operations {
         };
         content: {
           "application/json": components["schemas"]["TradeInDevice"][] | null;
+        };
+      };
+      /** @description Error */
+      default: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+    };
+  };
+  tradePrices: {
+    parameters: {
+      query: {
+        /** @description Comma-separated listing ids */
+        listings: string[] | null;
+      };
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description OK */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["TradePrices"];
         };
       };
       /** @description Error */

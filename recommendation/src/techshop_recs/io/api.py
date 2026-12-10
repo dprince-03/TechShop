@@ -13,7 +13,7 @@ from typing import Any, Self
 
 import httpx
 
-from .contracts import CatalogueRow, InteractionRow
+from .contracts import CatalogueRow, ImpressionRow, InteractionRow
 
 SCOPE = "recs.export"
 TIMEOUT = httpx.Timeout(30.0, read=300.0)
@@ -96,8 +96,19 @@ class ExportClient:
     def interactions(
         self, since: datetime, until: datetime | None = None
     ) -> Iterator[InteractionRow]:
-        params = {"since": since.astimezone(UTC).isoformat().replace("+00:00", "Z")}
-        if until is not None:
-            params["until"] = until.astimezone(UTC).isoformat().replace("+00:00", "Z")
-        for row in self._stream("/recs/export/interactions", params):
+        for row in self._stream("/recs/export/interactions", _window(since, until)):
             yield InteractionRow.model_validate(row)
+
+    def impressions(
+        self, since: datetime, until: datetime | None = None
+    ) -> Iterator[ImpressionRow]:
+        """Shelf impressions labelled with clicks (consenting signed-in shoppers only)."""
+        for row in self._stream("/recs/export/impressions", _window(since, until)):
+            yield ImpressionRow.model_validate(row)
+
+
+def _window(since: datetime, until: datetime | None) -> dict[str, str]:
+    params = {"since": since.astimezone(UTC).isoformat().replace("+00:00", "Z")}
+    if until is not None:
+        params["until"] = until.astimezone(UTC).isoformat().replace("+00:00", "Z")
+    return params
