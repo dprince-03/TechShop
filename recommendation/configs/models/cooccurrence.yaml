@@ -1,2 +1,4 @@
-# Hyper-parameters for cooccurrence. Filled in when the model is implemented.
-{}
+# G4 co-occurrence: minimum orders/visits a pair must share, and shrinkage toward 0 for rare pairs.
+min_support: 3
+shrinkage: 5.0
+neighbours: 20

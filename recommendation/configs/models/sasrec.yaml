@@ -1,2 +1,10 @@
-# Hyper-parameters for sasrec. Filled in when the model is implemented.
-{}
+# G9 SASRec (PyTorch, CPU).
+dims: 64
+max_len: 50
+blocks: 2
+heads: 2
+dropout: 0.2
+epochs: 10
+batch_size: 128
+learning_rate: 0.001
+seed: 7

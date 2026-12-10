@@ -4,8 +4,9 @@ version = "0.1.0"
 description = "TechShop recommendation system (batch training + optional live scoring). Own database; never touches Go's."
 readme = "README.md"
 requires-python = ">=3.13"
-# Libraries from the approved plan (docs/recommendations.md §9). Not installed yet:
-# run `uv sync` when work starts. Only a driver for its OWN database (recs-postgres).
+# Libraries from the approved plan (docs/recommendations.md §9). Install with `make recs-install`
+# (CPU-only torch from the PyTorch index). Only a driver for its OWN database (recs-postgres).
+# gensim 4 has no wheel for Python 3.14 yet: on 3.14, item2vec is skipped; the image uses 3.13.
 dependencies = [
   "polars", "numpy", "scipy", "scikit-learn", "implicit", "gensim", "lightgbm",
   "torch",
@@ -15,7 +16,7 @@ dependencies = [
 
 [project.optional-dependencies]
 serving = ["fastapi", "uvicorn"]
-dev = ["ruff", "mypy", "pytest"]
+dev = ["ruff", "mypy", "pytest", "types-PyYAML"]
 
 [project.scripts]
 techshop-recs = "techshop_recs.cli:app"
@@ -33,6 +34,12 @@ target-version = "py313"
 
 [tool.mypy]
 strict = true
+mypy_path = "src"
+
+# Scientific libraries without type information.
+[[tool.mypy.overrides]]
+module = ["implicit.*", "sklearn.*", "scipy.*", "gensim.*", "threadpoolctl", "lightgbm"]
+ignore_missing_imports = true
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]

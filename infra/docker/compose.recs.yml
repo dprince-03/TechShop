@@ -1,6 +1,9 @@
-# The recommender's private database, kept in its own file so the main stack starts without it.
-# Start with the main stack (shares its network):
-#   RECS_POSTGRES_PASSWORD=… docker compose -f infra/docker/compose.yml -f infra/docker/compose.recs.yml up -d
+# The recommender and its private database, kept in their own file so the main stack starts
+# without them. Start with the main stack (shares its network):
+#   RECS_POSTGRES_PASSWORD=… RECS_API_TOKEN=… RECS_CLIENT_SECRET=… TECHSHOP_INTERNAL_URL=… \
+#     docker compose -f infra/docker/compose.yml -f infra/docker/compose.recs.yml up -d
+# The nightly batch is a one-off container, run by the scheduler (host cron for now):
+#   docker compose -f infra/docker/compose.yml -f infra/docker/compose.recs.yml run --rm recommender-batch
 services:
   # The recommender's private database (owner rule: each service owns its DB).
   # Only the Python recommender connects to it, over the Docker network; no host port is published.
@@ -21,5 +24,57 @@ services:
       timeout: 5s
       retries: 10
 
+  # The API Go pulls results from (GET /v1/results/...) and, when the recs.live_service flag is on,
+  # calls for live scores. Go's RECS_API_URL / RECS_LIVE_URL point here. Not published to the host.
+  recommender:
+    build:
+      context: ../../recommendation
+      dockerfile: ../infra/docker/recommendation.Dockerfile
+    image: techshop-recs
+    container_name: techshop-recommender
+    restart: unless-stopped
+    command: ["serve", "--port", "8090"]
+    environment: &recs-env
+      APP_ENV: ${APP_ENV:-production}
+      RECS_DATABASE_URL: postgres://recs:${RECS_POSTGRES_PASSWORD}@recs-postgres:5432/recs?sslmode=disable
+      RECS_API_TOKEN: ${RECS_API_TOKEN:?set RECS_API_TOKEN (the same value as the API's)}
+      RECS_CLIENT_ID: ${RECS_CLIENT_ID:-recommender}
+      RECS_CLIENT_SECRET: ${RECS_CLIENT_SECRET:?set RECS_CLIENT_SECRET (from go run ./cmd/serviceclient)}
+      TECHSHOP_INTERNAL_URL: ${TECHSHOP_INTERNAL_URL:?set TECHSHOP_INTERNAL_URL to the API internal listener, e.g. http://api:8081/internal}
+    volumes:
+      - recs_artifacts:/app/artifacts
+    depends_on:
+      recs-postgres:
+        condition: service_healthy
+    read_only: true
+    tmpfs: [/tmp]
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    mem_limit: 1g
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8090/ready', timeout=3)"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+
+  # Nightly training run (export from Go → train → store the result set). Only under the
+  # "batch" profile, so `up` never starts it; the scheduler runs it once a night.
+  recommender-batch:
+    image: techshop-recs
+    profiles: ["batch"]
+    command: ["run-nightly"]
+    environment: *recs-env
+    volumes:
+      - recs_artifacts:/app/artifacts
+    depends_on:
+      recs-postgres:
+        condition: service_healthy
+    read_only: true
+    tmpfs: [/tmp]
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    mem_limit: 4g
+
 volumes:
   recs_postgres_data:
+  recs_artifacts:

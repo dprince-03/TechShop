@@ -1,2 +1,6 @@
-# Hyper-parameters for als. Filled in when the model is implemented.
-{}
+# G5 implicit ALS.
+factors: 64
+regularization: 0.05
+alpha: 20.0
+iterations: 20
+seed: 7

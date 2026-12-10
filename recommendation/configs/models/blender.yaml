@@ -1,0 +1,11 @@
+# R1 weights over the ranking features (features/ranking.py). Source scores are scaled 0..1 per
+# subject first, so the weights compare like with like. Margin is never a feature (§3.3).
+weights:
+  src_als: 0.35
+  src_bpr: 0.25
+  src_two_tower: 0.25
+  src_popularity: 0.10
+  rating: 0.04
+  in_stock: 0.01
+  log_price: 0.0
+candidates: 50
