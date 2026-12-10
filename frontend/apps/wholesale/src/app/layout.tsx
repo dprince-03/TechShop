@@ -4,13 +4,13 @@ import Link from "next/link";
 
 import {
   PaymentMethods,
-  SampleDataNotice,
   SiteFooter,
   SiteHeader,
 } from "@techshop/ui/components";
 import { sites } from "@techshop/ui/sites";
 import "@techshop/ui/styles.css";
 
+import { getCart, itemCount } from "@/features/cart/server";
 import { bff } from "@/lib/bff";
 
 const geistSans = Geist({
@@ -31,6 +31,7 @@ export const metadata: Metadata = {
 
 export default async function RootLayout({ children }: LayoutProps<"/">) {
   const signedIn = Boolean(await bff.getSession());
+  const count = signedIn ? itemCount(await getCart()) : 0;
   return (
     <html
       lang="en-NG"
@@ -41,10 +42,6 @@ export default async function RootLayout({ children }: LayoutProps<"/">) {
         <a href="#main" className="skip-link">
           Skip to content
         </a>
-        <SampleDataNotice>
-          Preview: the products, prices and quantity tiers shown here are sample
-          data. Business accounts, quotes and invoices are live.
-        </SampleDataNotice>
         <SiteHeader
           product="Wholesale"
           nav={[
@@ -56,9 +53,18 @@ export default async function RootLayout({ children }: LayoutProps<"/">) {
           ]}
           actions={
             signedIn ? (
-              <Link href="/account" className="btn btn--inverse btn--sm">
-                Your account
-              </Link>
+              <>
+                <Link
+                  href="/cart"
+                  className="btn btn--ghost btn--sm"
+                  aria-label={`Cart, ${count} item${count === 1 ? "" : "s"}`}
+                >
+                  Cart ({count})
+                </Link>
+                <Link href="/account" className="btn btn--inverse btn--sm">
+                  Your account
+                </Link>
+              </>
             ) : (
               <>
                 <Link

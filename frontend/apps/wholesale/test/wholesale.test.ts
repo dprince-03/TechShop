@@ -420,3 +420,144 @@ describe(
     });
   },
 );
+
+type CartResult = { ok: boolean; message: string; signIn?: boolean };
+type CheckoutResult = {
+  ok: boolean;
+  message: string;
+  confirm?: { priceHash: string; totalKobo: number };
+  addressId?: string;
+};
+
+// The shop reads the API's wholesale channel: TechShop's own stock and prices only.
+describe(
+  "wholesale shop",
+  {
+    skip: !seed().extra.tierProductSlug && "seed has no TechShop tier product",
+  },
+  () => {
+    const slug = () => seed().extra.tierProductSlug;
+    const listing = () => seed().extra.tierListingId;
+
+    test("pages show live TechShop stock, never other sellers' or sample data", async () => {
+      const b = browser();
+      const home = textOf((await b.get("/")).html);
+      assert.doesNotMatch(home, /sample data/i);
+      const laptops = await b.get("/c/laptops");
+      assert.equal(laptops.status, 200);
+      assert.doesNotMatch(laptops.html, /href="\/p\/kestrel-air-13"/);
+      assert.equal((await b.get("/p/kestrel-air-13")).status, 404);
+      assert.equal((await b.get("/c/no-such-category")).status, 404);
+    });
+
+    test("quantity breaks show to a verified business buyer only", async () => {
+      const guest = textOf((await browser().get(`/p/${slug()}`)).html);
+      assert.match(guest, /Members of a verified business see quantity/);
+      assert.doesNotMatch(guest, /Your trade prices/);
+      const b = await signIn("business_buyer", `/p/${slug()}`);
+      assert.match(
+        textOf((await b.get(`/p/${slug()}`)).html),
+        /Your trade prices/,
+      );
+    });
+
+    test("the cart needs a sign-in", async () => {
+      const b = browser();
+      await b.get(`/p/${slug()}`);
+      const r = await b.action<CartResult>(
+        "/p/[slug]",
+        "addToCart",
+        [listing(), 1],
+        { url: `/p/${slug()}` },
+      );
+      assert.equal(r.value.ok, false);
+      assert.equal(r.value.signIn, true);
+    });
+
+    test("a business buyer can't order for themselves, and checks out for the business", async () => {
+      const b = await signIn("business_buyer", `/p/${slug()}`);
+      const token = await passwordToken("business_buyer");
+      // Start from an empty wholesale cart (adding accumulates across runs).
+      const before = await api.get("/api/v1/cart", authed(token));
+      for (const l of before.lines ?? [])
+        await api.delete("/api/v1/cart/items/{id}", {
+          ...authed(token),
+          path: { id: l.cartItemId },
+        });
+      const prices = await api.get("/api/v1/trade-prices", {
+        ...authed(token),
+        query: { listings: [listing()] },
+      });
+      const firstBreak = prices.tiers?.[0]?.minQuantity ?? 0;
+      assert.ok(firstBreak > 0 && firstBreak <= 50, "a reachable first break");
+      const added = await b.action<CartResult>(
+        "/p/[slug]",
+        "addToCart",
+        [listing(), firstBreak],
+        { url: `/p/${slug()}` },
+      );
+      assert.equal(added.value.ok, true, added.value.message);
+      assert.match(textOf((await b.get("/cart")).html), /trade price/);
+      const page = await b.get("/checkout");
+      assert.match(textOf(page.html), /Order for/);
+      const shownTotal = Number(
+        /name="shownTotal" value="(\d+)"/.exec(page.html)?.[1],
+      );
+      assert.ok(shownTotal > 0, "the checkout carries the total shown");
+      const address = {
+        addressId: "new",
+        recipientName: "Stores Officer",
+        phone: "0803 123 4591",
+        line1: "5 Bank Road",
+        city: "Kano",
+        stateCode: "KN",
+      };
+      const personal = await b.action<CheckoutResult>(
+        "/checkout",
+        "placeCartOrder",
+        [
+          {},
+          form({
+            key: randomUUID(),
+            provider: "paystack",
+            shownTotal: String(shownTotal),
+            ...address,
+          }),
+        ],
+      );
+      assert.equal(personal.value.ok, false);
+      assert.match(personal.value.message, /Choose your business/);
+      // Delivery to Kano reprices the order: confirm the new total, then it's placed.
+      let fields: Record<string, string> = {
+        key: randomUUID(),
+        businessId: biz(),
+        provider: "paystack",
+        shownTotal: String(shownTotal),
+        ...address,
+        addressId: personal.value.addressId ?? "new",
+      };
+      let placed = await b.action<CheckoutResult>(
+        "/checkout",
+        "placeCartOrder",
+        [{}, form(fields)],
+      );
+      if (placed.value?.confirm) {
+        fields = {
+          ...fields,
+          addressId: placed.value.addressId!,
+          shownTotal: String(placed.value.confirm.totalKobo),
+          confirmHash: placed.value.confirm.priceHash,
+        };
+        placed = await b.action<CheckoutResult>("/checkout", "placeCartOrder", [
+          {},
+          form(fields),
+        ]);
+      }
+      assert.ok(
+        placed.redirect?.includes("/dev/pay/") || placed.value?.ok,
+        JSON.stringify(placed.value ?? placed.redirect),
+      );
+      assert.match(textOf((await b.get("/cart")).html), /Your cart is empty/);
+    });
+  },
+);

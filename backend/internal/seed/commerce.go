@@ -267,6 +267,7 @@ func seedCommerce(ctx context.Context, d *kit.Deps, out *Output,
 			}
 			if len(tiers[p.Slug]) > 0 && fulfilled == "techshop" && out.Extra["tierListingId"] == "" {
 				out.Extra["tierListingId"] = l.ID.String()
+				out.Extra["tierProductSlug"] = p.Slug
 			}
 			if fulfilled == "techshop" {
 				qty := int32(30)

@@ -1,14 +1,40 @@
 import Link from "next/link";
+import { connection } from "next/server";
 
-import { categories, wholesaleProducts } from "@techshop/fixtures";
-import { CategoryArt, Icon, SectionHeader } from "@techshop/ui/components";
+import { artFor, formatMoney } from "@techshop/api-client";
+import {
+  CategoryArt,
+  Icon,
+  ProductCard,
+  SectionHeader,
+} from "@techshop/ui/components";
 
 import { TierTable } from "@/components/TierTable";
-import { WholesaleCard } from "@/components/WholesaleCard";
+import {
+  getCategories,
+  getProduct,
+  listProducts,
+  tradePrices,
+} from "@/features/catalogue/server";
 
 import styles from "./page.module.css";
 
-const featured = wholesaleProducts[1];
+/** Best sellers, and the top one with the signed-in buyer's quantity breaks (if any). */
+async function shopData() {
+  const [categories, popular] = await Promise.all([
+    getCategories(),
+    listProducts({ sort: "best_selling", limit: 8 }).catch(() => null),
+  ]);
+  const top = popular?.items[0];
+  const detail = top ? await getProduct(top.slug).catch(() => null) : null;
+  const trade = detail ? await tradePrices([detail.offer.listingId]) : null;
+  return {
+    categories,
+    popular: popular?.items ?? [],
+    featured: top,
+    tiers: detail ? trade?.tiers.get(detail.offer.listingId) : undefined,
+  };
+}
 
 const benefits = [
   {
@@ -61,7 +87,9 @@ const audiences = [
   { icon: "users", label: "Churches & event centres" },
 ] as const;
 
-export default function Home() {
+export default async function Home() {
+  await connection();
+  const { categories, popular, featured, tiers } = await shopData();
   return (
     <main id="main">
       {/* ---------- Hero ---------- */}
@@ -92,29 +120,41 @@ export default function Home() {
             </div>
           </div>
 
-          <aside
-            className={`card ${styles.heroCard}`}
-            aria-labelledby="hero-card-title"
-          >
-            <div className={styles.heroCardHead}>
-              <div className={`frame ${styles.heroThumb}`}>
-                <CategoryArt category={featured.category} size="sm" />
+          {featured ? (
+            <aside
+              className={`card ${styles.heroCard}`}
+              aria-labelledby="hero-card-title"
+            >
+              <div className={styles.heroCardHead}>
+                <div className={`frame ${styles.heroThumb}`}>
+                  <CategoryArt category={featured.category} size="sm" />
+                </div>
+                <div>
+                  <p className="eyebrow">Best seller</p>
+                  <h2 id="hero-card-title" className={styles.heroCardTitle}>
+                    <Link href={`/p/${featured.slug}`}>{featured.name}</Link>
+                  </h2>
+                  <p className="text-sm tabular-nums">
+                    Retail {formatMoney(featured.price)} each
+                  </p>
+                </div>
               </div>
-              <div>
-                <p className="eyebrow">Example price breaks</p>
-                <h2 id="hero-card-title" className={styles.heroCardTitle}>
-                  {featured.name}
-                </h2>
-              </div>
-            </div>
-            <TierTable
-              tiers={featured.tiers}
-              caption={`Trade prices for ${featured.name}`}
-            />
-            <p className="text-xs text-muted">
-              Prices exclude delivery. VAT shown on your invoice.
-            </p>
-          </aside>
+              {tiers?.length ? (
+                <TierTable
+                  tiers={tiers}
+                  caption={`Your trade prices for ${featured.name}`}
+                />
+              ) : (
+                <p className="text-sm text-muted">
+                  Members of a verified business see quantity price breaks on
+                  every product.
+                </p>
+              )}
+              <p className="text-xs text-muted">
+                Prices exclude delivery. VAT shown on your invoice.
+              </p>
+            </aside>
+          ) : null}
         </div>
       </section>
 
@@ -131,7 +171,7 @@ export default function Home() {
               <h3 className={styles.cardTitle}>Retail</h3>
               <p className="text-muted">
                 Buy one or a few items at our standard price, with warranty and
-                tracked delivery. No account needed.
+                tracked delivery. No business account needed.
               </p>
               <Link href="/retail" className="link link--arrow">
                 Shop retail
@@ -181,16 +221,26 @@ export default function Home() {
           <SectionHeader
             id="bulk-title"
             title="Popular for bulk orders"
-            description="Unit prices drop at each quantity break."
+            description="Our best sellers. Unit prices drop at each quantity break for business accounts."
             action={{ label: "All trade prices", href: "/wholesale" }}
           />
-          <ul role="list" className={`grid ${styles.bulkGrid}`}>
-            {wholesaleProducts.map((p) => (
-              <li key={p.id}>
-                <WholesaleCard product={p} />
-              </li>
-            ))}
-          </ul>
+          {popular.length ? (
+            <ul role="list" className="grid grid--catalog">
+              {popular.map((p) => (
+                <li key={p.id}>
+                  <ProductCard product={p} href={`/p/${p.slug}`} />
+                </li>
+              ))}
+            </ul>
+          ) : (
+            <p className="text-muted">
+              Products aren’t available right now.{" "}
+              <Link href="/quote" className="link">
+                Request a quote
+              </Link>{" "}
+              and we’ll get back to you.
+            </p>
+          )}
         </div>
       </section>
 
@@ -199,21 +249,19 @@ export default function Home() {
         <div className="container">
           <SectionHeader id="categories-title" title="Shop by category" />
           <ul role="list" className={`grid ${styles.categories}`}>
-            {categories
-              .filter((c) => c.slug !== "cars")
-              .map((c) => (
-                <li key={c.slug}>
-                  <Link href={`/c/${c.slug}`} className={styles.categoryTile}>
-                    <CategoryArt category={c.slug} size="sm" />
-                    <span className="stack stack--sm">
-                      <span className={styles.categoryName}>{c.name}</span>
-                      <span className="text-xs text-muted">
-                        {c.subcategories.map((s) => s.name).join(" · ")}
-                      </span>
+            {categories.map((c) => (
+              <li key={c.slug}>
+                <Link href={`/c/${c.slug}`} className={styles.categoryTile}>
+                  <CategoryArt category={artFor(c.slug)} size="sm" />
+                  <span className="stack stack--sm">
+                    <span className={styles.categoryName}>{c.name}</span>
+                    <span className="text-xs text-muted">
+                      {c.subcategories.map((s) => s.name).join(" · ")}
                     </span>
-                  </Link>
-                </li>
-              ))}
+                  </span>
+                </Link>
+              </li>
+            ))}
           </ul>
         </div>
       </section>

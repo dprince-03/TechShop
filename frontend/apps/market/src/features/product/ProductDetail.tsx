@@ -1,6 +1,6 @@
 import Link from "next/link";
 
-import { formatKobo, type Schema } from "@techshop/api-client";
+import { attributeValue, formatKobo, type Schema } from "@techshop/api-client";
 import {
   Breadcrumbs,
   CategoryArt,
@@ -23,16 +23,6 @@ import { ReviewsSection } from "@/features/reviews/components/ReviewsSection";
 import styles from "./ProductDetail.module.css";
 
 type Detail = Schema<"ProductDetail">;
-type Attribute = Schema<"CatalogListAttributeValuesRow">;
-
-/** "256 GB", "Yes", or the text value — whichever the attribute carries. */
-function attributeValue(a: Attribute): string | null {
-  if (a.valueText) return a.valueText;
-  if (a.valueNumber !== null)
-    return `${a.valueNumber.toLocaleString("en-NG")}${a.unit ? ` ${a.unit}` : ""}`;
-  if (a.valueBool !== null) return a.valueBool ? "Yes" : "No";
-  return null;
-}
 
 /** Finds the top-level category (and the sub, if any) for the product's category slug. */
 async function placeInTree(slug: string) {

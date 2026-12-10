@@ -35,3 +35,13 @@ export {
 
 // UI view models
 export type * from "./domain/types";
+export {
+  artFor,
+  attributeValue,
+  categoryTree,
+  conditionLabel,
+  toCard,
+  type ApiCondition,
+  type StoreCategory,
+  type Subcategory,
+} from "./domain/catalogue";

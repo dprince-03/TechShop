@@ -38,3 +38,9 @@
   font-size: var(--text-sm);
   color: var(--color-success);
 }
+
+.error {
+  min-height: 1.25rem;
+  font-size: var(--text-sm);
+  color: var(--color-danger);
+}

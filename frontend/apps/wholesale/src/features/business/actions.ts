@@ -10,6 +10,12 @@ import { failure, type ActionState } from "@techshop/bff";
 import { act, nairaToKobo, text, UUID } from "@/lib/actions";
 import { bff } from "@/lib/bff";
 
+import {
+  deliveryAddress,
+  paymentOutcome,
+  providerFrom,
+  type PayState,
+} from "./order";
 import { safePaymentUrl } from "./payment";
 
 const QUOTE = /^QT-\d{1,12}$/;
@@ -29,16 +35,7 @@ const ROLES = ["admin", "buyer", "approver"] as const;
 type Provider = "paystack" | "moniepoint" | "opay";
 const PROVIDERS: Provider[] = ["paystack", "moniepoint", "opay"];
 
-/** What a payment step hands back when there's no hosted page to go to (bank transfer, approval). */
-export type PayState = ActionState & {
-  transfer?: {
-    bankName?: string;
-    accountNumber?: string;
-    amountKobo?: number;
-    expiresAt?: string;
-  };
-  orderNumber?: string;
-};
+export type { PayState } from "./order";
 
 /** Registers the business; the person becomes its first admin, and staff verify it. */
 export async function registerBusiness(
@@ -175,80 +172,30 @@ export async function acceptQuote(
 ): Promise<PayState> {
   if (!UUID.test(businessId) || !QUOTE.test(number))
     return { ok: false, message: "Unknown quote." };
-  const provider = form.get("provider");
-  const how =
-    provider === "credit" ? "credit" : PROVIDERS.find((p) => p === provider);
-  let addressId = text(form, "addressId", 36);
+  const how = providerFrom(form, true);
   if (!how) return { ok: false, message: "Choose how you’ll pay." };
   const key = text(form, "key", 36);
   if (!UUID.test(key))
     return { ok: false, message: "Reload the page and try again." };
   const api = await bff.api({ refresh: true });
-  let url: string | undefined;
-  let state: PayState;
+  let outcome: ReturnType<typeof paymentOutcome>;
   try {
-    if (addressId === "new") {
-      const errors: Record<string, string> = {};
-      const phone = normaliseNigerianPhone(text(form, "phone", 20));
-      const stateCode = text(form, "stateCode", 2).toUpperCase();
-      if (text(form, "recipientName", 120).length < 2)
-        errors.recipientName = "Who receives the goods";
-      if (!phone) errors.phone = "Enter a Nigerian phone number";
-      if (text(form, "line1", 200).length < 3)
-        errors.line1 = "Enter the street address";
-      if (text(form, "city", 80).length < 2) errors.city = "Enter the city";
-      if (!STATE.test(stateCode)) errors.stateCode = "Choose a state";
-      if (Object.keys(errors).length)
-        return { ok: false, message: "Check the delivery address.", errors };
-      const a = await api.post("/api/v1/me/addresses", {
-        body: {
-          recipientName: text(form, "recipientName", 120),
-          phone: phone!,
-          line1: text(form, "line1", 200),
-          city: text(form, "city", 80),
-          stateCode,
-        },
-      });
-      addressId = a.id;
-    }
-    if (!UUID.test(addressId))
-      return { ok: false, message: "Choose where to deliver." };
+    const address = await deliveryAddress(api, form);
+    if ("error" in address) return address.error;
     const placed = await api.post(
       "/api/v1/business/{businessId}/quotes/{number}/accept",
       {
         path: { businessId, number },
         idempotencyKey: key,
-        body: { addressId, provider: how },
+        body: { addressId: address.id, provider: how },
       },
     );
-    const p = placed.payment;
-    const n = placed.orderNumber;
-    if (p?.status === "awaiting_approval")
-      state = {
-        ok: true,
-        orderNumber: n,
-        message: `Order ${n} is above your limit and is waiting for an approver.`,
-      };
-    else if (how === "credit" || p?.status === "succeeded")
-      state = {
-        ok: true,
-        orderNumber: n,
-        message: `Order ${n} placed on account. Your invoice follows when it ships.`,
-      };
-    else {
-      url = safePaymentUrl(p?.checkoutUrl, bff.config().apiUrl);
-      state = {
-        ok: true,
-        orderNumber: n,
-        transfer: p?.transfer,
-        message: p?.message ?? `Order ${n} placed. Pay into the account below.`,
-      };
-    }
+    outcome = paymentOutcome(placed, how);
   } catch (e) {
     return failure(e);
   }
-  if (url) redirect(url);
-  return state;
+  if (outcome.url) redirect(outcome.url);
+  return outcome.state;
 }
 
 export async function declineQuote(

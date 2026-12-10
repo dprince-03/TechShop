@@ -1,97 +1,50 @@
 import type { Metadata } from "next";
 import { notFound } from "next/navigation";
+import { connection } from "next/server";
 
-import type { CategorySlug } from "@techshop/api-client";
-import {
-  categories,
-  categoryBySlug,
-  ownStock,
-  wholesaleProducts,
-} from "@techshop/fixtures";
-import {
-  EmptyState,
-  PageHeader,
-  ProductCard,
-  SectionHeader,
-} from "@techshop/ui/components";
+import { PageHeader } from "@techshop/ui/components";
 
-import { WholesaleCard } from "@/components/WholesaleCard";
-
-import styles from "../../inner.module.css";
-
-const SLUGS = categories.filter((c) => c.slug !== "cars").map((c) => c.slug);
-
-export const dynamicParams = false;
-
-export function generateStaticParams() {
-  return SLUGS.map((category) => ({ category }));
-}
+import { ProductGrid } from "@/features/catalogue/components/ProductGrid";
+import { getCategory, listProducts } from "@/features/catalogue/server";
 
 export async function generateMetadata(
   props: PageProps<"/c/[category]">,
 ): Promise<Metadata> {
-  const c = categoryBySlug[(await props.params).category as CategorySlug];
+  const c = await getCategory((await props.params).category);
   return c ? { title: `${c.name} | TechShop Wholesale & Retail` } : {};
 }
 
 export default async function CategoryPage(props: PageProps<"/c/[category]">) {
-  const slug = (await props.params).category as CategorySlug;
-  if (!SLUGS.includes(slug)) notFound();
-  const category = categoryBySlug[slug];
-  const bulk = wholesaleProducts.filter((p) => p.category === slug);
-  const retail = ownStock.filter((p) => p.category === slug);
+  await connection();
+  const [{ category: slug }, sp] = await Promise.all([
+    props.params,
+    props.searchParams,
+  ]);
+  const category = await getCategory(slug);
+  if (!category) notFound();
+  const cursor = typeof sp.cursor === "string" ? sp.cursor : undefined;
+  const listing = await listProducts({ category: slug, cursor });
 
   return (
     <main id="main" className="section section--page">
       <div className="container container--wide stack stack--lg">
         <PageHeader
           title={category.name}
-          lead={category.description}
+          lead={
+            category.description ||
+            "TechShop’s own stock: buy at retail, or sign in with a verified business account for quantity prices."
+          }
           breadcrumbs={[
             { label: "Home", href: "/" },
             { label: "Categories", href: "/categories" },
             { label: category.name },
           ]}
         />
-        {bulk.length ? (
-          <section aria-labelledby="bulk-title">
-            <SectionHeader
-              id="bulk-title"
-              title="Trade prices"
-              description="Bulk pricing from the minimum order quantity."
-            />
-            <ul role="list" className={`grid ${styles.bulkGrid}`}>
-              {bulk.map((p) => (
-                <li key={p.id}>
-                  <WholesaleCard product={p} />
-                </li>
-              ))}
-            </ul>
-          </section>
-        ) : null}
-        <section aria-labelledby="retail-title">
-          <SectionHeader
-            id="retail-title"
-            title="Retail"
-            description="Single units at our standard price."
-          />
-          {retail.length ? (
-            <ul role="list" className="grid grid--catalog">
-              {retail.map((p) => (
-                <li key={p.id}>
-                  <ProductCard product={p} href={`/p/${p.slug}`} />
-                </li>
-              ))}
-            </ul>
-          ) : (
-            <EmptyState
-              icon="box"
-              title={`No ${category.name.toLowerCase()} in stock right now`}
-            >
-              Request a quote and we’ll source it for you.
-            </EmptyState>
-          )}
-        </section>
+        <ProductGrid
+          listing={listing}
+          nextHref={(c) => `/c/${slug}?cursor=${encodeURIComponent(c)}`}
+          emptyTitle={`No ${category.name.toLowerCase()} in stock right now`}
+        />
       </div>
     </main>
   );
