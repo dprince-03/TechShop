@@ -4,6 +4,8 @@ import { refresh } from "next/cache";
 
 import { ApiError } from "@techshop/api-client";
 
+import { track } from "@/features/privacy/track";
+
 import { cartCaller, itemCount, rememberCartToken } from "./server";
 
 export type CartActionResult =
@@ -45,6 +47,10 @@ export async function addToCart(
       body: { listingId, quantity },
     });
     await rememberCartToken(r.headers.get("x-cart-token") ?? r.data.cartToken);
+    const productId = r.data.lines?.find(
+      (l) => l.listingId === listingId,
+    )?.productId;
+    await track([{ type: "add_to_cart", listingId, productId }]);
     refresh();
     return {
       ok: true,

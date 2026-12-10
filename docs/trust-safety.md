@@ -10,7 +10,9 @@ The plan for keeping buyers, sellers and TechShop safe:
 - **seller performance and enforcement**;
 - buyer–seller disputes.
 
-**Status:** plan. Nothing is built. `seller_kyc_submissions`, `kyc_documents`, `risk_cases`, `device_blocklist` and `product_reviews` exist in [`database/schema.sql`](database/schema.sql). Earlier proposals: #47 (KYC hashes and provider). New ones are in [`schema-changes.md`](schema-changes.md) §9.
+**Status (2026-12-10):** partly built. In outline, seller KYC review (M4, `sellers`), reviews, reports and seller ratings (M4, `reviews`), and the risk engine with cases and order holds (M5, `risk`) are built. What each slice built, and what it left out, is in [`log.md`](log.md); this document is still the plan, so parts of it are not built yet. The tables named next are from the original schema; the current list is [`database/SCHEMA.md`](database/SCHEMA.md).
+
+**Original status (plan stage):** `seller_kyc_submissions`, `kyc_documents`, `risk_cases`, `device_blocklist` and `product_reviews` exist in [`database/schema.sql`](database/schema.sql). Earlier proposals: #47 (KYC hashes and provider). New ones are in [`schema-changes.md`](schema-changes.md) §9.
 
 **Interactive mockup and simulation:** [`mockups/trust-safety.html`](mockups/trust-safety.html).
 

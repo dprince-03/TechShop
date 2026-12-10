@@ -129,9 +129,6 @@ export default async function Dashboard() {
               <Link href={m.href} className="card card--interactive cluster">
                 <Icon name={m.icon} size={22} />
                 <span>{m.label}</span>
-                {m.live ? null : (
-                  <span className="badge badge--outline">Preview</span>
-                )}
               </Link>
             </li>
           ))}

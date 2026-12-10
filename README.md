@@ -14,6 +14,7 @@ Commerce platform for phones, laptops, accessories, gaming, smart home, office, 
 | Customer app | `mobile/apps/customer` | Expo (React Native) | — |
 | Delivery & dispatch app | `mobile/apps/logistics` | Expo (React Native) | — |
 | API | `backend/` | Go, Gin, pgx, goose, sqlc | http://api.techshop.localhost · :8080 |
+| Recommender | `recommendation/` | Python 3.13, polars, scikit-learn, implicit, PyTorch, FastAPI | internal only · :8090 |
 
 ## Architecture
 
@@ -35,10 +36,11 @@ frontend/   Web apps — npm workspaces + Turborepo
   packages/   ui (global CSS design system)
 mobile/     Mobile apps — npm workspaces, Expo
   apps/       customer, logistics
+recommendation/  Python recommender (own venv and private Postgres; talks to Go only via APIs)
 shared/     Platform-neutral code used by web and mobile
   design-tokens/, api-client/
 infra/      Local infrastructure
-  docker/     compose.yml (Postgres, nginx)
+  docker/     compose.yml (Postgres, nginx); compose.recs.yml (recommender + its Postgres)
   nginx/      Local hostname routing
 docs/       plan.md (decisions), log.md (work log)
 ```

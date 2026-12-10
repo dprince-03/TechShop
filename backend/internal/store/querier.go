@@ -37,6 +37,17 @@ type Querier interface {
 	AftersalesStaffList(ctx context.Context, arg AftersalesStaffListParams) ([]AftersalesStaffListRow, error)
 	// Returns vs delivered orders in the last 90 days, and open risk cases: "good standing" for auto-approval.
 	AftersalesStanding(ctx context.Context, userID uuid.UUID) (AftersalesStandingRow, error)
+	// Distinct visitors per step (consented tracking only, so these are lower bounds).
+	AnalyticsFunnel(ctx context.Context, arg AnalyticsFunnelParams) ([]AnalyticsFunnelRow, error)
+	AnalyticsRefunds(ctx context.Context, arg AnalyticsRefundsParams) (AnalyticsRefundsRow, error)
+	// Analytics (read-only aggregates; no names, phones or addresses).
+	// "Sales" means orders that were paid or are being fulfilled: not waiting for payment and not
+	// cancelled. Refunds are reported separately and not subtracted.
+	AnalyticsSalesByDay(ctx context.Context, arg AnalyticsSalesByDayParams) ([]AnalyticsSalesByDayRow, error)
+	// Stock held in TechShop warehouses against the last 30 days of sales of the same variant and
+	// condition. Only items that sold in that window (cover can't be computed otherwise).
+	AnalyticsStockCover(ctx context.Context) ([]AnalyticsStockCoverRow, error)
+	AnalyticsTopProducts(ctx context.Context, arg AnalyticsTopProductsParams) ([]AnalyticsTopProductsRow, error)
 	B2BAcceptInvite(ctx context.Context, arg B2BAcceptInviteParams) (int64, error)
 	// Active staff who can price quotes (account managers).
 	B2BAccountManagers(ctx context.Context) ([]B2BAccountManagersRow, error)
@@ -134,6 +145,48 @@ type Querier interface {
 	B2BUnappliedReceipts(ctx context.Context, businessID uuid.UUID) ([]B2bReceipt, error)
 	B2BUpdateBusiness(ctx context.Context, arg B2BUpdateBusinessParams) (B2bBusiness, error)
 	B2BVoidInvoice(ctx context.Context, id uuid.UUID) (FinanceInvoice, error)
+	CarsAddDocument(ctx context.Context, arg CarsAddDocumentParams) (CarsCarDocument, error)
+	CarsAddImage(ctx context.Context, arg CarsAddImageParams) (CarsCarImage, error)
+	CarsAddInspection(ctx context.Context, arg CarsAddInspectionParams) (CarsCarInspection, error)
+	// Cars: staff car listings with photos, documents and inspections; public car pages; viewing
+	// bookings and financing enquiries (M7 slice 2).
+	CarsCreate(ctx context.Context, arg CarsCreateParams) (CarsCarListing, error)
+	CarsCreateFinancing(ctx context.Context, arg CarsCreateFinancingParams) (CarsFinancingEnquiry, error)
+	CarsCreateViewing(ctx context.Context, arg CarsCreateViewingParams) (CarsViewingBooking, error)
+	CarsDocumentForUpdate(ctx context.Context, arg CarsDocumentForUpdateParams) (CarsCarDocument, error)
+	CarsDocuments(ctx context.Context, carListingID uuid.UUID) ([]CarsDocumentsRow, error)
+	CarsFinancing(ctx context.Context, status *string) ([]CarsFinancingRow, error)
+	CarsFinancingForUpdate(ctx context.Context, id uuid.UUID) (CarsFinancingEnquiry, error)
+	CarsForUpdate(ctx context.Context, id uuid.UUID) (CarsCarListing, error)
+	CarsImages(ctx context.Context, carListingID uuid.UUID) ([]CarsImagesRow, error)
+	CarsLatestInspection(ctx context.Context, carListingID uuid.UUID) (CarsLatestInspectionRow, error)
+	// Open requests from one phone for one car (a second request for the same car is a repeat).
+	CarsOpenViewingsForPhone(ctx context.Context, arg CarsOpenViewingsForPhoneParams) (int32, error)
+	CarsPublicBySlug(ctx context.Context, slug string) (CarsPublicBySlugRow, error)
+	// Cars the public can see (active and reserved), filtered and sorted. count(*) over () gives the total.
+	CarsPublicList(ctx context.Context, arg CarsPublicListParams) ([]CarsPublicListRow, error)
+	CarsPublicMakes(ctx context.Context) ([]CarsPublicMakesRow, error)
+	CarsRemoveDocument(ctx context.Context, arg CarsRemoveDocumentParams) (int64, error)
+	CarsRemoveImage(ctx context.Context, arg CarsRemoveImageParams) (int64, error)
+	CarsSellerActive(ctx context.Context, id uuid.UUID) (bool, error)
+	// Who a car can be listed for: TechShop itself and active marketplace sellers.
+	CarsSellers(ctx context.Context) ([]CarsSellersRow, error)
+	CarsSetFinancing(ctx context.Context, arg CarsSetFinancingParams) (CarsFinancingEnquiry, error)
+	CarsSetStatus(ctx context.Context, arg CarsSetStatusParams) (CarsCarListing, error)
+	CarsSetViewing(ctx context.Context, arg CarsSetViewingParams) (CarsViewingBooking, error)
+	// Similar cars (recommendations.md similar_cars): same body type or make, year within 2 and price
+	// within 20%, nearest price first.
+	CarsSimilar(ctx context.Context, arg CarsSimilarParams) ([]CarsSimilarRow, error)
+	CarsSlugTaken(ctx context.Context, slug string) (bool, error)
+	CarsStaffGet(ctx context.Context, id uuid.UUID) (CarsStaffGetRow, error)
+	// The staff list: one status (or all), newest first, with what each listing still needs.
+	CarsStaffList(ctx context.Context, arg CarsStaffListParams) ([]CarsStaffListRow, error)
+	// Facts and price. The slug and seller never change once listed.
+	CarsUpdate(ctx context.Context, arg CarsUpdateParams) (CarsCarListing, error)
+	CarsVerifiedDocumentKinds(ctx context.Context, carListingID uuid.UUID) ([]string, error)
+	CarsVerifyDocument(ctx context.Context, arg CarsVerifyDocumentParams) (CarsCarDocument, error)
+	CarsViewingForUpdate(ctx context.Context, id uuid.UUID) (CarsViewingForUpdateRow, error)
+	CarsViewings(ctx context.Context, arg CarsViewingsParams) ([]CarsViewingsRow, error)
 	CatalogAddCompatibility(ctx context.Context, arg CatalogAddCompatibilityParams) error
 	CatalogAddImage(ctx context.Context, arg CatalogAddImageParams) (CatalogProductImage, error)
 	CatalogAddStockAlert(ctx context.Context, arg CatalogAddStockAlertParams) error
@@ -410,6 +463,15 @@ type Querier interface {
 	InventorySetTransferStatus(ctx context.Context, arg InventorySetTransferStatusParams) (InventoryStockTransfer, error)
 	InventoryTransferLines(ctx context.Context, transferID uuid.UUID) ([]InventoryStockTransferLine, error)
 	InventoryUpsertCost(ctx context.Context, arg InventoryUpsertCostParams) error
+	ItFlagEnabled(ctx context.Context, key string) (bool, error)
+	// Jobs waiting to run, and how long the oldest has waited.
+	ItJobBacklog(ctx context.Context) (ItJobBacklogRow, error)
+	// Jobs that failed in the last 24 hours (retrying or given up), by kind.
+	ItJobProblems(ctx context.Context) ([]ItJobProblemsRow, error)
+	// IT tools: feature flags and job health for staff with it.flags. Job errors are not returned:
+	// their text can echo payloads, so the screen shows kinds, counts and times only.
+	ItListFlags(ctx context.Context) ([]ItListFlagsRow, error)
+	ItSetFlag(ctx context.Context, arg ItSetFlagParams) (ItSetFlagRow, error)
 	LogisticsAddRiderZone(ctx context.Context, arg LogisticsAddRiderZoneParams) error
 	LogisticsApproveDevice(ctx context.Context, arg LogisticsApproveDeviceParams) (LogisticsRiderDevice, error)
 	LogisticsAssignJob(ctx context.Context, arg LogisticsAssignJobParams) (LogisticsDeliveryJob, error)
@@ -766,6 +828,59 @@ type Querier interface {
 	RatingsDeliveredFulfilment(ctx context.Context, arg RatingsDeliveredFulfilmentParams) (RatingsDeliveredFulfilmentRow, error)
 	RatingsInsert(ctx context.Context, arg RatingsInsertParams) (CatalogSellerRating, error)
 	RatingsRecomputeSeller(ctx context.Context, id uuid.UUID) error
+	RecsActivate(ctx context.Context, id uuid.UUID) error
+	// Recommendations: shelves served by Go from imported results, with rule-based fallbacks.
+	// Only retail, in-stock, catalogue products (cars live in their own module and never appear).
+	RecsActiveVersion(ctx context.Context) (RecsActiveVersionRow, error)
+	// Products in the same paid orders as the anchor over the last 180 days.
+	RecsBoughtTogetherRules(ctx context.Context, arg RecsBoughtTogetherRulesParams) ([]uuid.UUID, error)
+	// Which of these ids are live catalogue products (not vehicles, not archived).
+	RecsCatalogueProducts(ctx context.Context, ids []uuid.UUID) ([]uuid.UUID, error)
+	RecsClearPopularity(ctx context.Context) error
+	RecsCopyItemVectors(ctx context.Context, arg []RecsCopyItemVectorsParams) (int64, error)
+	RecsCopyNeighbours(ctx context.Context, arg []RecsCopyNeighboursParams) (int64, error)
+	RecsCopyPopularity(ctx context.Context, arg []RecsCopyPopularityParams) (int64, error)
+	RecsCopySubjectCandidates(ctx context.Context, arg []RecsCopySubjectCandidatesParams) (int64, error)
+	// Exports to the recommender (pseudonymised; docs/recommendations.md §4.2) ------------------
+	// One page of live retail catalogue products (never vehicles), with flattened specs.
+	RecsExportCatalogue(ctx context.Context, arg RecsExportCatalogueParams) ([]RecsExportCatalogueRow, error)
+	// One page of product events after a cursor. person_id is the signed-in user (directly or through
+	// the identity link) and personal says whether their latest personalisation consent is granted.
+	RecsExportEvents(ctx context.Context, arg RecsExportEventsParams) ([]RecsExportEventsRow, error)
+	// One page of paid orders (by order id) with their catalogue lines and the buyer's
+	// personalisation consent. Every order in the page returns at least one row (product_id nil when
+	// it has no catalogue lines, e.g. a car), so the caller's cursor always moves on.
+	RecsExportOrderLines(ctx context.Context, arg RecsExportOrderLinesParams) ([]RecsExportOrderLinesRow, error)
+	RecsFinishRun(ctx context.Context, arg RecsFinishRunParams) error
+	RecsImportedPopularity(ctx context.Context, arg RecsImportedPopularityParams) ([]uuid.UUID, error)
+	RecsInsertVersion(ctx context.Context, arg RecsInsertVersionParams) (uuid.UUID, error)
+	RecsItemVectors(ctx context.Context, arg RecsItemVectorsParams) ([]RecsItemVectorsRow, error)
+	RecsNeighbours(ctx context.Context, arg RecsNeighboursParams) ([]uuid.UUID, error)
+	// Active staff pins and blocks for a shelf (anchor-specific ones and shelf-wide ones).
+	RecsOverrides(ctx context.Context, arg RecsOverridesParams) ([]RecsOverridesRow, error)
+	RecsProductBySlug(ctx context.Context, slug string) (uuid.UUID, error)
+	// Keep the most recent retired version for rollback; drop older ones (their rows cascade).
+	RecsPruneRetired(ctx context.Context) error
+	RecsPruneRuns(ctx context.Context) error
+	RecsRecentRuns(ctx context.Context, maxRows int32) ([]PersonalisationRecImportRun, error)
+	// A signed-in user's latest distinct product views and cart adds (last 30 days), newest first.
+	RecsRecentlyViewed(ctx context.Context, arg RecsRecentlyViewedParams) ([]uuid.UUID, error)
+	// Personal shelves ----------------------------------------------------------------------------
+	// Subject ids that still stand for an active user who consents to personalisation now.
+	RecsResolveSubjects(ctx context.Context, subjectIds []string) ([]RecsResolveSubjectsRow, error)
+	RecsRetireActive(ctx context.Context) error
+	// Shares the anchor's category or its parent. category_ids include parents, so the deepest match
+	// ranks first; then same brand, a damped rating and recent sales.
+	RecsSimilarRules(ctx context.Context, arg RecsSimilarRulesParams) ([]uuid.UUID, error)
+	// Imports ---------------------------------------------------------------------------------
+	RecsStartRun(ctx context.Context) (uuid.UUID, error)
+	RecsSubjectCandidates(ctx context.Context, arg RecsSubjectCandidatesParams) ([]uuid.UUID, error)
+	RecsSubjectOf(ctx context.Context, userID uuid.UUID) (string, error)
+	RecsSummaries(ctx context.Context, ids []uuid.UUID) ([]RecsSummariesRow, error)
+	RecsTrendingRules(ctx context.Context, arg RecsTrendingRulesParams) ([]uuid.UUID, error)
+	// Records the subject id sent for each consented user. A rotated key replaces the old id.
+	RecsUpsertSubjects(ctx context.Context, arg RecsUpsertSubjectsParams) error
+	RecsVersionKnown(ctx context.Context, sourceVersion *string) (bool, error)
 	ReviewsByUserLast24h(ctx context.Context, userID uuid.UUID) (int32, error)
 	ReviewsDecideReports(ctx context.Context, arg ReviewsDecideReportsParams) error
 	// Product reviews, reports and seller ratings (M4 slice 4). Plan: trust-safety.md §6.

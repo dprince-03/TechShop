@@ -4,7 +4,9 @@ The plan for everything TechShop sends to people, and the marketing tools that d
 - **Messaging** (the `notify` module): SMS, email, push, in-app inbox and, later, WhatsApp. Sign-in codes, delivery codes, order updates, receipts and every marketing message go through one pipeline.
 - **Marketing** (the `marketing` module): audiences (segments), one-off campaigns, automated journeys (abandoned cart, back in stock…), A/B tests, coupons, banners and attribution.
 
-**Status:** plan. Nothing is built. The `notifications`, `promotions`, `coupons` and `banners` tables exist in [`database/schema.sql`](database/schema.sql); everything else here is proposed in [`schema-changes.md`](schema-changes.md) §4.
+**Status (2026-12-10):** partly built. In outline, SMS, email and push notifications with preferences (`notify`), promotions, deals and coupons (`marketing`) and CMS content (`content`) are built. What each slice built, and what it left out, is in [`log.md`](log.md); this document is still the plan, so parts of it are not built yet. The tables named next are from the original schema; the current list is [`database/SCHEMA.md`](database/SCHEMA.md).
+
+**Original status (plan stage):** The `notifications`, `promotions`, `coupons` and `banners` tables exist in [`database/schema.sql`](database/schema.sql); everything else here is proposed in [`schema-changes.md`](schema-changes.md) §4.
 
 **Interactive mockup and simulation:** [`mockups/messaging-marketing.html`](mockups/messaging-marketing.html) (published privately as a claude.ai artifact, link in [`log.md`](log.md)).
 

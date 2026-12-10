@@ -117,6 +117,15 @@ type Config struct {
 	CarrierProvider string        `env:"CARRIER_PROVIDER" envDefault:"fake"`
 	RecsLiveURL     string        `env:"RECS_LIVE_URL"`
 	RecsLiveTimeout time.Duration `env:"RECS_LIVE_TIMEOUT" envDefault:"80ms"`
+	// The recommender's results API, which a Go job pulls from (docs/recommendations.md §4.2).
+	// Empty URL = no pulls; shelves use Go's rules.
+	RecsAPIURL     string        `env:"RECS_API_URL"`
+	RecsAPIToken   string        `env:"RECS_API_TOKEN"`
+	RecsPullEvery  time.Duration `env:"RECS_PULL_EVERY" envDefault:"1h"`
+	RecsStaleAfter time.Duration `env:"RECS_STALE_AFTER" envDefault:"72h"`
+	// Key for the pseudonymous subject and group ids in the exports to the recommender. It never
+	// leaves Go. Empty = the interactions export is off.
+	RecsPseudonymKey string `env:"RECS_PSEUDONYM_KEY"`
 }
 
 // Load reads a local .env file if present, parses the environment and validates secrets.
@@ -192,6 +201,17 @@ func (c *Config) validate() error {
 	}
 	if c.PaymentsFake {
 		errs = append(errs, errors.New("PAYMENTS_FAKE must be false outside development"))
+	}
+	// The same token guards the results pull and the live scoring service.
+	if c.RecsAPIURL != "" || c.RecsLiveURL != "" {
+		if err := checkStrong("RECS_API_TOKEN", c.RecsAPIToken); err != nil {
+			errs = append(errs, err)
+		}
+	}
+	if c.RecsAPIURL != "" || c.RecsPseudonymKey != "" {
+		if err := checkStrong("RECS_PSEUDONYM_KEY", c.RecsPseudonymKey); err != nil {
+			errs = append(errs, err)
+		}
 	}
 	// Every enabled provider needs its live credentials (adapters: Paystack, Monnify, OPay).
 	for _, p := range c.PaymentsEnabledProviders {

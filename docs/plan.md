@@ -1022,3 +1022,79 @@ Branch `feat/m7-cars-pos-analytics-recs`, from `main` after PR #12. The tables f
 - **Cash payment reference:** a cash payment's reference is `CASH-<order number>`.
 - **Receipt line order:** by product name, then SKU, then IMEI. All lines share one transaction time, so creation order isn't stable.
 - **Dev seed:** the Victoria Island store gets two tills, three IMEI-tracked phones and ten units of a plain product.
+
+## 2026-12-09 — M7 slices 2 to 5: new branch, and cars decisions
+
+PR #13 (POS) was merged, so the rest of M7 continues on a new branch, `feat/m7-cars-analytics-recs-it`, from `main`.
+
+**Cars decisions** (researched; undocumented until now):
+- **No online payment for cars in v1.** The buyer views, inspects and pays at the dealer; staff mark the car reserved, then sold. Taking car-sized payments online needs escrow and title-transfer steps the owner hasn't chosen. Recorded as a later option.
+- **Who lists:** staff with `cars.manage` list cars for TechShop or for an active marketplace seller. Sellers don't list cars themselves in v1.
+- **Status flow:** draft, then active (publish), reserved and back, sold; withdrawn from any unsold state and republishable. `in_review` in the 00020 schema is unused for now.
+- **Publishing needs:** at least one photo; the required papers uploaded and verified; and a latest inspection that didn't fail.
+- **Required papers** follow Nigerian used-car practice (sources below):
+  - proof of ownership, always;
+  - customs papers for imported cars (brand new and foreign used), so unpaid duty can't follow the car to the buyer;
+  - vehicle licence and roadworthiness certificate for Nigerian-used cars.
+  - Insurance can be attached but isn't required.
+- **Papers are checked by a second person:** whoever uploads a paper can't verify it (separation of duties; fake papers are the main car-sale fraud). Verifying means checking it against the FRSC ownership platform or the Customs VIN check. Papers stay private: car staff (`cars.view`) can download them; the public page only says which kinds were checked.
+- **Inspection:** every area (engine, gearbox, brakes, suspension, steering, body, electricals, air conditioning, interior, tyres, documents and VIN) gets ok, attention or fail; anything but ok needs a note. The result follows from the items. A failed inspection takes a live car off sale and cancels its viewings.
+- **Viewings:** anyone can ask, signed in or not: name, Nigerian mobile, a day from today to 30 days ahead (Lagos time), and a slot. One open request per phone per car. Limits: 10 forms an hour per network address and 5 a day per phone, plus a spam-trap field. The customer is texted when the request arrives, when it's confirmed, and if it's cancelled (including when the car sells or is withdrawn).
+- **Financing enquiries:** name, phone, optional email, income band and down payment (not above the price). Staff can mark one "referred" to a finance partner only if the customer ticked consent to share their details (NDPA: sharing with a third party needs its own consent). A database check enforces this too.
+- **Similar cars** on the car page come from Go SQL, as recommendations.md says: same body type or make, year within 2, price within 20%.
+- **Sold cars stay visible**, marked sold, so links keep working.
+
+Sources: [Legit.ng on verifying ownership via FRSC](https://www.legit.ng/people/1731121-buying-a-car-2026-how-nigerians-verify-vehicle-ownership-paying/), [Legit.ng on unpaid customs duty on Tokunbo cars](https://www.legit.ng/business-economy/industry/1743833-buying-tokunbo-car-nigeria-how-unpaid-customs-duty-cost-vehicle/), [Pulse.ng checklist for Nigerian-used cars](https://www.pulse.ng/story/things-to-check-before-buying-nigerian-used-car-2025051613025928990), [Jiji inspection documents](https://jiji.ng/faq/inspection-documents).
+
+## 2026-12-09 — M7 slice 3: analytics decisions
+
+- **One report endpoint**, `GET /api/v1/staff/analytics?from&to`, for `analytics.view` (operations manager, auditor, admin). Dates are Lagos calendar days; the default is the last 30 days ending today; at most a year per request, to keep the queries bounded.
+- **What counts as a sale:** orders that are paid or being fulfilled, by the day they were placed. Unpaid (`pending_payment`) and cancelled orders are left out. Refunds are shown beside sales and not subtracted, so the two figures reconcile separately with finance's ledger. Totals include VAT and delivery, as the order total does.
+- **Channels:** market website, customer app, wholesale, and stores (POS), from `sales.orders.channel`.
+- **Top products:** top 10 variants by sales in the range, cancelled lines left out.
+- **Stock cover:** stock in our warehouses (on hand minus reserved, all owners) divided by the last 30 days' units sold of the same variant and condition. Only items that sold in that window, lowest cover first, so the screen shows what to reorder.
+- **Funnel:** distinct visitors per step (viewed a product, added to cart, started checkout, bought) from `personalisation.user_events`. Only consented visitors are tracked, so the screen says these are lower bounds.
+- **Privacy:** aggregates only; the response carries no names, phones, emails or addresses (checked by the e2e test). Computed on request; materialised views or a reporting replica come later if the tables grow (indexes added on order date and event type and date).
+- **Chart:** one series (daily sales), so one accent colour and no legend; hover titles on bars and a table view for exact figures and screen readers.
+
+## 2026-12-09 — M7 slice 4: recommendations decisions
+
+- **Direction fixed in `recommendations.md` §4.1–4.2:** Go pulls finished results from the recommender's API, as the owner decided on 2026-10-06; the doc still said Python pushes. Python keeps reading pseudonymised exports from Go.
+- **Contract:** `GET /v1/results/latest` (manifest or 204) and `GET /v1/results/{version}/records` (NDJSON), bearer token, no redirects followed. Written up in §4.2.
+- **Pull schedule:** every `RECS_PULL_EVERY` (1h) when `RECS_API_URL` is set; a check is cheap when the version is already imported. A failed pull is not retried by the job: the next scheduled pull is the retry, and the current results keep serving. Staff with `recs.manage` can pull now.
+- **Validation and safety:** reject the whole set when over 5% of rows are bad or nothing is usable; drop rows about unknown, inactive or vehicle products; import each version once; switch in one transaction; keep the previous version for rollback. Every pull is recorded (30 days kept).
+- **What is imported now:** similar, bought-together and also-viewed neighbours, and site-wide popularity. Personal candidates, item vectors and the ranker wait for the pseudonymised export, because the subject ID is defined there. Category and state popularity wait for FK checks.
+- **Shelves served now** (`GET /api/v1/recommendations`): `trending`, `pdp_similar`, `pdp_bundle`. Imported results are used while fresh (`RECS_STALE_AFTER`, 72h by trained time), topped up from Go's rules, which also take over when the recommender is off or stale. Staff blocks are removed and pins go first; at most 3 items per brand unless the shelf would run short; in-stock retail products only; never the product being viewed.
+- **Go's rules:** similar = same category or its parent, deepest match first, then same brand, damped rating, recent sales; bought together = products in the same paid orders in the last 180 days; trending = sales in the last 30 days.
+- **Market site:** product pages show "Often bought together" and "Similar products" (replacing the category best-seller row); the home page band becomes "Trending now", linking to best sellers.
+- **Not done here:** the Python side of the contract (its dependencies are not installed; installing them needs the owner's approval), the export endpoints, and "for you" shelves.
+
+## 2026-12-09 — M7 slice 5: IT tools decisions
+
+- **Who:** everything needs `it.flags`. No proposed role holds it, so today only the admin role does; a dedicated IT role can be added from the role templates later.
+- **Feature flags:** created only by migrations, so every flag is one the code reads; staff can switch them on or off but not create, rename or delete them. Each change is written to the audit log in the same transaction (before and after values, who). The server reads flags through `ittools.Service.Enabled`, which caches for 30 seconds (so other API instances see a change within that time) and fails closed: an unknown flag or a database error reads as off. Rule-based targeting (`rules` column) is not exposed yet.
+- **Connected services:** reported from the server's settings only, with no live calls: provider, mode (live, stand-in or off) and whether the settings that mode needs are present. Values are never returned. "manual" KYC counts as live, because it is a real staff process.
+- **Health:** database reachability and latency, outbox backlog, jobs waiting, job counts by state, and failed jobs in the last 24 hours by kind. Job error text is not shown, because it can echo job payloads; the logs hold the detail. The recommender section shows the result set in use, freshness and recent pulls, with "Pull results now" for `recs.manage`.
+
+## 2026-12-10 — M7 follow-up: build the rest of the recommendation system (owner: "build all that wasn't built")
+
+- **Scope taken from the owner's instruction:** the pseudonymised exports, personal "for you" shelves, a consumer for the `recs.live_service` flag, the consent banner and tracking they depend on, and the Python side of the results contract. This supersedes the 2026-12-09 slice 4 note that these were not done.
+- **Exports:** NDJSON, not the gzipped CSV in the original diagram. Streaming one JSON object per line matches the results contract and needs no schema negotiation. A final `{"end":true}` marks a complete export, so a cut stream is never trained on. Exports use machine-client auth (scope `recs.export`), not a shared bearer token: per-client, revocable, and secrets are stored hashed.
+- **Pseudonyms:** HMAC(`RECS_PSEUDONYM_KEY`) for subjects (only with personalisation consent) and for visit and order groups. Go keeps the subject → user map (`personalisation.rec_subjects`), so the key and the mapping never leave Go. Consent is checked at export, at import and when serving.
+- **Personal shelf:** `home_for_you` is personal only for a signed-in shopper with personalisation consent. It never repeats what they viewed recently, and is re-ranked by item vectors. Everyone else gets the non-personal shelf, and the market hides the band.
+- **Live scoring may only re-order, never add or remove.** Go's business rules therefore stay the last word. It runs behind `recs.live_service` with a timeout and a circuit breaker (5 failures, 30 s).
+- **Consent UI:** "Allow" and "Essential only" are equally prominent (no nudging). Personalisation requires analytics, because suggestions are built from what was viewed. Policy version `draft-2026-12` until legal approves the notice (banner wording still needs legal review, §6).
+- **Python recommender:**
+  - **Installation:** the declared dependencies were installed, as the instruction to build requires; they were already approved in `recommendations.md` §9.
+  - **torch:** comes from the CPU-only index, avoiding multi-GB CUDA builds.
+  - **Python versions:** gensim 4 has no wheel for Python 3.14, so locally item2vec is skipped on 3.14. The image and CI use 3.13, where everything runs.
+  - **Gates are code, not promises:** a generator ships only when its data threshold is met and it beats its baseline on the next week's data. Day-one models (popularity, content) may ship before there is enough test data. `--ignore-gates` exists for development only.
+  - **Results:** stored in the recommender's own Postgres (files in development). A set becomes visible only after all its rows are written. Records are checked against Go's import rules before storing, so Go never rejects a set for something Python could catch.
+  - **R2:** cannot train until Go exports recommendation impressions; R1 (hand-weighted, transparent) ranks until then.
+- **Deployment shape:** one image with two commands. `serve` (the results API plus live scoring) is long-running; `run-nightly` is a one-off container under the compose `batch` profile, run by the scheduler (host cron until hosting is decided; open decision 7).
+- **Not built (needs a decision or more data):** G3 compatibility data (open decision 6), category and state popularity, impression export, A/B bucketing, the customer-app tracker, and the remaining shelves in §5. A dedicated IT role for `it.flags` was considered and not added: roles are an owner decision (`database/access.md` §3), and admin holds it today.
+
+## 2026-12-10 — Database doc generator: River exempt; FK index added by a new migration
+
+- **River:** the `river` schema holds the job-queue library's own tables, so it is exempt from the "every table has a `[domain]` comment" check and left out of the domain ERD. Commenting a library's tables from our migrations would couple us to its internals.
+- **The missing foreign-key index** on `b2b.businesses.state_code` is added by `00046`. Migration 00038 is merged and is not edited.

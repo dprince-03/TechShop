@@ -38,6 +38,7 @@ const SECTIONS = [
   { href: "/account/trade-ins", label: "Trade-ins" },
   { href: "/account/support", label: "Support" },
   { href: "/account", label: "Account" },
+  { href: "/privacy-choices", label: "Privacy" },
 ];
 
 /** Links between the account's after-sales pages. */

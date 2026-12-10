@@ -266,6 +266,20 @@ COMMENT ON SCHEMA risk IS 'Trust and safety: KYC checks, risk rules and decision
 
 
 --
+-- Name: river; Type: SCHEMA; Schema: -; Owner: -
+--
+
+CREATE SCHEMA river;
+
+
+--
+-- Name: SCHEMA river; Type: COMMENT; Schema: -; Owner: -
+--
+
+COMMENT ON SCHEMA river IS 'Background job queue (River): jobs, leader election, queues.';
+
+
+--
 -- Name: sales; Type: SCHEMA; Schema: -; Owner: -
 --
 
@@ -350,6 +364,22 @@ COMMENT ON EXTENSION pg_trgm IS 'text similarity measurement and index searching
 
 
 --
+-- Name: river_job_state; Type: TYPE; Schema: river; Owner: -
+--
+
+CREATE TYPE river.river_job_state AS ENUM (
+    'available',
+    'cancelled',
+    'completed',
+    'discarded',
+    'pending',
+    'retryable',
+    'running',
+    'scheduled'
+);
+
+
+--
 -- Name: assert_journal_balanced(); Type: FUNCTION; Schema: finance; Owner: -
 --
 
@@ -386,7 +416,8 @@ end $$;
 --
 
 CREATE FUNCTION platform.ensure_monthly_partitions(parent regclass, from_date date, months integer) RETURNS void
-    LANGUAGE plpgsql
+    LANGUAGE plpgsql SECURITY DEFINER
+    SET search_path TO 'pg_catalog', 'pg_temp'
     AS $$
 declare
   start_month date := date_trunc('month', from_date)::date;
@@ -457,6 +488,27 @@ end $$;
 
 
 --
+-- Name: river_job_state_in_bitmask(bit, river.river_job_state); Type: FUNCTION; Schema: river; Owner: -
+--
+
+CREATE FUNCTION river.river_job_state_in_bitmask(bitmask bit, state river.river_job_state) RETURNS boolean
+    LANGUAGE sql IMMUTABLE
+    AS $$
+    SELECT CASE state
+        WHEN 'available' THEN get_bit(bitmask, 7)
+        WHEN 'cancelled' THEN get_bit(bitmask, 6)
+        WHEN 'completed' THEN get_bit(bitmask, 5)
+        WHEN 'discarded' THEN get_bit(bitmask, 4)
+        WHEN 'pending'   THEN get_bit(bitmask, 3)
+        WHEN 'retryable' THEN get_bit(bitmask, 2)
+        WHEN 'running'   THEN get_bit(bitmask, 1)
+        WHEN 'scheduled' THEN get_bit(bitmask, 0)
+        ELSE 0
+    END = 1;
+$$;
+
+
+--
 -- Name: claim_number_seq; Type: SEQUENCE; Schema: aftersales; Owner: -
 --
 
@@ -487,9 +539,12 @@ CREATE TABLE aftersales.repair_jobs (
     finished_at timestamp with time zone,
     created_at timestamp with time zone DEFAULT now() NOT NULL,
     updated_at timestamp with time zone DEFAULT now() NOT NULL,
+    notes text,
+    purpose text DEFAULT 'warranty'::text NOT NULL,
     CONSTRAINT repair_jobs_check CHECK (((warranty_claim_id IS NOT NULL) OR (device_unit_id IS NOT NULL))),
     CONSTRAINT repair_jobs_check1 CHECK (((NOT chargeable) OR (cost_kobo IS NOT NULL))),
     CONSTRAINT repair_jobs_cost_kobo_check CHECK ((cost_kobo >= 0)),
+    CONSTRAINT repair_jobs_purpose_check CHECK ((purpose = ANY (ARRAY['warranty'::text, 'refurbish'::text]))),
     CONSTRAINT repair_jobs_status_check CHECK ((status = ANY (ARRAY['queued'::text, 'diagnosing'::text, 'awaiting_parts'::text, 'repairing'::text, 'done'::text, 'unrepairable'::text])))
 );
 
@@ -580,7 +635,17 @@ CREATE TABLE aftersales.return_requests (
     rejection_reason text,
     created_at timestamp with time zone DEFAULT now() NOT NULL,
     updated_at timestamp with time zone DEFAULT now() NOT NULL,
+    seller_dispute_reason text,
+    seller_disputed_at timestamp with time zone,
+    seller_disputed_by uuid,
+    dispute_decision text,
+    dispute_note text,
+    dispute_decided_by uuid,
+    dispute_decided_at timestamp with time zone,
     CONSTRAINT return_requests_check CHECK (((status <> 'rejected'::text) OR (rejection_reason IS NOT NULL))),
+    CONSTRAINT return_requests_dispute_check CHECK (((seller_disputed_at IS NULL) OR (seller_dispute_reason IS NOT NULL))),
+    CONSTRAINT return_requests_dispute_decided_check CHECK (((dispute_decision IS NULL) OR ((seller_disputed_at IS NOT NULL) AND (dispute_decided_by IS NOT NULL)))),
+    CONSTRAINT return_requests_dispute_decision_check CHECK ((dispute_decision = ANY (ARRAY['upheld'::text, 'rejected'::text]))),
     CONSTRAINT return_requests_reason_check CHECK ((reason = ANY (ARRAY['faulty'::text, 'damaged'::text, 'not_as_described'::text, 'wrong_item'::text, 'change_of_mind'::text]))),
     CONSTRAINT return_requests_resolution_check CHECK ((resolution = ANY (ARRAY['refund'::text, 'replace'::text, 'repair'::text]))),
     CONSTRAINT return_requests_return_method_check CHECK ((return_method = ANY (ARRAY['pickup'::text, 'store_dropoff'::text, 'seller_return'::text]))),
@@ -635,6 +700,19 @@ CREATE TABLE aftersales.trade_ins (
     paid_at timestamp with time zone,
     created_at timestamp with time zone DEFAULT now() NOT NULL,
     updated_at timestamp with time zone DEFAULT now() NOT NULL,
+    variant_id uuid,
+    serial_number text,
+    store_id uuid,
+    received_at timestamp with time zone,
+    received_by uuid,
+    inspected_at timestamp with time zone,
+    inspection_notes text,
+    offer_expires_at timestamp with time zone,
+    decided_at timestamp with time zone,
+    account_name text,
+    payout_reference text,
+    paid_by uuid,
+    repair_job_id uuid,
     CONSTRAINT trade_ins_account_number_last4_check CHECK ((length(account_number_last4) = 4)),
     CONSTRAINT trade_ins_check CHECK (((status <> ALL (ARRAY['offer_sent'::text, 'accepted'::text, 'paid'::text])) OR (offer_kobo IS NOT NULL))),
     CONSTRAINT trade_ins_check1 CHECK (((payout_method IS DISTINCT FROM 'bank'::text) OR (status <> 'paid'::text) OR (account_number_encrypted IS NOT NULL))),
@@ -644,8 +722,10 @@ CREATE TABLE aftersales.trade_ins (
     CONSTRAINT trade_ins_estimate_kobo_check CHECK ((estimate_kobo >= 0)),
     CONSTRAINT trade_ins_imei_check CHECK ((imei ~ '^[0-9]{15}$'::text)),
     CONSTRAINT trade_ins_inspected_condition_check CHECK ((inspected_condition = ANY (ARRAY['like_new'::text, 'good'::text, 'fair'::text, 'faulty'::text]))),
+    CONSTRAINT trade_ins_offer_expiry_check CHECK (((status <> 'offer_sent'::text) OR (offer_expires_at IS NOT NULL))),
     CONSTRAINT trade_ins_offer_kobo_check CHECK ((offer_kobo >= 0)),
     CONSTRAINT trade_ins_payout_method_check CHECK ((payout_method = ANY (ARRAY['bank'::text, 'store_credit'::text]))),
+    CONSTRAINT trade_ins_serial_number_check CHECK (((length(serial_number) >= 3) AND (length(serial_number) <= 40))),
     CONSTRAINT trade_ins_status_check CHECK ((status = ANY (ARRAY['submitted'::text, 'estimated'::text, 'awaiting_inspection'::text, 'inspected'::text, 'offer_sent'::text, 'accepted'::text, 'declined'::text, 'paid'::text, 'cancelled'::text, 'blocked'::text])))
 );
 
@@ -655,6 +735,13 @@ CREATE TABLE aftersales.trade_ins (
 --
 
 COMMENT ON TABLE aftersales.trade_ins IS '[aftersales] Trade-ins from estimate to inspection, offer and payout (bank or store credit); accepted devices become device units.';
+
+
+--
+-- Name: COLUMN trade_ins.variant_id; Type: COMMENT; Schema: aftersales; Owner: -
+--
+
+COMMENT ON COLUMN aftersales.trade_ins.variant_id IS 'The catalogue variant it matches (prices the estimate; needed before it can enter stock).';
 
 
 --
@@ -673,8 +760,21 @@ CREATE TABLE aftersales.warranty_claims (
     resolution text,
     created_at timestamp with time zone DEFAULT now() NOT NULL,
     updated_at timestamp with time zone DEFAULT now() NOT NULL,
+    warranty_provider text,
+    warranty_ends_on date,
+    store_id uuid,
+    received_at timestamp with time zone,
+    received_by uuid,
+    rejection_reason text,
+    resolution_note text,
+    replacement_unit_id uuid,
+    refund_id uuid,
+    closed_at timestamp with time zone,
+    CONSTRAINT warranty_claims_rejected_check CHECK (((status <> 'rejected'::text) OR (rejection_reason IS NOT NULL))),
     CONSTRAINT warranty_claims_resolution_check CHECK ((resolution = ANY (ARRAY['repaired'::text, 'replaced'::text, 'refunded'::text, 'not_covered'::text]))),
-    CONSTRAINT warranty_claims_status_check CHECK ((status = ANY (ARRAY['new'::text, 'received'::text, 'in_repair'::text, 'ready'::text, 'collected'::text, 'rejected'::text])))
+    CONSTRAINT warranty_claims_resolved_check CHECK (((status <> ALL (ARRAY['collected'::text, 'closed'::text])) OR (resolution IS NOT NULL))),
+    CONSTRAINT warranty_claims_status_check CHECK ((status = ANY (ARRAY['new'::text, 'received'::text, 'in_repair'::text, 'ready'::text, 'collected'::text, 'rejected'::text, 'closed'::text]))),
+    CONSTRAINT warranty_claims_warranty_provider_check CHECK ((warranty_provider = ANY (ARRAY['manufacturer'::text, 'techshop'::text, 'seller'::text])))
 );
 
 
@@ -683,6 +783,45 @@ CREATE TABLE aftersales.warranty_claims (
 --
 
 COMMENT ON TABLE aftersales.warranty_claims IS '[aftersales] Warranty claims, identified by IMEI/serial.';
+
+
+--
+-- Name: COLUMN warranty_claims.status; Type: COMMENT; Schema: aftersales; Owner: -
+--
+
+COMMENT ON COLUMN aftersales.warranty_claims.status IS 'new (waiting for drop-off) → received → in_repair → ready (for collection) → collected; or rejected; closed = refunded, device kept.';
+
+
+--
+-- Name: business_invites; Type: TABLE; Schema: b2b; Owner: -
+--
+
+CREATE TABLE b2b.business_invites (
+    id uuid DEFAULT gen_random_uuid() NOT NULL,
+    business_id uuid NOT NULL,
+    phone text,
+    email text,
+    role text NOT NULL,
+    approval_limit_kobo bigint,
+    token_hash bytea NOT NULL,
+    invited_by uuid NOT NULL,
+    expires_at timestamp with time zone NOT NULL,
+    accepted_by uuid,
+    accepted_at timestamp with time zone,
+    revoked_at timestamp with time zone,
+    created_at timestamp with time zone DEFAULT now() NOT NULL,
+    CONSTRAINT business_invites_approval_limit_kobo_check CHECK ((approval_limit_kobo >= 0)),
+    CONSTRAINT business_invites_check CHECK (((phone IS NULL) <> (email IS NULL))),
+    CONSTRAINT business_invites_check1 CHECK (((accepted_by IS NULL) = (accepted_at IS NULL))),
+    CONSTRAINT business_invites_role_check CHECK ((role = ANY (ARRAY['admin'::text, 'buyer'::text, 'approver'::text])))
+);
+
+
+--
+-- Name: TABLE business_invites; Type: COMMENT; Schema: b2b; Owner: -
+--
+
+COMMENT ON TABLE b2b.business_invites IS '[b2b] Invitations to join a business account (single-use link, 7 days, token hashed).';
 
 
 --
@@ -722,9 +861,20 @@ CREATE TABLE b2b.businesses (
     account_manager_id uuid,
     created_at timestamp with time zone DEFAULT now() NOT NULL,
     updated_at timestamp with time zone DEFAULT now() NOT NULL,
+    email public.citext,
+    phone text,
+    state_code text,
+    city text,
+    address_line text,
+    created_by uuid,
+    verified_by uuid,
+    verified_at timestamp with time zone,
+    status_reason text,
+    CONSTRAINT businesses_phone_check CHECK ((phone ~ '^\+234[0-9]{10}$'::text)),
     CONSTRAINT businesses_size_band_check CHECK ((size_band = ANY (ARRAY['1-10'::text, '11-50'::text, '51-200'::text, '201-1000'::text, '1000+'::text]))),
-    CONSTRAINT businesses_status_check CHECK ((status = ANY (ARRAY['pending_verification'::text, 'active'::text, 'suspended'::text]))),
-    CONSTRAINT businesses_type_check CHECK ((type = ANY (ARRAY['office_sme'::text, 'school'::text, 'reseller'::text, 'government'::text, 'ngo'::text, 'healthcare'::text, 'other'::text])))
+    CONSTRAINT businesses_status_check CHECK ((status = ANY (ARRAY['pending_verification'::text, 'active'::text, 'suspended'::text, 'rejected'::text]))),
+    CONSTRAINT businesses_type_check CHECK ((type = ANY (ARRAY['office_sme'::text, 'school'::text, 'reseller'::text, 'government'::text, 'ngo'::text, 'healthcare'::text, 'other'::text]))),
+    CONSTRAINT businesses_verified_check CHECK (((status <> 'active'::text) OR ((verified_by IS NOT NULL) AND (verified_at IS NOT NULL))))
 );
 
 
@@ -733,6 +883,13 @@ CREATE TABLE b2b.businesses (
 --
 
 COMMENT ON TABLE b2b.businesses IS '[b2b] Business buyers (wholesale site): trade pricing, VAT invoices, credit.';
+
+
+--
+-- Name: COLUMN businesses.status_reason; Type: COMMENT; Schema: b2b; Owner: -
+--
+
+COMMENT ON COLUMN b2b.businesses.status_reason IS 'Shown to the business when verification is refused or the account is suspended.';
 
 
 --
@@ -750,9 +907,23 @@ CREATE TABLE b2b.credit_accounts (
     approved_at timestamp with time zone,
     created_at timestamp with time zone DEFAULT now() NOT NULL,
     updated_at timestamp with time zone DEFAULT now() NOT NULL,
+    requested_limit_kobo bigint,
+    application_note text,
+    applied_by uuid,
+    proposed_limit_kobo bigint,
+    proposed_term_days integer,
+    proposed_by uuid,
+    proposed_at timestamp with time zone,
+    decision_note text,
+    hold_reason text,
+    auto_hold boolean DEFAULT false NOT NULL,
     CONSTRAINT credit_accounts_check CHECK (((status <> 'approved'::text) OR ((approved_by IS NOT NULL) AND (approved_at IS NOT NULL)))),
     CONSTRAINT credit_accounts_limit_kobo_check CHECK ((limit_kobo >= 0)),
-    CONSTRAINT credit_accounts_status_check CHECK ((status = ANY (ARRAY['applied'::text, 'approved'::text, 'on_hold'::text, 'suspended'::text, 'closed'::text]))),
+    CONSTRAINT credit_accounts_proposed_limit_kobo_check CHECK ((proposed_limit_kobo > 0)),
+    CONSTRAINT credit_accounts_proposed_term_days_check CHECK (((proposed_term_days >= 1) AND (proposed_term_days <= 180))),
+    CONSTRAINT credit_accounts_requested_limit_kobo_check CHECK ((requested_limit_kobo > 0)),
+    CONSTRAINT credit_accounts_sod_check CHECK (((approved_by IS NULL) OR (proposed_by IS NULL) OR (approved_by <> proposed_by))),
+    CONSTRAINT credit_accounts_status_check CHECK ((status = ANY (ARRAY['applied'::text, 'proposed'::text, 'approved'::text, 'declined'::text, 'on_hold'::text, 'suspended'::text, 'closed'::text]))),
     CONSTRAINT credit_accounts_term_days_check CHECK (((term_days >= 1) AND (term_days <= 180)))
 );
 
@@ -762,6 +933,62 @@ CREATE TABLE b2b.credit_accounts (
 --
 
 COMMENT ON TABLE b2b.credit_accounts IS '[b2b] Pay-on-invoice credit for approved businesses (limit and payment term).';
+
+
+--
+-- Name: COLUMN credit_accounts.auto_hold; Type: COMMENT; Schema: b2b; Owner: -
+--
+
+COMMENT ON COLUMN b2b.credit_accounts.auto_hold IS 'True when the hold was placed by the dunning job (lifts itself once nothing is 30+ days overdue).';
+
+
+--
+-- Name: invoice_allocations; Type: TABLE; Schema: b2b; Owner: -
+--
+
+CREATE TABLE b2b.invoice_allocations (
+    receipt_id uuid NOT NULL,
+    invoice_id uuid NOT NULL,
+    amount_kobo bigint NOT NULL,
+    created_at timestamp with time zone DEFAULT now() NOT NULL,
+    CONSTRAINT invoice_allocations_amount_kobo_check CHECK ((amount_kobo > 0))
+);
+
+
+--
+-- Name: TABLE invoice_allocations; Type: COMMENT; Schema: b2b; Owner: -
+--
+
+COMMENT ON TABLE b2b.invoice_allocations IS '[b2b] How much of a receipt paid which invoice.';
+
+
+--
+-- Name: order_approvals; Type: TABLE; Schema: b2b; Owner: -
+--
+
+CREATE TABLE b2b.order_approvals (
+    order_id uuid NOT NULL,
+    business_id uuid NOT NULL,
+    requested_by uuid NOT NULL,
+    provider text NOT NULL,
+    limit_kobo bigint NOT NULL,
+    status text DEFAULT 'pending'::text NOT NULL,
+    decided_by uuid,
+    decided_at timestamp with time zone,
+    reason text,
+    created_at timestamp with time zone DEFAULT now() NOT NULL,
+    CONSTRAINT order_approvals_check CHECK ((decided_by IS DISTINCT FROM requested_by)),
+    CONSTRAINT order_approvals_check1 CHECK (((status = 'pending'::text) = (decided_at IS NULL))),
+    CONSTRAINT order_approvals_limit_kobo_check CHECK ((limit_kobo >= 0)),
+    CONSTRAINT order_approvals_status_check CHECK ((status = ANY (ARRAY['pending'::text, 'approved'::text, 'rejected'::text, 'expired'::text])))
+);
+
+
+--
+-- Name: TABLE order_approvals; Type: COMMENT; Schema: b2b; Owner: -
+--
+
+COMMENT ON TABLE b2b.order_approvals IS '[b2b] Orders above the buyer''s approval limit, waiting for an approver (24-hour proforma window).';
 
 
 --
@@ -824,9 +1051,16 @@ CREATE TABLE b2b.quotes (
     valid_until date,
     created_at timestamp with time zone DEFAULT now() NOT NULL,
     updated_at timestamp with time zone DEFAULT now() NOT NULL,
+    sent_by uuid,
+    sent_at timestamp with time zone,
+    decided_at timestamp with time zone,
+    decline_reason text,
+    staff_note text,
+    delivery_fee_kobo bigint,
     CONSTRAINT quotes_check CHECK (((status <> 'sent'::text) OR ((total_kobo IS NOT NULL) AND (valid_until IS NOT NULL)))),
     CONSTRAINT quotes_check1 CHECK (((requested_by IS NOT NULL) OR (contact_email IS NOT NULL) OR (contact_phone IS NOT NULL))),
     CONSTRAINT quotes_contact_phone_check CHECK ((contact_phone ~ '^\+234[0-9]{10}$'::text)),
+    CONSTRAINT quotes_delivery_fee_kobo_check CHECK ((delivery_fee_kobo >= 0)),
     CONSTRAINT quotes_status_check CHECK ((status = ANY (ARRAY['requested'::text, 'drafting'::text, 'sent'::text, 'accepted'::text, 'declined'::text, 'expired'::text]))),
     CONSTRAINT quotes_total_kobo_check CHECK ((total_kobo >= 0))
 );
@@ -840,6 +1074,62 @@ COMMENT ON TABLE b2b.quotes IS '[b2b] B2B quote requests (from signed-in buyers 
 
 
 --
+-- Name: COLUMN quotes.staff_note; Type: COMMENT; Schema: b2b; Owner: -
+--
+
+COMMENT ON COLUMN b2b.quotes.staff_note IS 'Shown to the buyer with the priced quote.';
+
+
+--
+-- Name: receipts; Type: TABLE; Schema: b2b; Owner: -
+--
+
+CREATE TABLE b2b.receipts (
+    id uuid DEFAULT gen_random_uuid() NOT NULL,
+    business_id uuid NOT NULL,
+    source text NOT NULL,
+    payment_id uuid,
+    provider text NOT NULL,
+    provider_reference text NOT NULL,
+    amount_kobo bigint NOT NULL,
+    unapplied_kobo bigint NOT NULL,
+    narration text,
+    received_at timestamp with time zone DEFAULT now() NOT NULL,
+    refund_id uuid,
+    recorded_by uuid,
+    note text,
+    CONSTRAINT receipts_amount_kobo_check CHECK ((amount_kobo > 0)),
+    CONSTRAINT receipts_check CHECK ((unapplied_kobo <= amount_kobo)),
+    CONSTRAINT receipts_check1 CHECK (((source = 'payment'::text) = (payment_id IS NOT NULL))),
+    CONSTRAINT receipts_credit_note_check CHECK (((source = 'credit_note'::text) = (refund_id IS NOT NULL))),
+    CONSTRAINT receipts_manual_check CHECK (((source = 'manual'::text) = (recorded_by IS NOT NULL))),
+    CONSTRAINT receipts_source_check CHECK ((source = ANY (ARRAY['payment'::text, 'reserved_account'::text, 'manual'::text, 'credit_note'::text]))),
+    CONSTRAINT receipts_unapplied_kobo_check CHECK ((unapplied_kobo >= 0))
+);
+
+
+--
+-- Name: TABLE receipts; Type: COMMENT; Schema: b2b; Owner: -
+--
+
+COMMENT ON TABLE b2b.receipts IS '[b2b] Payments received from a business; unapplied_kobo is held on account for the next invoice.';
+
+
+--
+-- Name: COLUMN receipts.refund_id; Type: COMMENT; Schema: b2b; Owner: -
+--
+
+COMMENT ON COLUMN b2b.receipts.refund_id IS 'The refund a credit note comes from.';
+
+
+--
+-- Name: COLUMN receipts.recorded_by; Type: COMMENT; Schema: b2b; Owner: -
+--
+
+COMMENT ON COLUMN b2b.receipts.recorded_by IS 'Finance staff who recorded a manual (cheque or direct transfer) payment.';
+
+
+--
 -- Name: car_documents; Type: TABLE; Schema: cars; Owner: -
 --
 
@@ -850,6 +1140,8 @@ CREATE TABLE cars.car_documents (
     file_id uuid NOT NULL,
     verified_by uuid,
     verified_at timestamp with time zone,
+    uploaded_by uuid,
+    created_at timestamp with time zone DEFAULT now() NOT NULL,
     CONSTRAINT car_documents_check CHECK (((verified_by IS NULL) = (verified_at IS NULL))),
     CONSTRAINT car_documents_kind_check CHECK ((kind = ANY (ARRAY['customs_papers'::text, 'proof_of_ownership'::text, 'vehicle_licence'::text, 'roadworthiness'::text, 'insurance'::text])))
 );
@@ -946,8 +1238,14 @@ CREATE TABLE cars.car_listings (
     status text DEFAULT 'draft'::text NOT NULL,
     created_at timestamp with time zone DEFAULT now() NOT NULL,
     updated_at timestamp with time zone DEFAULT now() NOT NULL,
+    description text,
+    listed_by uuid,
+    published_at timestamp with time zone,
+    sold_at timestamp with time zone,
+    CONSTRAINT car_listings_body_type_check CHECK (((body_type IS NULL) OR (body_type = ANY (ARRAY['sedan'::text, 'suv'::text, 'hatchback'::text, 'pickup'::text, 'van'::text, 'coupe'::text, 'wagon'::text, 'bus'::text])))),
     CONSTRAINT car_listings_check CHECK (((condition <> 'brand_new'::text) OR (mileage_km < 500))),
     CONSTRAINT car_listings_condition_check CHECK ((condition = ANY (ARRAY['brand_new'::text, 'foreign_used'::text, 'nigerian_used'::text]))),
+    CONSTRAINT car_listings_description_check CHECK ((char_length(description) <= 4000)),
     CONSTRAINT car_listings_fuel_type_check CHECK ((fuel_type = ANY (ARRAY['petrol'::text, 'diesel'::text, 'hybrid'::text, 'electric'::text, 'cng'::text]))),
     CONSTRAINT car_listings_mileage_km_check CHECK ((mileage_km >= 0)),
     CONSTRAINT car_listings_price_kobo_check CHECK ((price_kobo > 0)),
@@ -982,9 +1280,15 @@ CREATE TABLE cars.financing_enquiries (
     status text DEFAULT 'new'::text NOT NULL,
     created_at timestamp with time zone DEFAULT now() NOT NULL,
     updated_at timestamp with time zone DEFAULT now() NOT NULL,
+    share_consent boolean DEFAULT false NOT NULL,
+    handled_by uuid,
+    staff_note text,
     CONSTRAINT financing_enquiries_down_payment_kobo_check CHECK ((down_payment_kobo >= 0)),
     CONSTRAINT financing_enquiries_phone_check CHECK ((phone ~ '^\+234[0-9]{10}$'::text)),
-    CONSTRAINT financing_enquiries_status_check CHECK ((status = ANY (ARRAY['new'::text, 'contacted'::text, 'referred'::text, 'closed'::text])))
+    CONSTRAINT financing_enquiries_staff_note_check CHECK ((char_length(staff_note) <= 1000)),
+    CONSTRAINT financing_enquiries_status_check CHECK ((status = ANY (ARRAY['new'::text, 'contacted'::text, 'referred'::text, 'closed'::text]))),
+    CONSTRAINT financing_income_band_check CHECK (((monthly_income_band IS NULL) OR (monthly_income_band = ANY (ARRAY['under_250k'::text, '250k_500k'::text, '500k_1m'::text, '1m_3m'::text, 'over_3m'::text])))),
+    CONSTRAINT financing_referral_needs_consent CHECK (((status <> 'referred'::text) OR share_consent))
 );
 
 
@@ -993,6 +1297,18 @@ CREATE TABLE cars.financing_enquiries (
 --
 
 COMMENT ON TABLE cars.financing_enquiries IS '[cars] Car financing enquiries, referred to finance partners.';
+
+
+--
+-- Name: viewing_ref_seq; Type: SEQUENCE; Schema: cars; Owner: -
+--
+
+CREATE SEQUENCE cars.viewing_ref_seq
+    START WITH 1001
+    INCREMENT BY 1
+    NO MINVALUE
+    NO MAXVALUE
+    CACHE 1;
 
 
 --
@@ -1011,8 +1327,12 @@ CREATE TABLE cars.viewing_bookings (
     status text DEFAULT 'requested'::text NOT NULL,
     created_at timestamp with time zone DEFAULT now() NOT NULL,
     updated_at timestamp with time zone DEFAULT now() NOT NULL,
+    reference text DEFAULT platform.next_ref('VW-'::text, 'cars.viewing_ref_seq'::regclass) NOT NULL,
+    handled_by uuid,
+    staff_note text,
     CONSTRAINT viewing_bookings_phone_check CHECK ((phone ~ '^\+234[0-9]{10}$'::text)),
     CONSTRAINT viewing_bookings_slot_check CHECK ((slot = ANY (ARRAY['morning'::text, 'afternoon'::text, 'late_afternoon'::text]))),
+    CONSTRAINT viewing_bookings_staff_note_check CHECK ((char_length(staff_note) <= 1000)),
     CONSTRAINT viewing_bookings_status_check CHECK ((status = ANY (ARRAY['requested'::text, 'confirmed'::text, 'completed'::text, 'no_show'::text, 'cancelled'::text])))
 );
 
@@ -1153,8 +1473,8 @@ CREATE TABLE catalog.listing_reviews (
     reasons text[] DEFAULT '{}'::text[] NOT NULL,
     note text,
     created_at timestamp with time zone DEFAULT now() NOT NULL,
-    CONSTRAINT listing_reviews_check CHECK (((decision = 'auto_passed'::text) OR (reviewer_id IS NOT NULL))),
-    CONSTRAINT listing_reviews_decision_check CHECK ((decision = ANY (ARRAY['auto_passed'::text, 'approved'::text, 'changes_requested'::text, 'rejected'::text, 'suspended'::text])))
+    CONSTRAINT listing_reviews_decision_check CHECK ((decision = ANY (ARRAY['auto_passed'::text, 'auto_flagged'::text, 'approved'::text, 'changes_requested'::text, 'rejected'::text, 'suspended'::text]))),
+    CONSTRAINT listing_reviews_reviewer_check CHECK (((decision = ANY (ARRAY['auto_passed'::text, 'auto_flagged'::text])) OR (reviewer_id IS NOT NULL)))
 );
 
 
@@ -1368,7 +1688,12 @@ CREATE TABLE catalog.product_reviews (
     status text DEFAULT 'pending'::text NOT NULL,
     created_at timestamp with time zone DEFAULT now() NOT NULL,
     updated_at timestamp with time zone DEFAULT now() NOT NULL,
+    seller_response text,
+    seller_response_at timestamp with time zone,
+    moderation_reasons text[] DEFAULT '{}'::text[] NOT NULL,
     CONSTRAINT product_reviews_rating_check CHECK (((rating >= 1) AND (rating <= 5))),
+    CONSTRAINT product_reviews_response_check CHECK (((seller_response IS NULL) = (seller_response_at IS NULL))),
+    CONSTRAINT product_reviews_seller_response_check CHECK (((length(seller_response) >= 2) AND (length(seller_response) <= 1000))),
     CONSTRAINT product_reviews_status_check CHECK ((status = ANY (ARRAY['pending'::text, 'published'::text, 'hidden'::text, 'rejected'::text])))
 );
 
@@ -1716,6 +2041,8 @@ CREATE TABLE finance.invoices (
     pdf_file_id uuid,
     created_at timestamp with time zone DEFAULT now() NOT NULL,
     updated_at timestamp with time zone DEFAULT now() NOT NULL,
+    bill_to jsonb DEFAULT '{}'::jsonb NOT NULL,
+    irn text,
     CONSTRAINT invoices_amount_paid_kobo_check CHECK ((amount_paid_kobo >= 0)),
     CONSTRAINT invoices_check CHECK ((total_kobo = (subtotal_kobo + vat_kobo))),
     CONSTRAINT invoices_check1 CHECK ((amount_paid_kobo <= total_kobo)),
@@ -1733,6 +2060,13 @@ CREATE TABLE finance.invoices (
 --
 
 COMMENT ON TABLE finance.invoices IS '[finance] B2B invoices (proforma or tax); on credit terms they are paid later against due_at.';
+
+
+--
+-- Name: COLUMN invoices.irn; Type: COMMENT; Schema: finance; Owner: -
+--
+
+COMMENT ON COLUMN finance.invoices.irn IS 'Invoice reference number from NRS e-invoicing (MBS), once submission is in place.';
 
 
 --
@@ -1798,7 +2132,7 @@ CREATE TABLE finance.ledger_journals (
     posted_by uuid,
     posted_at timestamp with time zone DEFAULT now() NOT NULL,
     CONSTRAINT ledger_journals_check CHECK (((kind <> 'reversal'::text) OR (reverses_journal_id IS NOT NULL))),
-    CONSTRAINT ledger_journals_kind_check CHECK ((kind = ANY (ARRAY['sale'::text, 'delivery_fee'::text, 'commission'::text, 'payout'::text, 'refund'::text, 'chargeback'::text, 'adjustment'::text, 'reversal'::text, 'settlement'::text, 'fee'::text, 'cogs'::text, 'store_credit'::text, 'write_off'::text]))),
+    CONSTRAINT ledger_journals_kind_check CHECK ((kind = ANY (ARRAY['sale'::text, 'delivery_fee'::text, 'commission'::text, 'payout'::text, 'refund'::text, 'chargeback'::text, 'adjustment'::text, 'reversal'::text, 'settlement'::text, 'fee'::text, 'cogs'::text, 'store_credit'::text, 'write_off'::text, 'trade_in'::text, 'receipt'::text]))),
     CONSTRAINT ledger_journals_period_check CHECK ((period = (date_trunc('month'::text, (period)::timestamp with time zone))::date))
 );
 
@@ -1824,9 +2158,13 @@ CREATE TABLE finance.payout_batches (
     payout_count integer DEFAULT 0 NOT NULL,
     created_at timestamp with time zone DEFAULT now() NOT NULL,
     updated_at timestamp with time zone DEFAULT now() NOT NULL,
+    submitted_at timestamp with time zone,
+    second_approved_by uuid,
+    second_approved_at timestamp with time zone,
     CONSTRAINT payout_batches_check CHECK (((approved_by IS DISTINCT FROM prepared_by) OR (approved_by IS NULL))),
     CONSTRAINT payout_batches_check1 CHECK (((status <> ALL (ARRAY['approved'::text, 'processing'::text, 'done'::text])) OR ((approved_by IS NOT NULL) AND (approved_at IS NOT NULL)))),
     CONSTRAINT payout_batches_payout_count_check CHECK ((payout_count >= 0)),
+    CONSTRAINT payout_batches_second_approver_check CHECK (((second_approved_by IS NULL) OR ((second_approved_by <> prepared_by) AND (second_approved_by <> approved_by) AND (second_approved_at IS NOT NULL)))),
     CONSTRAINT payout_batches_status_check CHECK ((status = ANY (ARRAY['draft'::text, 'submitted'::text, 'approved'::text, 'processing'::text, 'done'::text, 'cancelled'::text]))),
     CONSTRAINT payout_batches_total_kobo_check CHECK ((total_kobo >= 0))
 );
@@ -1900,7 +2238,10 @@ CREATE TABLE finance.payouts (
     failure_reason text,
     created_at timestamp with time zone DEFAULT now() NOT NULL,
     updated_at timestamp with time zone DEFAULT now() NOT NULL,
+    transfer_code text,
+    attempts integer DEFAULT 0 NOT NULL,
     CONSTRAINT payouts_amount_kobo_check CHECK ((amount_kobo > 0)),
+    CONSTRAINT payouts_attempts_check CHECK ((attempts >= 0)),
     CONSTRAINT payouts_check CHECK (((status <> 'paid'::text) OR (paid_at IS NOT NULL))),
     CONSTRAINT payouts_check1 CHECK (((status <> 'failed'::text) OR (failure_reason IS NOT NULL))),
     CONSTRAINT payouts_status_check CHECK ((status = ANY (ARRAY['scheduled'::text, 'processing'::text, 'paid'::text, 'failed'::text, 'on_hold'::text])))
@@ -1912,6 +2253,20 @@ CREATE TABLE finance.payouts (
 --
 
 COMMENT ON TABLE finance.payouts IS '[finance] Transfers of earnings to a seller''s bank account (journal posted only on success).';
+
+
+--
+-- Name: COLUMN payouts.provider_reference; Type: COMMENT; Schema: finance; Owner: -
+--
+
+COMMENT ON COLUMN finance.payouts.provider_reference IS 'Our transfer reference sent to the provider (the payout id), so retries never pay twice.';
+
+
+--
+-- Name: COLUMN payouts.transfer_code; Type: COMMENT; Schema: finance; Owner: -
+--
+
+COMMENT ON COLUMN finance.payouts.transfer_code IS 'The provider''s own code for the transfer.';
 
 
 --
@@ -2883,7 +3238,7 @@ CREATE TABLE inventory.stock_movements (
     created_at timestamp with time zone DEFAULT now() NOT NULL,
     CONSTRAINT stock_movements_condition_check CHECK ((condition = ANY (ARRAY['new'::text, 'uk_used'::text, 'refurbished'::text, 'open_box'::text]))),
     CONSTRAINT stock_movements_quantity_delta_check CHECK ((quantity_delta <> 0)),
-    CONSTRAINT stock_movements_reason_check CHECK ((reason = ANY (ARRAY['purchase_receipt'::text, 'sale'::text, 'return'::text, 'transfer_in'::text, 'transfer_out'::text, 'adjustment'::text, 'trade_in'::text, 'write_off'::text, 'count_variance'::text])))
+    CONSTRAINT stock_movements_reason_check CHECK ((reason = ANY (ARRAY['purchase_receipt'::text, 'sale'::text, 'return'::text, 'transfer_in'::text, 'transfer_out'::text, 'adjustment'::text, 'trade_in'::text, 'write_off'::text, 'count_variance'::text, 'warranty_replacement'::text])))
 );
 
 
@@ -4135,6 +4490,7 @@ CREATE TABLE payments.refunds (
     failure_reason text,
     created_at timestamp with time zone DEFAULT now() NOT NULL,
     updated_at timestamp with time zone DEFAULT now() NOT NULL,
+    allocation jsonb,
     CONSTRAINT refunds_amount_kobo_check CHECK ((amount_kobo > 0)),
     CONSTRAINT refunds_check CHECK (((status <> ALL (ARRAY['approved'::text, 'processing'::text, 'succeeded'::text])) OR (approved_by IS NOT NULL))),
     CONSTRAINT refunds_check1 CHECK (((approved_by IS DISTINCT FROM requested_by) OR (approved_by IS NULL))),
@@ -4149,6 +4505,13 @@ CREATE TABLE payments.refunds (
 --
 
 COMMENT ON TABLE payments.refunds IS '[payments] Money returned to a customer. Requester and approver must be different people; requested_by is null for automatic refunds.';
+
+
+--
+-- Name: COLUMN refunds.allocation; Type: COMMENT; Schema: payments; Owner: -
+--
+
+COMMENT ON COLUMN payments.refunds.allocation IS 'Ledger debits for this refund as [{"code": account, "amount": kobo}], summing to the amount. Null = pro rata over the sale.';
 
 
 --
@@ -4218,6 +4581,7 @@ CREATE TABLE payments.virtual_accounts (
     status text DEFAULT 'active'::text NOT NULL,
     created_at timestamp with time zone DEFAULT now() NOT NULL,
     updated_at timestamp with time zone DEFAULT now() NOT NULL,
+    account_reference text,
     CONSTRAINT virtual_accounts_account_number_check CHECK ((account_number ~ '^[0-9]{10}$'::text)),
     CONSTRAINT virtual_accounts_check CHECK ((((owner_type = 'order'::text) AND (order_id IS NOT NULL) AND (business_id IS NULL) AND (expected_kobo IS NOT NULL) AND (expires_at IS NOT NULL)) OR ((owner_type = 'business'::text) AND (business_id IS NOT NULL) AND (order_id IS NULL)))),
     CONSTRAINT virtual_accounts_expected_kobo_check CHECK ((expected_kobo > 0)),
@@ -4251,6 +4615,33 @@ CREATE TABLE personalisation.identity_links (
 --
 
 COMMENT ON TABLE personalisation.identity_links IS '[personalisation] Joins a guest''s anonymous history to their account at sign-in.';
+
+
+--
+-- Name: rec_import_runs; Type: TABLE; Schema: personalisation; Owner: -
+--
+
+CREATE TABLE personalisation.rec_import_runs (
+    id uuid DEFAULT gen_random_uuid() NOT NULL,
+    started_at timestamp with time zone DEFAULT now() NOT NULL,
+    finished_at timestamp with time zone,
+    status text DEFAULT 'running'::text NOT NULL,
+    source_version text,
+    rows_imported integer DEFAULT 0 NOT NULL,
+    rows_dropped integer DEFAULT 0 NOT NULL,
+    detail text,
+    CONSTRAINT rec_import_runs_check CHECK (((status = 'running'::text) OR (finished_at IS NOT NULL))),
+    CONSTRAINT rec_import_runs_rows_dropped_check CHECK ((rows_dropped >= 0)),
+    CONSTRAINT rec_import_runs_rows_imported_check CHECK ((rows_imported >= 0)),
+    CONSTRAINT rec_import_runs_status_check CHECK ((status = ANY (ARRAY['running'::text, 'imported'::text, 'up_to_date'::text, 'rejected'::text, 'failed'::text])))
+);
+
+
+--
+-- Name: TABLE rec_import_runs; Type: COMMENT; Schema: personalisation; Owner: -
+--
+
+COMMENT ON TABLE personalisation.rec_import_runs IS '[personalisation] One row per pull from the recommender: outcome, counts and the reason for a rejection or failure (no personal data).';
 
 
 --
@@ -4311,6 +4702,7 @@ CREATE TABLE personalisation.rec_model_versions (
     row_counts jsonb DEFAULT '{}'::jsonb NOT NULL,
     activated_at timestamp with time zone,
     created_at timestamp with time zone DEFAULT now() NOT NULL,
+    source_version text,
     CONSTRAINT rec_model_versions_check CHECK (((status <> 'active'::text) OR (activated_at IS NOT NULL))),
     CONSTRAINT rec_model_versions_model_kind_check CHECK ((model_kind = ANY (ARRAY['hybrid'::text, 'popularity'::text, 'content'::text, 'cooccurrence'::text, 'als'::text, 'bpr'::text, 'item2vec'::text, 'two_tower'::text, 'sasrec'::text, 'ranker'::text]))),
     CONSTRAINT rec_model_versions_status_check CHECK ((status = ANY (ARRAY['staged'::text, 'active'::text, 'retired'::text, 'failed'::text])))
@@ -4483,6 +4875,25 @@ CREATE TABLE personalisation.rec_subject_candidates (
 --
 
 COMMENT ON TABLE personalisation.rec_subject_candidates IS '[personalisation] "For you" candidates per consented user.';
+
+
+--
+-- Name: rec_subjects; Type: TABLE; Schema: personalisation; Owner: -
+--
+
+CREATE TABLE personalisation.rec_subjects (
+    subject_id text NOT NULL,
+    user_id uuid NOT NULL,
+    created_at timestamp with time zone DEFAULT now() NOT NULL,
+    CONSTRAINT rec_subjects_subject_id_check CHECK ((subject_id ~ '^[A-Za-z0-9_-]{16,64}$'::text))
+);
+
+
+--
+-- Name: TABLE rec_subjects; Type: COMMENT; Schema: personalisation; Owner: -
+--
+
+COMMENT ON TABLE personalisation.rec_subjects IS '[personalisation] Pseudonymous subject id sent to the recommender for each consented user, and the user it stands for. Only Go reads it.';
 
 
 --
@@ -4777,6 +5188,37 @@ COMMENT ON TABLE platform.public_holidays IS '[platform] Nigerian public holiday
 
 
 --
+-- Name: pos_sales; Type: TABLE; Schema: pos; Owner: -
+--
+
+CREATE TABLE pos.pos_sales (
+    order_id uuid NOT NULL,
+    shift_id uuid NOT NULL,
+    tender text NOT NULL,
+    tendered_kobo bigint,
+    change_kobo bigint,
+    terminal_reference text,
+    customer_phone text,
+    sold_by uuid NOT NULL,
+    created_at timestamp with time zone DEFAULT now() NOT NULL,
+    CONSTRAINT pos_sales_change_kobo_check CHECK ((change_kobo >= 0)),
+    CONSTRAINT pos_sales_check CHECK (((tender <> 'cash'::text) OR ((tendered_kobo IS NOT NULL) AND (change_kobo IS NOT NULL) AND (terminal_reference IS NULL)))),
+    CONSTRAINT pos_sales_check1 CHECK (((tender <> 'card_terminal'::text) OR ((terminal_reference IS NOT NULL) AND (tendered_kobo IS NULL) AND (change_kobo IS NULL)))),
+    CONSTRAINT pos_sales_customer_phone_check CHECK ((customer_phone ~ '^\+234[0-9]{10}$'::text)),
+    CONSTRAINT pos_sales_tender_check CHECK ((tender = ANY (ARRAY['cash'::text, 'card_terminal'::text]))),
+    CONSTRAINT pos_sales_tendered_kobo_check CHECK ((tendered_kobo > 0)),
+    CONSTRAINT pos_sales_terminal_reference_check CHECK ((terminal_reference ~ '^[A-Za-z0-9-]{6,40}$'::text))
+);
+
+
+--
+-- Name: TABLE pos_sales; Type: COMMENT; Schema: pos; Owner: -
+--
+
+COMMENT ON TABLE pos.pos_sales IS '[pos] Till details of a POS order: tender, cash and change, card slip reference, seller.';
+
+
+--
 -- Name: pos_shifts; Type: TABLE; Schema: pos; Owner: -
 --
 
@@ -4790,8 +5232,12 @@ CREATE TABLE pos.pos_shifts (
     expected_cash_kobo bigint,
     counted_cash_kobo bigint,
     variance_kobo bigint GENERATED ALWAYS AS ((counted_cash_kobo - expected_cash_kobo)) STORED,
+    closed_by uuid,
+    close_note text,
     CONSTRAINT pos_shifts_check CHECK (((closed_at IS NULL) OR (closed_at > opened_at))),
     CONSTRAINT pos_shifts_check1 CHECK (((closed_at IS NULL) OR ((expected_cash_kobo IS NOT NULL) AND (counted_cash_kobo IS NOT NULL)))),
+    CONSTRAINT pos_shifts_closed_by_check CHECK (((closed_at IS NULL) = (closed_by IS NULL))),
+    CONSTRAINT pos_shifts_closer_not_cashier CHECK (((closed_by IS NULL) OR (closed_by <> cashier_id))),
     CONSTRAINT pos_shifts_opening_float_kobo_check CHECK ((opening_float_kobo >= 0))
 );
 
@@ -4822,6 +5268,26 @@ CREATE TABLE pos.pos_terminals (
 --
 
 COMMENT ON TABLE pos.pos_terminals IS '[pos] Tills in physical stores (warehouses of kind store).';
+
+
+--
+-- Name: goods_receipt_lines; Type: TABLE; Schema: purchasing; Owner: -
+--
+
+CREATE TABLE purchasing.goods_receipt_lines (
+    id uuid DEFAULT gen_random_uuid() NOT NULL,
+    goods_receipt_id uuid NOT NULL,
+    purchase_order_line_id uuid NOT NULL,
+    quantity integer NOT NULL,
+    CONSTRAINT goods_receipt_lines_quantity_check CHECK ((quantity > 0))
+);
+
+
+--
+-- Name: TABLE goods_receipt_lines; Type: COMMENT; Schema: purchasing; Owner: -
+--
+
+COMMENT ON TABLE purchasing.goods_receipt_lines IS '[purchasing] What one delivery brought in, per PO line (serialised units are in inventory.stock_movements with the receipt as reference).';
 
 
 --
@@ -4900,6 +5366,14 @@ CREATE TABLE purchasing.purchase_orders (
     approved_by uuid,
     created_at timestamp with time zone DEFAULT now() NOT NULL,
     updated_at timestamp with time zone DEFAULT now() NOT NULL,
+    notes text,
+    submitted_at timestamp with time zone,
+    approved_at timestamp with time zone,
+    sent_at timestamp with time zone,
+    cancelled_at timestamp with time zone,
+    cancel_reason text,
+    CONSTRAINT purchase_orders_approval_check CHECK (((approved_by IS NULL) = (approved_at IS NULL))),
+    CONSTRAINT purchase_orders_cancel_check CHECK (((status = 'cancelled'::text) = (cancelled_at IS NOT NULL))),
     CONSTRAINT purchase_orders_check CHECK ((approved_by IS DISTINCT FROM created_by)),
     CONSTRAINT purchase_orders_status_check CHECK ((status = ANY (ARRAY['draft'::text, 'awaiting_approval'::text, 'sent'::text, 'partially_received'::text, 'received'::text, 'cancelled'::text]))),
     CONSTRAINT purchase_orders_total_kobo_check CHECK ((total_kobo >= 0))
@@ -4936,6 +5410,40 @@ CREATE TABLE purchasing.suppliers (
 --
 
 COMMENT ON TABLE purchasing.suppliers IS '[purchasing] Companies TechShop buys stock from.';
+
+
+--
+-- Name: case_events; Type: TABLE; Schema: risk; Owner: -
+--
+
+CREATE TABLE risk.case_events (
+    id uuid DEFAULT gen_random_uuid() NOT NULL,
+    case_id uuid NOT NULL,
+    actor_id uuid,
+    action text NOT NULL,
+    note text,
+    created_at timestamp with time zone DEFAULT now() NOT NULL,
+    CONSTRAINT case_events_action_check CHECK ((action = ANY (ARRAY['opened'::text, 'claimed'::text, 'note'::text, 'escalated'::text, 'cleared'::text, 'blocked'::text])))
+);
+
+
+--
+-- Name: TABLE case_events; Type: COMMENT; Schema: risk; Owner: -
+--
+
+COMMENT ON TABLE risk.case_events IS '[risk] Timeline of a risk case: who claimed, noted, escalated, cleared or blocked it.';
+
+
+--
+-- Name: case_ref_seq; Type: SEQUENCE; Schema: risk; Owner: -
+--
+
+CREATE SEQUENCE risk.case_ref_seq
+    START WITH 301
+    INCREMENT BY 1
+    NO MINVALUE
+    NO MAXVALUE
+    CACHE 1;
 
 
 --
@@ -5096,6 +5604,8 @@ CREATE TABLE risk.risk_cases (
     resolved_at timestamp with time zone,
     created_at timestamp with time zone DEFAULT now() NOT NULL,
     updated_at timestamp with time zone DEFAULT now() NOT NULL,
+    reference text DEFAULT platform.next_ref('RK-'::text, 'risk.case_ref_seq'::regclass) NOT NULL,
+    resolution_note text,
     CONSTRAINT risk_cases_check CHECK (((status = ANY (ARRAY['open'::text, 'in_review'::text, 'escalated'::text])) OR ((resolved_by IS NOT NULL) AND (resolved_at IS NOT NULL) AND (label IS NOT NULL)))),
     CONSTRAINT risk_cases_kind_check CHECK ((kind = ANY (ARRAY['order'::text, 'payment'::text, 'device'::text, 'seller'::text, 'account'::text, 'trade_in'::text, 'return'::text, 'review'::text]))),
     CONSTRAINT risk_cases_label_check CHECK ((label = ANY (ARRAY['fraud'::text, 'legit'::text, 'unclear'::text]))),
@@ -5254,10 +5764,11 @@ CREATE TABLE risk.risk_rule_sets (
     thresholds jsonb DEFAULT '{"hold": 70, "step": 40, "block": 90}'::jsonb NOT NULL,
     published_by uuid,
     published_at timestamp with time zone,
-    created_by uuid NOT NULL,
+    created_by uuid,
     created_at timestamp with time zone DEFAULT now() NOT NULL,
-    CONSTRAINT risk_rule_sets_check CHECK (((status = 'draft'::text) OR ((published_by IS NOT NULL) AND (published_at IS NOT NULL)))),
+    notes text,
     CONSTRAINT risk_rule_sets_checkpoint_check CHECK ((checkpoint = ANY (ARRAY['signup'::text, 'signin'::text, 'checkout'::text, 'payout'::text, 'bank_change'::text, 'trade_in'::text, 'return'::text, 'review'::text]))),
+    CONSTRAINT risk_rule_sets_published_check CHECK (((status = 'draft'::text) OR (published_at IS NOT NULL))),
     CONSTRAINT risk_rule_sets_status_check CHECK ((status = ANY (ARRAY['draft'::text, 'active'::text, 'retired'::text]))),
     CONSTRAINT risk_rule_sets_version_check CHECK ((version > 0))
 );
@@ -5345,6 +5856,128 @@ COMMENT ON TABLE risk.velocity_counters IS '[risk] Window counters for velocity 
 
 
 --
+-- Name: river_job; Type: TABLE; Schema: river; Owner: -
+--
+
+CREATE TABLE river.river_job (
+    id bigint NOT NULL,
+    state river.river_job_state DEFAULT 'available'::river.river_job_state NOT NULL,
+    attempt smallint DEFAULT 0 NOT NULL,
+    max_attempts smallint DEFAULT 25 NOT NULL,
+    attempted_at timestamp with time zone,
+    created_at timestamp with time zone DEFAULT now() NOT NULL,
+    finalized_at timestamp with time zone,
+    scheduled_at timestamp with time zone DEFAULT now() NOT NULL,
+    priority smallint DEFAULT 1 NOT NULL,
+    args jsonb NOT NULL,
+    attempted_by text[],
+    errors jsonb[],
+    kind text NOT NULL,
+    metadata jsonb DEFAULT '{}'::jsonb NOT NULL,
+    queue text DEFAULT 'default'::text NOT NULL,
+    tags character varying(255)[] DEFAULT '{}'::character varying[] NOT NULL,
+    unique_key bytea,
+    unique_states bit(8),
+    CONSTRAINT finalized_or_finalized_at_null CHECK ((((finalized_at IS NULL) AND (state <> ALL (ARRAY['cancelled'::river.river_job_state, 'completed'::river.river_job_state, 'discarded'::river.river_job_state]))) OR ((finalized_at IS NOT NULL) AND (state = ANY (ARRAY['cancelled'::river.river_job_state, 'completed'::river.river_job_state, 'discarded'::river.river_job_state]))))),
+    CONSTRAINT kind_length CHECK (((char_length(kind) > 0) AND (char_length(kind) < 128))),
+    CONSTRAINT max_attempts_is_positive CHECK ((max_attempts > 0)),
+    CONSTRAINT priority_in_range CHECK (((priority >= 1) AND (priority <= 4))),
+    CONSTRAINT queue_length CHECK (((char_length(queue) > 0) AND (char_length(queue) < 128)))
+);
+
+
+--
+-- Name: river_job_id_seq; Type: SEQUENCE; Schema: river; Owner: -
+--
+
+CREATE SEQUENCE river.river_job_id_seq
+    START WITH 1
+    INCREMENT BY 1
+    NO MINVALUE
+    NO MAXVALUE
+    CACHE 1;
+
+
+--
+-- Name: river_job_id_seq; Type: SEQUENCE OWNED BY; Schema: river; Owner: -
+--
+
+ALTER SEQUENCE river.river_job_id_seq OWNED BY river.river_job.id;
+
+
+--
+-- Name: river_leader; Type: TABLE; Schema: river; Owner: -
+--
+
+CREATE UNLOGGED TABLE river.river_leader (
+    elected_at timestamp with time zone NOT NULL,
+    expires_at timestamp with time zone NOT NULL,
+    leader_id text NOT NULL,
+    name text DEFAULT 'default'::text NOT NULL,
+    CONSTRAINT leader_id_length CHECK (((char_length(leader_id) > 0) AND (char_length(leader_id) < 128))),
+    CONSTRAINT name_length CHECK ((name = 'default'::text))
+);
+
+
+--
+-- Name: river_migration; Type: TABLE; Schema: river; Owner: -
+--
+
+CREATE TABLE river.river_migration (
+    line text NOT NULL,
+    version bigint NOT NULL,
+    created_at timestamp with time zone DEFAULT now() NOT NULL,
+    CONSTRAINT line_length CHECK (((char_length(line) > 0) AND (char_length(line) < 128))),
+    CONSTRAINT version_gte_1 CHECK ((version >= 1))
+);
+
+
+--
+-- Name: river_notification; Type: TABLE; Schema: river; Owner: -
+--
+
+CREATE TABLE river.river_notification (
+    id bigint NOT NULL,
+    created_at timestamp with time zone DEFAULT now() NOT NULL,
+    payload text NOT NULL,
+    topic text NOT NULL,
+    CONSTRAINT topic_length CHECK (((length(topic) > 0) AND (length(topic) < 128)))
+);
+
+
+--
+-- Name: river_notification_id_seq; Type: SEQUENCE; Schema: river; Owner: -
+--
+
+CREATE SEQUENCE river.river_notification_id_seq
+    START WITH 1
+    INCREMENT BY 1
+    NO MINVALUE
+    NO MAXVALUE
+    CACHE 1;
+
+
+--
+-- Name: river_notification_id_seq; Type: SEQUENCE OWNED BY; Schema: river; Owner: -
+--
+
+ALTER SEQUENCE river.river_notification_id_seq OWNED BY river.river_notification.id;
+
+
+--
+-- Name: river_queue; Type: TABLE; Schema: river; Owner: -
+--
+
+CREATE TABLE river.river_queue (
+    name text NOT NULL,
+    created_at timestamp with time zone DEFAULT now() NOT NULL,
+    metadata jsonb DEFAULT '{}'::jsonb NOT NULL,
+    paused_at timestamp with time zone,
+    updated_at timestamp with time zone DEFAULT CURRENT_TIMESTAMP NOT NULL
+);
+
+
+--
 -- Name: cart_items; Type: TABLE; Schema: sales; Owner: -
 --
 
@@ -5409,6 +6042,7 @@ CREATE TABLE sales.fulfilments (
     cancelled_reason text,
     created_at timestamp with time zone DEFAULT now() NOT NULL,
     updated_at timestamp with time zone DEFAULT now() NOT NULL,
+    handover_by timestamp with time zone,
     CONSTRAINT fulfilments_check CHECK (((status <> 'delivered'::text) OR (delivered_at IS NOT NULL))),
     CONSTRAINT fulfilments_check1 CHECK (((method <> 'collection'::text) OR (collection_store_id IS NOT NULL))),
     CONSTRAINT fulfilments_check2 CHECK (((status <> 'cancelled'::text) OR (cancelled_reason IS NOT NULL))),
@@ -5424,6 +6058,13 @@ CREATE TABLE sales.fulfilments (
 --
 
 COMMENT ON TABLE sales.fulfilments IS '[sales] The part of an order handled by one seller. Moves on its own; drives delivery, earnings and payouts.';
+
+
+--
+-- Name: COLUMN fulfilments.handover_by; Type: COMMENT; Schema: sales; Owner: -
+--
+
+COMMENT ON COLUMN sales.fulfilments.handover_by IS 'Seller-shipped only: drop the packed parcel at a hub before this.';
 
 
 --
@@ -5450,6 +6091,9 @@ CREATE TABLE sales.order_lines (
     device_unit_id uuid,
     cancelled_at timestamp with time zone,
     created_at timestamp with time zone DEFAULT now() NOT NULL,
+    seller_earning_kobo bigint,
+    warranty_provider text,
+    warranty_months smallint,
     CONSTRAINT order_lines_check CHECK ((line_total_kobo = ((unit_price_kobo * quantity) - discount_kobo))),
     CONSTRAINT order_lines_check1 CHECK ((vat_kobo <= line_total_kobo)),
     CONSTRAINT order_lines_check2 CHECK (((device_unit_id IS NULL) OR (quantity = 1))),
@@ -5458,8 +6102,11 @@ CREATE TABLE sales.order_lines (
     CONSTRAINT order_lines_discount_kobo_check CHECK ((discount_kobo >= 0)),
     CONSTRAINT order_lines_line_total_kobo_check CHECK ((line_total_kobo >= 0)),
     CONSTRAINT order_lines_quantity_check CHECK ((quantity > 0)),
+    CONSTRAINT order_lines_seller_earning_kobo_check CHECK ((seller_earning_kobo >= 0)),
     CONSTRAINT order_lines_unit_price_kobo_check CHECK ((unit_price_kobo > 0)),
-    CONSTRAINT order_lines_vat_kobo_check CHECK ((vat_kobo >= 0))
+    CONSTRAINT order_lines_vat_kobo_check CHECK ((vat_kobo >= 0)),
+    CONSTRAINT order_lines_warranty_months_check CHECK (((warranty_months >= 0) AND (warranty_months <= 60))),
+    CONSTRAINT order_lines_warranty_provider_check CHECK ((warranty_provider = ANY (ARRAY['manufacturer'::text, 'techshop'::text, 'seller'::text, 'none'::text])))
 );
 
 
@@ -5468,6 +6115,13 @@ CREATE TABLE sales.order_lines (
 --
 
 COMMENT ON TABLE sales.order_lines IS '[sales] Snapshot of what was bought (name, price, VAT, condition, commission), optionally the exact device unit.';
+
+
+--
+-- Name: COLUMN order_lines.seller_earning_kobo; Type: COMMENT; Schema: sales; Owner: -
+--
+
+COMMENT ON COLUMN sales.order_lines.seller_earning_kobo IS 'Marketplace lines: what the seller is owed before commission (net price plus any TechShop-funded discount), set at payment capture.';
 
 
 --
@@ -5533,6 +6187,8 @@ CREATE TABLE sales.orders (
     cancelled_at timestamp with time zone,
     created_at timestamp with time zone DEFAULT now() NOT NULL,
     updated_at timestamp with time zone DEFAULT now() NOT NULL,
+    review_hold_at timestamp with time zone,
+    review_case_id uuid,
     CONSTRAINT orders_channel_check CHECK ((channel = ANY (ARRAY['market'::text, 'wholesale'::text, 'app'::text, 'pos'::text]))),
     CONSTRAINT orders_check CHECK ((total_kobo = (((subtotal_kobo + delivery_fee_kobo) - discount_kobo) + vat_kobo))),
     CONSTRAINT orders_check1 CHECK (((channel <> 'pos'::text) OR (pos_shift_id IS NOT NULL))),
@@ -5552,6 +6208,13 @@ CREATE TABLE sales.orders (
 --
 
 COMMENT ON TABLE sales.orders IS '[sales] One checkout. Totals must add up; ship_to snapshots the address; status is derived from fulfilments.';
+
+
+--
+-- Name: COLUMN orders.review_hold_at; Type: COMMENT; Schema: sales; Owner: -
+--
+
+COMMENT ON COLUMN sales.orders.review_hold_at IS 'Set while the order waits for a risk review; cleared when the case is cleared.';
 
 
 --
@@ -5788,6 +6451,36 @@ COMMENT ON TABLE sellers.seller_bank_accounts IS '[sellers] Payout bank accounts
 
 
 --
+-- Name: seller_invites; Type: TABLE; Schema: sellers; Owner: -
+--
+
+CREATE TABLE sellers.seller_invites (
+    id uuid DEFAULT gen_random_uuid() NOT NULL,
+    seller_id uuid NOT NULL,
+    phone text,
+    email text,
+    role text NOT NULL,
+    token_hash bytea NOT NULL,
+    invited_by uuid NOT NULL,
+    expires_at timestamp with time zone NOT NULL,
+    accepted_by uuid,
+    accepted_at timestamp with time zone,
+    revoked_at timestamp with time zone,
+    created_at timestamp with time zone DEFAULT now() NOT NULL,
+    CONSTRAINT seller_invites_check CHECK (((phone IS NULL) <> (email IS NULL))),
+    CONSTRAINT seller_invites_check1 CHECK (((accepted_by IS NULL) = (accepted_at IS NULL))),
+    CONSTRAINT seller_invites_role_check CHECK ((role = ANY (ARRAY['owner'::text, 'manager'::text, 'staff'::text, 'finance'::text])))
+);
+
+
+--
+-- Name: TABLE seller_invites; Type: COMMENT; Schema: sellers; Owner: -
+--
+
+COMMENT ON TABLE sellers.seller_invites IS '[sellers] Invitations to join a shop''s team (single-use link, 7 days, token hashed).';
+
+
+--
 -- Name: seller_kyc_submissions; Type: TABLE; Schema: sellers; Owner: -
 --
 
@@ -5932,12 +6625,21 @@ CREATE TABLE support.support_tickets (
     resolved_at timestamp with time zone,
     created_at timestamp with time zone DEFAULT now() NOT NULL,
     updated_at timestamp with time zone DEFAULT now() NOT NULL,
+    subject text,
+    sla_due_at timestamp with time zone,
+    pending_since timestamp with time zone,
+    closed_at timestamp with time zone,
+    last_message_at timestamp with time zone DEFAULT now() NOT NULL,
+    customer_unread boolean DEFAULT false NOT NULL,
     CONSTRAINT support_tickets_channel_check CHECK ((channel = ANY (ARRAY['web'::text, 'app'::text, 'whatsapp'::text, 'email'::text, 'phone'::text]))),
     CONSTRAINT support_tickets_check CHECK (((customer_user_id IS NOT NULL) OR (seller_id IS NOT NULL) OR (contact_email IS NOT NULL) OR (contact_phone IS NOT NULL))),
+    CONSTRAINT support_tickets_closed_check CHECK (((status <> 'closed'::text) OR (closed_at IS NOT NULL))),
     CONSTRAINT support_tickets_contact_phone_check CHECK ((contact_phone ~ '^\+234[0-9]{10}$'::text)),
     CONSTRAINT support_tickets_priority_check CHECK ((priority = ANY (ARRAY['low'::text, 'normal'::text, 'high'::text, 'urgent'::text]))),
     CONSTRAINT support_tickets_site_check CHECK ((site = ANY (ARRAY['corporate'::text, 'market'::text, 'wholesale'::text, 'seller'::text, 'app'::text]))),
-    CONSTRAINT support_tickets_status_check CHECK ((status = ANY (ARRAY['open'::text, 'pending_customer'::text, 'resolved'::text, 'closed'::text])))
+    CONSTRAINT support_tickets_status_check CHECK ((status = ANY (ARRAY['open'::text, 'pending_customer'::text, 'resolved'::text, 'closed'::text]))),
+    CONSTRAINT support_tickets_subject_check CHECK ((length(subject) <= 140)),
+    CONSTRAINT support_tickets_topic_check CHECK ((topic = ANY (ARRAY['order'::text, 'delivery'::text, 'payment'::text, 'refund'::text, 'return'::text, 'warranty'::text, 'trade_in'::text, 'account'::text, 'selling'::text, 'business'::text, 'other'::text])))
 );
 
 
@@ -5946,6 +6648,20 @@ CREATE TABLE support.support_tickets (
 --
 
 COMMENT ON TABLE support.support_tickets IS '[support] Support conversations with customers, sellers or public contact-form visitors.';
+
+
+--
+-- Name: COLUMN support_tickets.sla_due_at; Type: COMMENT; Schema: support; Owner: -
+--
+
+COMMENT ON COLUMN support.support_tickets.sla_due_at IS 'When the first staff reply is due (24 h normal, 4 h high or urgent).';
+
+
+--
+-- Name: COLUMN support_tickets.pending_since; Type: COMMENT; Schema: support; Owner: -
+--
+
+COMMENT ON COLUMN support.support_tickets.pending_since IS 'When the ticket started waiting on the customer (auto-resolved after 7 days).';
 
 
 --
@@ -6012,6 +6728,20 @@ ALTER TABLE ONLY risk.risk_decisions ATTACH PARTITION risk.risk_decisions_defaul
 --
 
 ALTER TABLE ONLY search.search_queries ATTACH PARTITION search.search_queries_default DEFAULT;
+
+
+--
+-- Name: river_job id; Type: DEFAULT; Schema: river; Owner: -
+--
+
+ALTER TABLE ONLY river.river_job ALTER COLUMN id SET DEFAULT nextval('river.river_job_id_seq'::regclass);
+
+
+--
+-- Name: river_notification id; Type: DEFAULT; Schema: river; Owner: -
+--
+
+ALTER TABLE ONLY river.river_notification ALTER COLUMN id SET DEFAULT nextval('river.river_notification_id_seq'::regclass);
 
 
 --
@@ -6103,6 +6833,22 @@ ALTER TABLE ONLY aftersales.warranty_claims
 
 
 --
+-- Name: business_invites business_invites_pkey; Type: CONSTRAINT; Schema: b2b; Owner: -
+--
+
+ALTER TABLE ONLY b2b.business_invites
+    ADD CONSTRAINT business_invites_pkey PRIMARY KEY (id);
+
+
+--
+-- Name: business_invites business_invites_token_hash_key; Type: CONSTRAINT; Schema: b2b; Owner: -
+--
+
+ALTER TABLE ONLY b2b.business_invites
+    ADD CONSTRAINT business_invites_token_hash_key UNIQUE (token_hash);
+
+
+--
 -- Name: business_members business_members_pkey; Type: CONSTRAINT; Schema: b2b; Owner: -
 --
 
@@ -6143,6 +6889,22 @@ ALTER TABLE ONLY b2b.credit_accounts
 
 
 --
+-- Name: invoice_allocations invoice_allocations_pkey; Type: CONSTRAINT; Schema: b2b; Owner: -
+--
+
+ALTER TABLE ONLY b2b.invoice_allocations
+    ADD CONSTRAINT invoice_allocations_pkey PRIMARY KEY (receipt_id, invoice_id);
+
+
+--
+-- Name: order_approvals order_approvals_pkey; Type: CONSTRAINT; Schema: b2b; Owner: -
+--
+
+ALTER TABLE ONLY b2b.order_approvals
+    ADD CONSTRAINT order_approvals_pkey PRIMARY KEY (order_id);
+
+
+--
 -- Name: quote_lines quote_lines_pkey; Type: CONSTRAINT; Schema: b2b; Owner: -
 --
 
@@ -6167,11 +6929,59 @@ ALTER TABLE ONLY b2b.quotes
 
 
 --
+-- Name: receipts receipts_payment_id_key; Type: CONSTRAINT; Schema: b2b; Owner: -
+--
+
+ALTER TABLE ONLY b2b.receipts
+    ADD CONSTRAINT receipts_payment_id_key UNIQUE (payment_id);
+
+
+--
+-- Name: receipts receipts_pkey; Type: CONSTRAINT; Schema: b2b; Owner: -
+--
+
+ALTER TABLE ONLY b2b.receipts
+    ADD CONSTRAINT receipts_pkey PRIMARY KEY (id);
+
+
+--
+-- Name: receipts receipts_provider_provider_reference_key; Type: CONSTRAINT; Schema: b2b; Owner: -
+--
+
+ALTER TABLE ONLY b2b.receipts
+    ADD CONSTRAINT receipts_provider_provider_reference_key UNIQUE (provider, provider_reference);
+
+
+--
+-- Name: receipts receipts_refund_id_key; Type: CONSTRAINT; Schema: b2b; Owner: -
+--
+
+ALTER TABLE ONLY b2b.receipts
+    ADD CONSTRAINT receipts_refund_id_key UNIQUE (refund_id);
+
+
+--
+-- Name: car_documents car_documents_one_per_kind; Type: CONSTRAINT; Schema: cars; Owner: -
+--
+
+ALTER TABLE ONLY cars.car_documents
+    ADD CONSTRAINT car_documents_one_per_kind UNIQUE (car_listing_id, kind);
+
+
+--
 -- Name: car_documents car_documents_pkey; Type: CONSTRAINT; Schema: cars; Owner: -
 --
 
 ALTER TABLE ONLY cars.car_documents
     ADD CONSTRAINT car_documents_pkey PRIMARY KEY (id);
+
+
+--
+-- Name: car_images car_images_one_file; Type: CONSTRAINT; Schema: cars; Owner: -
+--
+
+ALTER TABLE ONLY cars.car_images
+    ADD CONSTRAINT car_images_one_file UNIQUE (car_listing_id, file_id);
 
 
 --
@@ -6236,6 +7046,14 @@ ALTER TABLE ONLY cars.financing_enquiries
 
 ALTER TABLE ONLY cars.viewing_bookings
     ADD CONSTRAINT viewing_bookings_pkey PRIMARY KEY (id);
+
+
+--
+-- Name: viewing_bookings viewing_bookings_reference_key; Type: CONSTRAINT; Schema: cars; Owner: -
+--
+
+ALTER TABLE ONLY cars.viewing_bookings
+    ADD CONSTRAINT viewing_bookings_reference_key UNIQUE (reference);
 
 
 --
@@ -6532,6 +7350,14 @@ ALTER TABLE ONLY finance.commission_rules
 
 ALTER TABLE ONLY finance.invoices
     ADD CONSTRAINT invoices_invoice_number_key UNIQUE (invoice_number);
+
+
+--
+-- Name: invoices invoices_irn_key; Type: CONSTRAINT; Schema: finance; Owner: -
+--
+
+ALTER TABLE ONLY finance.invoices
+    ADD CONSTRAINT invoices_irn_key UNIQUE (irn);
 
 
 --
@@ -7743,6 +8569,14 @@ ALTER TABLE ONLY payments.settlement_reports
 
 
 --
+-- Name: virtual_accounts virtual_accounts_account_reference_key; Type: CONSTRAINT; Schema: payments; Owner: -
+--
+
+ALTER TABLE ONLY payments.virtual_accounts
+    ADD CONSTRAINT virtual_accounts_account_reference_key UNIQUE (account_reference);
+
+
+--
 -- Name: virtual_accounts virtual_accounts_pkey; Type: CONSTRAINT; Schema: payments; Owner: -
 --
 
@@ -7764,6 +8598,14 @@ ALTER TABLE ONLY payments.virtual_accounts
 
 ALTER TABLE ONLY personalisation.identity_links
     ADD CONSTRAINT identity_links_pkey PRIMARY KEY (anonymous_id);
+
+
+--
+-- Name: rec_import_runs rec_import_runs_pkey; Type: CONSTRAINT; Schema: personalisation; Owner: -
+--
+
+ALTER TABLE ONLY personalisation.rec_import_runs
+    ADD CONSTRAINT rec_import_runs_pkey PRIMARY KEY (id);
 
 
 --
@@ -7847,6 +8689,22 @@ ALTER TABLE ONLY personalisation.rec_subject_candidates
 
 
 --
+-- Name: rec_subjects rec_subjects_pkey; Type: CONSTRAINT; Schema: personalisation; Owner: -
+--
+
+ALTER TABLE ONLY personalisation.rec_subjects
+    ADD CONSTRAINT rec_subjects_pkey PRIMARY KEY (subject_id);
+
+
+--
+-- Name: rec_subjects rec_subjects_user_id_key; Type: CONSTRAINT; Schema: personalisation; Owner: -
+--
+
+ALTER TABLE ONLY personalisation.rec_subjects
+    ADD CONSTRAINT rec_subjects_user_id_key UNIQUE (user_id);
+
+
+--
 -- Name: user_events user_events_pkey; Type: CONSTRAINT; Schema: personalisation; Owner: -
 --
 
@@ -7927,6 +8785,14 @@ ALTER TABLE ONLY platform.public_holidays
 
 
 --
+-- Name: pos_sales pos_sales_pkey; Type: CONSTRAINT; Schema: pos; Owner: -
+--
+
+ALTER TABLE ONLY pos.pos_sales
+    ADD CONSTRAINT pos_sales_pkey PRIMARY KEY (order_id);
+
+
+--
 -- Name: pos_shifts pos_shifts_pkey; Type: CONSTRAINT; Schema: pos; Owner: -
 --
 
@@ -7951,6 +8817,22 @@ ALTER TABLE ONLY pos.pos_terminals
 
 
 --
+-- Name: goods_receipt_lines goods_receipt_lines_goods_receipt_id_purchase_order_line_id_key; Type: CONSTRAINT; Schema: purchasing; Owner: -
+--
+
+ALTER TABLE ONLY purchasing.goods_receipt_lines
+    ADD CONSTRAINT goods_receipt_lines_goods_receipt_id_purchase_order_line_id_key UNIQUE (goods_receipt_id, purchase_order_line_id);
+
+
+--
+-- Name: goods_receipt_lines goods_receipt_lines_pkey; Type: CONSTRAINT; Schema: purchasing; Owner: -
+--
+
+ALTER TABLE ONLY purchasing.goods_receipt_lines
+    ADD CONSTRAINT goods_receipt_lines_pkey PRIMARY KEY (id);
+
+
+--
 -- Name: goods_receipts goods_receipts_pkey; Type: CONSTRAINT; Schema: purchasing; Owner: -
 --
 
@@ -7964,6 +8846,14 @@ ALTER TABLE ONLY purchasing.goods_receipts
 
 ALTER TABLE ONLY purchasing.purchase_order_lines
     ADD CONSTRAINT purchase_order_lines_pkey PRIMARY KEY (id);
+
+
+--
+-- Name: purchase_order_lines purchase_order_lines_unique; Type: CONSTRAINT; Schema: purchasing; Owner: -
+--
+
+ALTER TABLE ONLY purchasing.purchase_order_lines
+    ADD CONSTRAINT purchase_order_lines_unique UNIQUE (purchase_order_id, variant_id, condition);
 
 
 --
@@ -7988,6 +8878,14 @@ ALTER TABLE ONLY purchasing.purchase_orders
 
 ALTER TABLE ONLY purchasing.suppliers
     ADD CONSTRAINT suppliers_pkey PRIMARY KEY (id);
+
+
+--
+-- Name: case_events case_events_pkey; Type: CONSTRAINT; Schema: risk; Owner: -
+--
+
+ALTER TABLE ONLY risk.case_events
+    ADD CONSTRAINT case_events_pkey PRIMARY KEY (id);
 
 
 --
@@ -8044,6 +8942,14 @@ ALTER TABLE ONLY risk.review_reports
 
 ALTER TABLE ONLY risk.risk_cases
     ADD CONSTRAINT risk_cases_pkey PRIMARY KEY (id);
+
+
+--
+-- Name: risk_cases risk_cases_reference_key; Type: CONSTRAINT; Schema: risk; Owner: -
+--
+
+ALTER TABLE ONLY risk.risk_cases
+    ADD CONSTRAINT risk_cases_reference_key UNIQUE (reference);
 
 
 --
@@ -8148,6 +9054,46 @@ ALTER TABLE ONLY risk.seller_metrics_daily
 
 ALTER TABLE ONLY risk.velocity_counters
     ADD CONSTRAINT velocity_counters_pkey PRIMARY KEY (key, window_start);
+
+
+--
+-- Name: river_job river_job_pkey; Type: CONSTRAINT; Schema: river; Owner: -
+--
+
+ALTER TABLE ONLY river.river_job
+    ADD CONSTRAINT river_job_pkey PRIMARY KEY (id);
+
+
+--
+-- Name: river_leader river_leader_pkey; Type: CONSTRAINT; Schema: river; Owner: -
+--
+
+ALTER TABLE ONLY river.river_leader
+    ADD CONSTRAINT river_leader_pkey PRIMARY KEY (name);
+
+
+--
+-- Name: river_migration river_migration_pkey1; Type: CONSTRAINT; Schema: river; Owner: -
+--
+
+ALTER TABLE ONLY river.river_migration
+    ADD CONSTRAINT river_migration_pkey1 PRIMARY KEY (line, version);
+
+
+--
+-- Name: river_notification river_notification_pkey; Type: CONSTRAINT; Schema: river; Owner: -
+--
+
+ALTER TABLE ONLY river.river_notification
+    ADD CONSTRAINT river_notification_pkey PRIMARY KEY (id);
+
+
+--
+-- Name: river_queue river_queue_pkey; Type: CONSTRAINT; Schema: river; Owner: -
+--
+
+ALTER TABLE ONLY river.river_queue
+    ADD CONSTRAINT river_queue_pkey PRIMARY KEY (name);
 
 
 --
@@ -8319,6 +9265,22 @@ ALTER TABLE ONLY sellers.seller_bank_accounts
 
 
 --
+-- Name: seller_invites seller_invites_pkey; Type: CONSTRAINT; Schema: sellers; Owner: -
+--
+
+ALTER TABLE ONLY sellers.seller_invites
+    ADD CONSTRAINT seller_invites_pkey PRIMARY KEY (id);
+
+
+--
+-- Name: seller_invites seller_invites_token_hash_key; Type: CONSTRAINT; Schema: sellers; Owner: -
+--
+
+ALTER TABLE ONLY sellers.seller_invites
+    ADD CONSTRAINT seller_invites_token_hash_key UNIQUE (token_hash);
+
+
+--
 -- Name: seller_kyc_submissions seller_kyc_submissions_pkey; Type: CONSTRAINT; Schema: sellers; Owner: -
 --
 
@@ -8390,6 +9352,13 @@ CREATE INDEX repair_jobs_device_unit_id_idx ON aftersales.repair_jobs USING btre
 
 
 --
+-- Name: repair_jobs_status_idx; Type: INDEX; Schema: aftersales; Owner: -
+--
+
+CREATE INDEX repair_jobs_status_idx ON aftersales.repair_jobs USING btree (status, created_at);
+
+
+--
 -- Name: repair_jobs_technician_id_idx; Type: INDEX; Schema: aftersales; Owner: -
 --
 
@@ -8439,6 +9408,20 @@ CREATE INDEX return_requests_decided_by_idx ON aftersales.return_requests USING 
 
 
 --
+-- Name: return_requests_dispute_decided_by_idx; Type: INDEX; Schema: aftersales; Owner: -
+--
+
+CREATE INDEX return_requests_dispute_decided_by_idx ON aftersales.return_requests USING btree (dispute_decided_by);
+
+
+--
+-- Name: return_requests_disputed_idx; Type: INDEX; Schema: aftersales; Owner: -
+--
+
+CREATE INDEX return_requests_disputed_idx ON aftersales.return_requests USING btree (seller_disputed_at) WHERE ((seller_disputed_at IS NOT NULL) AND (dispute_decision IS NULL));
+
+
+--
 -- Name: return_requests_order_id_idx; Type: INDEX; Schema: aftersales; Owner: -
 --
 
@@ -8453,10 +9436,24 @@ CREATE INDEX return_requests_requested_by_idx ON aftersales.return_requests USIN
 
 
 --
+-- Name: return_requests_seller_disputed_by_idx; Type: INDEX; Schema: aftersales; Owner: -
+--
+
+CREATE INDEX return_requests_seller_disputed_by_idx ON aftersales.return_requests USING btree (seller_disputed_by);
+
+
+--
 -- Name: trade_ins_encryption_key_id_idx; Type: INDEX; Schema: aftersales; Owner: -
 --
 
 CREATE INDEX trade_ins_encryption_key_id_idx ON aftersales.trade_ins USING btree (encryption_key_id);
+
+
+--
+-- Name: trade_ins_imei_idx; Type: INDEX; Schema: aftersales; Owner: -
+--
+
+CREATE INDEX trade_ins_imei_idx ON aftersales.trade_ins USING btree (imei) WHERE (imei IS NOT NULL);
 
 
 --
@@ -8467,10 +9464,59 @@ CREATE INDEX trade_ins_inspected_by_idx ON aftersales.trade_ins USING btree (ins
 
 
 --
+-- Name: trade_ins_offer_expiry_idx; Type: INDEX; Schema: aftersales; Owner: -
+--
+
+CREATE INDEX trade_ins_offer_expiry_idx ON aftersales.trade_ins USING btree (offer_expires_at) WHERE (status = 'offer_sent'::text);
+
+
+--
+-- Name: trade_ins_paid_by_idx; Type: INDEX; Schema: aftersales; Owner: -
+--
+
+CREATE INDEX trade_ins_paid_by_idx ON aftersales.trade_ins USING btree (paid_by);
+
+
+--
+-- Name: trade_ins_queue_idx; Type: INDEX; Schema: aftersales; Owner: -
+--
+
+CREATE INDEX trade_ins_queue_idx ON aftersales.trade_ins USING btree (status, created_at);
+
+
+--
+-- Name: trade_ins_received_by_idx; Type: INDEX; Schema: aftersales; Owner: -
+--
+
+CREATE INDEX trade_ins_received_by_idx ON aftersales.trade_ins USING btree (received_by);
+
+
+--
+-- Name: trade_ins_repair_job_id_idx; Type: INDEX; Schema: aftersales; Owner: -
+--
+
+CREATE INDEX trade_ins_repair_job_id_idx ON aftersales.trade_ins USING btree (repair_job_id);
+
+
+--
+-- Name: trade_ins_store_id_idx; Type: INDEX; Schema: aftersales; Owner: -
+--
+
+CREATE INDEX trade_ins_store_id_idx ON aftersales.trade_ins USING btree (store_id);
+
+
+--
 -- Name: trade_ins_user_id_idx; Type: INDEX; Schema: aftersales; Owner: -
 --
 
 CREATE INDEX trade_ins_user_id_idx ON aftersales.trade_ins USING btree (user_id);
+
+
+--
+-- Name: trade_ins_variant_id_idx; Type: INDEX; Schema: aftersales; Owner: -
+--
+
+CREATE INDEX trade_ins_variant_id_idx ON aftersales.trade_ins USING btree (variant_id);
 
 
 --
@@ -8488,10 +9534,87 @@ CREATE INDEX warranty_claims_device_unit_id_idx ON aftersales.warranty_claims US
 
 
 --
+-- Name: warranty_claims_imei_idx; Type: INDEX; Schema: aftersales; Owner: -
+--
+
+CREATE INDEX warranty_claims_imei_idx ON aftersales.warranty_claims USING btree (imei_or_serial);
+
+
+--
+-- Name: warranty_claims_one_open; Type: INDEX; Schema: aftersales; Owner: -
+--
+
+CREATE UNIQUE INDEX warranty_claims_one_open ON aftersales.warranty_claims USING btree (order_line_id, imei_or_serial) WHERE (status = ANY (ARRAY['new'::text, 'received'::text, 'in_repair'::text, 'ready'::text]));
+
+
+--
 -- Name: warranty_claims_order_line_id_idx; Type: INDEX; Schema: aftersales; Owner: -
 --
 
 CREATE INDEX warranty_claims_order_line_id_idx ON aftersales.warranty_claims USING btree (order_line_id);
+
+
+--
+-- Name: warranty_claims_queue_idx; Type: INDEX; Schema: aftersales; Owner: -
+--
+
+CREATE INDEX warranty_claims_queue_idx ON aftersales.warranty_claims USING btree (status, created_at);
+
+
+--
+-- Name: warranty_claims_received_by_idx; Type: INDEX; Schema: aftersales; Owner: -
+--
+
+CREATE INDEX warranty_claims_received_by_idx ON aftersales.warranty_claims USING btree (received_by);
+
+
+--
+-- Name: warranty_claims_refund_id_idx; Type: INDEX; Schema: aftersales; Owner: -
+--
+
+CREATE INDEX warranty_claims_refund_id_idx ON aftersales.warranty_claims USING btree (refund_id);
+
+
+--
+-- Name: warranty_claims_replacement_unit_id_idx; Type: INDEX; Schema: aftersales; Owner: -
+--
+
+CREATE INDEX warranty_claims_replacement_unit_id_idx ON aftersales.warranty_claims USING btree (replacement_unit_id);
+
+
+--
+-- Name: warranty_claims_store_id_idx; Type: INDEX; Schema: aftersales; Owner: -
+--
+
+CREATE INDEX warranty_claims_store_id_idx ON aftersales.warranty_claims USING btree (store_id);
+
+
+--
+-- Name: business_invites_accepted_by_idx; Type: INDEX; Schema: b2b; Owner: -
+--
+
+CREATE INDEX business_invites_accepted_by_idx ON b2b.business_invites USING btree (accepted_by);
+
+
+--
+-- Name: business_invites_business_idx; Type: INDEX; Schema: b2b; Owner: -
+--
+
+CREATE INDEX business_invites_business_idx ON b2b.business_invites USING btree (business_id, created_at DESC);
+
+
+--
+-- Name: business_invites_invited_by_idx; Type: INDEX; Schema: b2b; Owner: -
+--
+
+CREATE INDEX business_invites_invited_by_idx ON b2b.business_invites USING btree (invited_by);
+
+
+--
+-- Name: business_invites_one_open; Type: INDEX; Schema: b2b; Owner: -
+--
+
+CREATE UNIQUE INDEX business_invites_one_open ON b2b.business_invites USING btree (business_id, COALESCE(phone, email)) WHERE ((accepted_at IS NULL) AND (revoked_at IS NULL));
 
 
 --
@@ -8509,10 +9632,87 @@ CREATE INDEX businesses_account_manager_id_idx ON b2b.businesses USING btree (ac
 
 
 --
+-- Name: businesses_created_by_idx; Type: INDEX; Schema: b2b; Owner: -
+--
+
+CREATE INDEX businesses_created_by_idx ON b2b.businesses USING btree (created_by);
+
+
+--
+-- Name: businesses_state_code_idx; Type: INDEX; Schema: b2b; Owner: -
+--
+
+CREATE INDEX businesses_state_code_idx ON b2b.businesses USING btree (state_code);
+
+
+--
+-- Name: businesses_status_idx; Type: INDEX; Schema: b2b; Owner: -
+--
+
+CREATE INDEX businesses_status_idx ON b2b.businesses USING btree (status, created_at);
+
+
+--
+-- Name: businesses_verified_by_idx; Type: INDEX; Schema: b2b; Owner: -
+--
+
+CREATE INDEX businesses_verified_by_idx ON b2b.businesses USING btree (verified_by);
+
+
+--
+-- Name: credit_accounts_applied_by_idx; Type: INDEX; Schema: b2b; Owner: -
+--
+
+CREATE INDEX credit_accounts_applied_by_idx ON b2b.credit_accounts USING btree (applied_by);
+
+
+--
 -- Name: credit_accounts_approved_by_idx; Type: INDEX; Schema: b2b; Owner: -
 --
 
 CREATE INDEX credit_accounts_approved_by_idx ON b2b.credit_accounts USING btree (approved_by);
+
+
+--
+-- Name: credit_accounts_proposed_by_idx; Type: INDEX; Schema: b2b; Owner: -
+--
+
+CREATE INDEX credit_accounts_proposed_by_idx ON b2b.credit_accounts USING btree (proposed_by);
+
+
+--
+-- Name: credit_accounts_status_idx; Type: INDEX; Schema: b2b; Owner: -
+--
+
+CREATE INDEX credit_accounts_status_idx ON b2b.credit_accounts USING btree (status);
+
+
+--
+-- Name: invoice_allocations_invoice_id_idx; Type: INDEX; Schema: b2b; Owner: -
+--
+
+CREATE INDEX invoice_allocations_invoice_id_idx ON b2b.invoice_allocations USING btree (invoice_id);
+
+
+--
+-- Name: order_approvals_decided_by_idx; Type: INDEX; Schema: b2b; Owner: -
+--
+
+CREATE INDEX order_approvals_decided_by_idx ON b2b.order_approvals USING btree (decided_by);
+
+
+--
+-- Name: order_approvals_pending_idx; Type: INDEX; Schema: b2b; Owner: -
+--
+
+CREATE INDEX order_approvals_pending_idx ON b2b.order_approvals USING btree (business_id, created_at) WHERE (status = 'pending'::text);
+
+
+--
+-- Name: order_approvals_requested_by_idx; Type: INDEX; Schema: b2b; Owner: -
+--
+
+CREATE INDEX order_approvals_requested_by_idx ON b2b.order_approvals USING btree (requested_by);
 
 
 --
@@ -8558,6 +9758,41 @@ CREATE INDEX quotes_requested_by_idx ON b2b.quotes USING btree (requested_by);
 
 
 --
+-- Name: quotes_sent_by_idx; Type: INDEX; Schema: b2b; Owner: -
+--
+
+CREATE INDEX quotes_sent_by_idx ON b2b.quotes USING btree (sent_by);
+
+
+--
+-- Name: quotes_status_idx; Type: INDEX; Schema: b2b; Owner: -
+--
+
+CREATE INDEX quotes_status_idx ON b2b.quotes USING btree (status, created_at);
+
+
+--
+-- Name: receipts_business_idx; Type: INDEX; Schema: b2b; Owner: -
+--
+
+CREATE INDEX receipts_business_idx ON b2b.receipts USING btree (business_id, received_at DESC);
+
+
+--
+-- Name: receipts_recorded_by_idx; Type: INDEX; Schema: b2b; Owner: -
+--
+
+CREATE INDEX receipts_recorded_by_idx ON b2b.receipts USING btree (recorded_by);
+
+
+--
+-- Name: receipts_unapplied_idx; Type: INDEX; Schema: b2b; Owner: -
+--
+
+CREATE INDEX receipts_unapplied_idx ON b2b.receipts USING btree (business_id, received_at) WHERE (unapplied_kobo > 0);
+
+
+--
 -- Name: car_documents_car_listing_id_idx; Type: INDEX; Schema: cars; Owner: -
 --
 
@@ -8569,6 +9804,13 @@ CREATE INDEX car_documents_car_listing_id_idx ON cars.car_documents USING btree 
 --
 
 CREATE INDEX car_documents_file_id_idx ON cars.car_documents USING btree (file_id);
+
+
+--
+-- Name: car_documents_uploaded_by_idx; Type: INDEX; Schema: cars; Owner: -
+--
+
+CREATE INDEX car_documents_uploaded_by_idx ON cars.car_documents USING btree (uploaded_by);
 
 
 --
@@ -8614,6 +9856,13 @@ CREATE INDEX car_inspections_report_file_id_idx ON cars.car_inspections USING bt
 
 
 --
+-- Name: car_listings_listed_by_idx; Type: INDEX; Schema: cars; Owner: -
+--
+
+CREATE INDEX car_listings_listed_by_idx ON cars.car_listings USING btree (listed_by);
+
+
+--
 -- Name: car_listings_seller_id_idx; Type: INDEX; Schema: cars; Owner: -
 --
 
@@ -8625,6 +9874,13 @@ CREATE INDEX car_listings_seller_id_idx ON cars.car_listings USING btree (seller
 --
 
 CREATE INDEX car_listings_state_code_idx ON cars.car_listings USING btree (state_code);
+
+
+--
+-- Name: car_listings_status_idx; Type: INDEX; Schema: cars; Owner: -
+--
+
+CREATE INDEX car_listings_status_idx ON cars.car_listings USING btree (status, published_at DESC);
 
 
 --
@@ -8642,6 +9898,20 @@ CREATE INDEX financing_enquiries_customer_user_id_idx ON cars.financing_enquirie
 
 
 --
+-- Name: financing_enquiries_handled_by_idx; Type: INDEX; Schema: cars; Owner: -
+--
+
+CREATE INDEX financing_enquiries_handled_by_idx ON cars.financing_enquiries USING btree (handled_by);
+
+
+--
+-- Name: financing_enquiries_status_idx; Type: INDEX; Schema: cars; Owner: -
+--
+
+CREATE INDEX financing_enquiries_status_idx ON cars.financing_enquiries USING btree (status, created_at);
+
+
+--
 -- Name: viewing_bookings_car_listing_id_idx; Type: INDEX; Schema: cars; Owner: -
 --
 
@@ -8653,6 +9923,20 @@ CREATE INDEX viewing_bookings_car_listing_id_idx ON cars.viewing_bookings USING 
 --
 
 CREATE INDEX viewing_bookings_customer_user_id_idx ON cars.viewing_bookings USING btree (customer_user_id);
+
+
+--
+-- Name: viewing_bookings_handled_by_idx; Type: INDEX; Schema: cars; Owner: -
+--
+
+CREATE INDEX viewing_bookings_handled_by_idx ON cars.viewing_bookings USING btree (handled_by);
+
+
+--
+-- Name: viewing_bookings_status_idx; Type: INDEX; Schema: cars; Owner: -
+--
+
+CREATE INDEX viewing_bookings_status_idx ON cars.viewing_bookings USING btree (status, preferred_date);
 
 
 --
@@ -8831,6 +10115,13 @@ CREATE INDEX product_reviews_product_id_idx ON catalog.product_reviews USING btr
 
 
 --
+-- Name: product_reviews_product_status_idx; Type: INDEX; Schema: catalog; Owner: -
+--
+
+CREATE INDEX product_reviews_product_status_idx ON catalog.product_reviews USING btree (product_id, status, created_at DESC);
+
+
+--
 -- Name: product_suggestions_product_id_idx; Type: INDEX; Schema: catalog; Owner: -
 --
 
@@ -8992,6 +10283,13 @@ CREATE INDEX invoices_business_id_idx ON finance.invoices USING btree (business_
 
 
 --
+-- Name: invoices_business_issued_idx; Type: INDEX; Schema: finance; Owner: -
+--
+
+CREATE INDEX invoices_business_issued_idx ON finance.invoices USING btree (business_id, issued_at DESC);
+
+
+--
 -- Name: invoices_open_due_idx; Type: INDEX; Schema: finance; Owner: -
 --
 
@@ -9048,6 +10346,13 @@ CREATE INDEX payout_batches_prepared_by_idx ON finance.payout_batches USING btre
 
 
 --
+-- Name: payout_batches_second_approved_by_idx; Type: INDEX; Schema: finance; Owner: -
+--
+
+CREATE INDEX payout_batches_second_approved_by_idx ON finance.payout_batches USING btree (second_approved_by);
+
+
+--
 -- Name: payout_holds_active_idx; Type: INDEX; Schema: finance; Owner: -
 --
 
@@ -9073,6 +10378,13 @@ CREATE INDEX payouts_bank_account_id_idx ON finance.payouts USING btree (bank_ac
 --
 
 CREATE INDEX payouts_batch_id_idx ON finance.payouts USING btree (batch_id);
+
+
+--
+-- Name: payouts_processing_idx; Type: INDEX; Schema: finance; Owner: -
+--
+
+CREATE INDEX payouts_processing_idx ON finance.payouts USING btree (updated_at) WHERE (status = 'processing'::text);
 
 
 --
@@ -10112,6 +11424,13 @@ CREATE INDEX identity_links_user_id_idx ON personalisation.identity_links USING 
 
 
 --
+-- Name: rec_import_runs_started_idx; Type: INDEX; Schema: personalisation; Owner: -
+--
+
+CREATE INDEX rec_import_runs_started_idx ON personalisation.rec_import_runs USING btree (started_at DESC);
+
+
+--
 -- Name: rec_item_neighbours_neighbour_product_id_idx; Type: INDEX; Schema: personalisation; Owner: -
 --
 
@@ -10137,6 +11456,13 @@ CREATE INDEX rec_item_vectors_product_id_idx ON personalisation.rec_item_vectors
 --
 
 CREATE UNIQUE INDEX rec_model_versions_one_active ON personalisation.rec_model_versions USING btree (model_kind) WHERE (status = 'active'::text);
+
+
+--
+-- Name: rec_model_versions_source_version_key; Type: INDEX; Schema: personalisation; Owner: -
+--
+
+CREATE UNIQUE INDEX rec_model_versions_source_version_key ON personalisation.rec_model_versions USING btree (source_version) WHERE (source_version IS NOT NULL);
 
 
 --
@@ -10210,6 +11536,13 @@ CREATE INDEX rec_subject_candidates_user_id_idx ON personalisation.rec_subject_c
 
 
 --
+-- Name: rec_subject_candidates_user_idx; Type: INDEX; Schema: personalisation; Owner: -
+--
+
+CREATE INDEX rec_subject_candidates_user_idx ON personalisation.rec_subject_candidates USING btree (user_id, model_version_id, rank);
+
+
+--
 -- Name: user_events_car_listing_id_idx; Type: INDEX; Schema: personalisation; Owner: -
 --
 
@@ -10249,6 +11582,34 @@ CREATE INDEX user_events_default_car_listing_id_idx ON personalisation.user_even
 --
 
 CREATE INDEX user_events_default_category_id_idx ON personalisation.user_events_default USING btree (category_id);
+
+
+--
+-- Name: user_events_type_received_idx; Type: INDEX; Schema: personalisation; Owner: -
+--
+
+CREATE INDEX user_events_type_received_idx ON ONLY personalisation.user_events USING btree (event_type, received_at);
+
+
+--
+-- Name: user_events_default_event_type_received_at_idx; Type: INDEX; Schema: personalisation; Owner: -
+--
+
+CREATE INDEX user_events_default_event_type_received_at_idx ON personalisation.user_events_default USING btree (event_type, received_at);
+
+
+--
+-- Name: user_events_export_idx; Type: INDEX; Schema: personalisation; Owner: -
+--
+
+CREATE INDEX user_events_export_idx ON ONLY personalisation.user_events USING btree (id) WHERE (product_id IS NOT NULL);
+
+
+--
+-- Name: user_events_default_id_idx; Type: INDEX; Schema: personalisation; Owner: -
+--
+
+CREATE INDEX user_events_default_id_idx ON personalisation.user_events_default USING btree (id) WHERE (product_id IS NOT NULL);
 
 
 --
@@ -10308,6 +11669,20 @@ CREATE INDEX user_events_default_user_id_idx ON personalisation.user_events_defa
 
 
 --
+-- Name: user_events_user_recent_idx; Type: INDEX; Schema: personalisation; Owner: -
+--
+
+CREATE INDEX user_events_user_recent_idx ON ONLY personalisation.user_events USING btree (user_id, occurred_at) WHERE (user_id IS NOT NULL);
+
+
+--
+-- Name: user_events_default_user_id_occurred_at_idx; Type: INDEX; Schema: personalisation; Owner: -
+--
+
+CREATE INDEX user_events_default_user_id_occurred_at_idx ON personalisation.user_events_default USING btree (user_id, occurred_at) WHERE (user_id IS NOT NULL);
+
+
+--
 -- Name: audit_log_actor_user_id_idx; Type: INDEX; Schema: platform; Owner: -
 --
 
@@ -10364,6 +11739,27 @@ CREATE INDEX outbox_events_unpublished_idx ON platform.outbox_events USING btree
 
 
 --
+-- Name: pos_sales_shift_id_idx; Type: INDEX; Schema: pos; Owner: -
+--
+
+CREATE INDEX pos_sales_shift_id_idx ON pos.pos_sales USING btree (shift_id);
+
+
+--
+-- Name: pos_sales_sold_by_idx; Type: INDEX; Schema: pos; Owner: -
+--
+
+CREATE INDEX pos_sales_sold_by_idx ON pos.pos_sales USING btree (sold_by);
+
+
+--
+-- Name: pos_sales_terminal_reference_key; Type: INDEX; Schema: pos; Owner: -
+--
+
+CREATE UNIQUE INDEX pos_sales_terminal_reference_key ON pos.pos_sales USING btree (upper(terminal_reference)) WHERE (terminal_reference IS NOT NULL);
+
+
+--
 -- Name: pos_shifts_cashier_id_idx; Type: INDEX; Schema: pos; Owner: -
 --
 
@@ -10371,10 +11767,38 @@ CREATE INDEX pos_shifts_cashier_id_idx ON pos.pos_shifts USING btree (cashier_id
 
 
 --
+-- Name: pos_shifts_closed_by_idx; Type: INDEX; Schema: pos; Owner: -
+--
+
+CREATE INDEX pos_shifts_closed_by_idx ON pos.pos_shifts USING btree (closed_by);
+
+
+--
+-- Name: pos_shifts_one_open_per_cashier; Type: INDEX; Schema: pos; Owner: -
+--
+
+CREATE UNIQUE INDEX pos_shifts_one_open_per_cashier ON pos.pos_shifts USING btree (cashier_id) WHERE (closed_at IS NULL);
+
+
+--
 -- Name: pos_shifts_one_open_per_terminal; Type: INDEX; Schema: pos; Owner: -
 --
 
 CREATE UNIQUE INDEX pos_shifts_one_open_per_terminal ON pos.pos_shifts USING btree (terminal_id) WHERE (closed_at IS NULL);
+
+
+--
+-- Name: pos_shifts_terminal_opened_idx; Type: INDEX; Schema: pos; Owner: -
+--
+
+CREATE INDEX pos_shifts_terminal_opened_idx ON pos.pos_shifts USING btree (terminal_id, opened_at DESC);
+
+
+--
+-- Name: goods_receipt_lines_purchase_order_line_id_idx; Type: INDEX; Schema: purchasing; Owner: -
+--
+
+CREATE INDEX goods_receipt_lines_purchase_order_line_id_idx ON purchasing.goods_receipt_lines USING btree (purchase_order_line_id);
 
 
 --
@@ -10431,6 +11855,34 @@ CREATE INDEX purchase_orders_supplier_id_idx ON purchasing.purchase_orders USING
 --
 
 CREATE INDEX purchase_orders_warehouse_id_idx ON purchasing.purchase_orders USING btree (warehouse_id);
+
+
+--
+-- Name: suppliers_name_key; Type: INDEX; Schema: purchasing; Owner: -
+--
+
+CREATE UNIQUE INDEX suppliers_name_key ON purchasing.suppliers USING btree (lower(name));
+
+
+--
+-- Name: suppliers_rc_number_key; Type: INDEX; Schema: purchasing; Owner: -
+--
+
+CREATE UNIQUE INDEX suppliers_rc_number_key ON purchasing.suppliers USING btree (upper(rc_number)) WHERE (rc_number IS NOT NULL);
+
+
+--
+-- Name: case_events_actor_id_idx; Type: INDEX; Schema: risk; Owner: -
+--
+
+CREATE INDEX case_events_actor_id_idx ON risk.case_events USING btree (actor_id);
+
+
+--
+-- Name: case_events_case_id_idx; Type: INDEX; Schema: risk; Owner: -
+--
+
+CREATE INDEX case_events_case_id_idx ON risk.case_events USING btree (case_id, created_at);
 
 
 --
@@ -10532,6 +11984,27 @@ CREATE INDEX risk_cases_resolved_by_idx ON risk.risk_cases USING btree (resolved
 
 
 --
+-- Name: risk_cases_subject_idx; Type: INDEX; Schema: risk; Owner: -
+--
+
+CREATE INDEX risk_cases_subject_idx ON risk.risk_cases USING btree (subject_type, subject_id);
+
+
+--
+-- Name: risk_decisions_checkpoint_idx; Type: INDEX; Schema: risk; Owner: -
+--
+
+CREATE INDEX risk_decisions_checkpoint_idx ON ONLY risk.risk_decisions USING btree (checkpoint, created_at);
+
+
+--
+-- Name: risk_decisions_default_checkpoint_created_at_idx; Type: INDEX; Schema: risk; Owner: -
+--
+
+CREATE INDEX risk_decisions_default_checkpoint_created_at_idx ON risk.risk_decisions_default USING btree (checkpoint, created_at);
+
+
+--
 -- Name: risk_decisions_subject_idx; Type: INDEX; Schema: risk; Owner: -
 --
 
@@ -10595,6 +12068,62 @@ CREATE INDEX risk_rule_sets_published_by_idx ON risk.risk_rule_sets USING btree 
 
 
 --
+-- Name: river_job_args_index; Type: INDEX; Schema: river; Owner: -
+--
+
+CREATE INDEX river_job_args_index ON river.river_job USING gin (args);
+
+
+--
+-- Name: river_job_kind; Type: INDEX; Schema: river; Owner: -
+--
+
+CREATE INDEX river_job_kind ON river.river_job USING btree (kind);
+
+
+--
+-- Name: river_job_metadata_index; Type: INDEX; Schema: river; Owner: -
+--
+
+CREATE INDEX river_job_metadata_index ON river.river_job USING gin (metadata);
+
+
+--
+-- Name: river_job_prioritized_fetching_index; Type: INDEX; Schema: river; Owner: -
+--
+
+CREATE INDEX river_job_prioritized_fetching_index ON river.river_job USING btree (state, queue, priority, scheduled_at, id);
+
+
+--
+-- Name: river_job_state_and_finalized_at_index; Type: INDEX; Schema: river; Owner: -
+--
+
+CREATE INDEX river_job_state_and_finalized_at_index ON river.river_job USING btree (state, finalized_at) WHERE (finalized_at IS NOT NULL);
+
+
+--
+-- Name: river_job_unique_idx; Type: INDEX; Schema: river; Owner: -
+--
+
+CREATE UNIQUE INDEX river_job_unique_idx ON river.river_job USING btree (unique_key) WHERE ((unique_key IS NOT NULL) AND (unique_states IS NOT NULL) AND river.river_job_state_in_bitmask(unique_states, state));
+
+
+--
+-- Name: river_notification_created_at_idx; Type: INDEX; Schema: river; Owner: -
+--
+
+CREATE INDEX river_notification_created_at_idx ON river.river_notification USING btree (created_at);
+
+
+--
+-- Name: river_notification_topic_id_idx; Type: INDEX; Schema: river; Owner: -
+--
+
+CREATE INDEX river_notification_topic_id_idx ON river.river_notification USING btree (topic, id);
+
+
+--
 -- Name: cart_items_listing_id_idx; Type: INDEX; Schema: sales; Owner: -
 --
 
@@ -10620,6 +12149,13 @@ CREATE UNIQUE INDEX carts_one_active_per_user ON sales.carts USING btree (user_i
 --
 
 CREATE INDEX fulfilments_collection_store_id_idx ON sales.fulfilments USING btree (collection_store_id);
+
+
+--
+-- Name: fulfilments_handover_due_idx; Type: INDEX; Schema: sales; Owner: -
+--
+
+CREATE INDEX fulfilments_handover_due_idx ON sales.fulfilments USING btree (handover_by) WHERE ((status = 'packed'::text) AND (fulfilled_by = 'seller'::text));
 
 
 --
@@ -10721,10 +12257,31 @@ CREATE INDEX orders_customer_placed_idx ON sales.orders USING btree (customer_us
 
 
 --
+-- Name: orders_placed_at_idx; Type: INDEX; Schema: sales; Owner: -
+--
+
+CREATE INDEX orders_placed_at_idx ON sales.orders USING btree (placed_at);
+
+
+--
 -- Name: orders_pos_shift_id_idx; Type: INDEX; Schema: sales; Owner: -
 --
 
 CREATE INDEX orders_pos_shift_id_idx ON sales.orders USING btree (pos_shift_id);
+
+
+--
+-- Name: orders_review_case_id_idx; Type: INDEX; Schema: sales; Owner: -
+--
+
+CREATE INDEX orders_review_case_id_idx ON sales.orders USING btree (review_case_id);
+
+
+--
+-- Name: orders_review_hold_idx; Type: INDEX; Schema: sales; Owner: -
+--
+
+CREATE INDEX orders_review_hold_idx ON sales.orders USING btree (review_hold_at) WHERE (review_hold_at IS NOT NULL);
 
 
 --
@@ -10840,6 +12397,34 @@ CREATE UNIQUE INDEX seller_bank_accounts_one_default ON sellers.seller_bank_acco
 
 
 --
+-- Name: seller_invites_accepted_by_idx; Type: INDEX; Schema: sellers; Owner: -
+--
+
+CREATE INDEX seller_invites_accepted_by_idx ON sellers.seller_invites USING btree (accepted_by);
+
+
+--
+-- Name: seller_invites_invited_by_idx; Type: INDEX; Schema: sellers; Owner: -
+--
+
+CREATE INDEX seller_invites_invited_by_idx ON sellers.seller_invites USING btree (invited_by);
+
+
+--
+-- Name: seller_invites_one_open; Type: INDEX; Schema: sellers; Owner: -
+--
+
+CREATE UNIQUE INDEX seller_invites_one_open ON sellers.seller_invites USING btree (seller_id, COALESCE(phone, email)) WHERE ((accepted_at IS NULL) AND (revoked_at IS NULL));
+
+
+--
+-- Name: seller_invites_seller_idx; Type: INDEX; Schema: sellers; Owner: -
+--
+
+CREATE INDEX seller_invites_seller_idx ON sellers.seller_invites USING btree (seller_id, created_at DESC);
+
+
+--
 -- Name: seller_kyc_submissions_encryption_key_id_idx; Type: INDEX; Schema: sellers; Owner: -
 --
 
@@ -10910,6 +12495,13 @@ CREATE INDEX support_tickets_assigned_to_idx ON support.support_tickets USING bt
 
 
 --
+-- Name: support_tickets_contact_email_idx; Type: INDEX; Schema: support; Owner: -
+--
+
+CREATE INDEX support_tickets_contact_email_idx ON support.support_tickets USING btree (contact_email) WHERE (contact_email IS NOT NULL);
+
+
+--
 -- Name: support_tickets_customer_user_id_idx; Type: INDEX; Schema: support; Owner: -
 --
 
@@ -10924,10 +12516,24 @@ CREATE INDEX support_tickets_order_id_idx ON support.support_tickets USING btree
 
 
 --
+-- Name: support_tickets_pending_idx; Type: INDEX; Schema: support; Owner: -
+--
+
+CREATE INDEX support_tickets_pending_idx ON support.support_tickets USING btree (pending_since) WHERE (status = 'pending_customer'::text);
+
+
+--
 -- Name: support_tickets_queue_idx; Type: INDEX; Schema: support; Owner: -
 --
 
 CREATE INDEX support_tickets_queue_idx ON support.support_tickets USING btree (status, priority, created_at);
+
+
+--
+-- Name: support_tickets_resolved_idx; Type: INDEX; Schema: support; Owner: -
+--
+
+CREATE INDEX support_tickets_resolved_idx ON support.support_tickets USING btree (resolved_at) WHERE (status = 'resolved'::text);
 
 
 --
@@ -11008,6 +12614,20 @@ ALTER INDEX personalisation.user_events_category_id_idx ATTACH PARTITION persona
 
 
 --
+-- Name: user_events_default_event_type_received_at_idx; Type: INDEX ATTACH; Schema: personalisation; Owner: -
+--
+
+ALTER INDEX personalisation.user_events_type_received_idx ATTACH PARTITION personalisation.user_events_default_event_type_received_at_idx;
+
+
+--
+-- Name: user_events_default_id_idx; Type: INDEX ATTACH; Schema: personalisation; Owner: -
+--
+
+ALTER INDEX personalisation.user_events_export_idx ATTACH PARTITION personalisation.user_events_default_id_idx;
+
+
+--
 -- Name: user_events_default_listing_id_idx; Type: INDEX ATTACH; Schema: personalisation; Owner: -
 --
 
@@ -11040,6 +12660,20 @@ ALTER INDEX personalisation.user_events_received_brin ATTACH PARTITION personali
 --
 
 ALTER INDEX personalisation.user_events_user_id_idx ATTACH PARTITION personalisation.user_events_default_user_id_idx;
+
+
+--
+-- Name: user_events_default_user_id_occurred_at_idx; Type: INDEX ATTACH; Schema: personalisation; Owner: -
+--
+
+ALTER INDEX personalisation.user_events_user_recent_idx ATTACH PARTITION personalisation.user_events_default_user_id_occurred_at_idx;
+
+
+--
+-- Name: risk_decisions_default_checkpoint_created_at_idx; Type: INDEX ATTACH; Schema: risk; Owner: -
+--
+
+ALTER INDEX risk.risk_decisions_checkpoint_idx ATTACH PARTITION risk.risk_decisions_default_checkpoint_created_at_idx;
 
 
 --
@@ -11668,6 +13302,14 @@ ALTER TABLE ONLY aftersales.return_requests
 
 
 --
+-- Name: return_requests return_requests_dispute_decided_by_fkey; Type: FK CONSTRAINT; Schema: aftersales; Owner: -
+--
+
+ALTER TABLE ONLY aftersales.return_requests
+    ADD CONSTRAINT return_requests_dispute_decided_by_fkey FOREIGN KEY (dispute_decided_by) REFERENCES identity.users(id);
+
+
+--
 -- Name: return_requests return_requests_order_id_fkey; Type: FK CONSTRAINT; Schema: aftersales; Owner: -
 --
 
@@ -11681,6 +13323,14 @@ ALTER TABLE ONLY aftersales.return_requests
 
 ALTER TABLE ONLY aftersales.return_requests
     ADD CONSTRAINT return_requests_requested_by_fkey FOREIGN KEY (requested_by) REFERENCES identity.users(id);
+
+
+--
+-- Name: return_requests return_requests_seller_disputed_by_fkey; Type: FK CONSTRAINT; Schema: aftersales; Owner: -
+--
+
+ALTER TABLE ONLY aftersales.return_requests
+    ADD CONSTRAINT return_requests_seller_disputed_by_fkey FOREIGN KEY (seller_disputed_by) REFERENCES identity.users(id);
 
 
 --
@@ -11708,11 +13358,51 @@ ALTER TABLE ONLY aftersales.trade_ins
 
 
 --
+-- Name: trade_ins trade_ins_paid_by_fkey; Type: FK CONSTRAINT; Schema: aftersales; Owner: -
+--
+
+ALTER TABLE ONLY aftersales.trade_ins
+    ADD CONSTRAINT trade_ins_paid_by_fkey FOREIGN KEY (paid_by) REFERENCES identity.users(id);
+
+
+--
+-- Name: trade_ins trade_ins_received_by_fkey; Type: FK CONSTRAINT; Schema: aftersales; Owner: -
+--
+
+ALTER TABLE ONLY aftersales.trade_ins
+    ADD CONSTRAINT trade_ins_received_by_fkey FOREIGN KEY (received_by) REFERENCES identity.users(id);
+
+
+--
+-- Name: trade_ins trade_ins_repair_job_id_fkey; Type: FK CONSTRAINT; Schema: aftersales; Owner: -
+--
+
+ALTER TABLE ONLY aftersales.trade_ins
+    ADD CONSTRAINT trade_ins_repair_job_id_fkey FOREIGN KEY (repair_job_id) REFERENCES aftersales.repair_jobs(id);
+
+
+--
+-- Name: trade_ins trade_ins_store_id_fkey; Type: FK CONSTRAINT; Schema: aftersales; Owner: -
+--
+
+ALTER TABLE ONLY aftersales.trade_ins
+    ADD CONSTRAINT trade_ins_store_id_fkey FOREIGN KEY (store_id) REFERENCES inventory.warehouses(id);
+
+
+--
 -- Name: trade_ins trade_ins_user_id_fkey; Type: FK CONSTRAINT; Schema: aftersales; Owner: -
 --
 
 ALTER TABLE ONLY aftersales.trade_ins
     ADD CONSTRAINT trade_ins_user_id_fkey FOREIGN KEY (user_id) REFERENCES identity.users(id);
+
+
+--
+-- Name: trade_ins trade_ins_variant_id_fkey; Type: FK CONSTRAINT; Schema: aftersales; Owner: -
+--
+
+ALTER TABLE ONLY aftersales.trade_ins
+    ADD CONSTRAINT trade_ins_variant_id_fkey FOREIGN KEY (variant_id) REFERENCES catalog.product_variants(id);
 
 
 --
@@ -11740,6 +13430,62 @@ ALTER TABLE ONLY aftersales.warranty_claims
 
 
 --
+-- Name: warranty_claims warranty_claims_received_by_fkey; Type: FK CONSTRAINT; Schema: aftersales; Owner: -
+--
+
+ALTER TABLE ONLY aftersales.warranty_claims
+    ADD CONSTRAINT warranty_claims_received_by_fkey FOREIGN KEY (received_by) REFERENCES identity.users(id);
+
+
+--
+-- Name: warranty_claims warranty_claims_refund_id_fkey; Type: FK CONSTRAINT; Schema: aftersales; Owner: -
+--
+
+ALTER TABLE ONLY aftersales.warranty_claims
+    ADD CONSTRAINT warranty_claims_refund_id_fkey FOREIGN KEY (refund_id) REFERENCES payments.refunds(id);
+
+
+--
+-- Name: warranty_claims warranty_claims_replacement_unit_id_fkey; Type: FK CONSTRAINT; Schema: aftersales; Owner: -
+--
+
+ALTER TABLE ONLY aftersales.warranty_claims
+    ADD CONSTRAINT warranty_claims_replacement_unit_id_fkey FOREIGN KEY (replacement_unit_id) REFERENCES inventory.device_units(id);
+
+
+--
+-- Name: warranty_claims warranty_claims_store_id_fkey; Type: FK CONSTRAINT; Schema: aftersales; Owner: -
+--
+
+ALTER TABLE ONLY aftersales.warranty_claims
+    ADD CONSTRAINT warranty_claims_store_id_fkey FOREIGN KEY (store_id) REFERENCES inventory.warehouses(id);
+
+
+--
+-- Name: business_invites business_invites_accepted_by_fkey; Type: FK CONSTRAINT; Schema: b2b; Owner: -
+--
+
+ALTER TABLE ONLY b2b.business_invites
+    ADD CONSTRAINT business_invites_accepted_by_fkey FOREIGN KEY (accepted_by) REFERENCES identity.users(id);
+
+
+--
+-- Name: business_invites business_invites_business_id_fkey; Type: FK CONSTRAINT; Schema: b2b; Owner: -
+--
+
+ALTER TABLE ONLY b2b.business_invites
+    ADD CONSTRAINT business_invites_business_id_fkey FOREIGN KEY (business_id) REFERENCES b2b.businesses(id) ON DELETE CASCADE;
+
+
+--
+-- Name: business_invites business_invites_invited_by_fkey; Type: FK CONSTRAINT; Schema: b2b; Owner: -
+--
+
+ALTER TABLE ONLY b2b.business_invites
+    ADD CONSTRAINT business_invites_invited_by_fkey FOREIGN KEY (invited_by) REFERENCES identity.users(id);
+
+
+--
 -- Name: business_members business_members_business_id_fkey; Type: FK CONSTRAINT; Schema: b2b; Owner: -
 --
 
@@ -11764,6 +13510,38 @@ ALTER TABLE ONLY b2b.businesses
 
 
 --
+-- Name: businesses businesses_created_by_fkey; Type: FK CONSTRAINT; Schema: b2b; Owner: -
+--
+
+ALTER TABLE ONLY b2b.businesses
+    ADD CONSTRAINT businesses_created_by_fkey FOREIGN KEY (created_by) REFERENCES identity.users(id);
+
+
+--
+-- Name: businesses businesses_state_code_fkey; Type: FK CONSTRAINT; Schema: b2b; Owner: -
+--
+
+ALTER TABLE ONLY b2b.businesses
+    ADD CONSTRAINT businesses_state_code_fkey FOREIGN KEY (state_code) REFERENCES identity.nigerian_states(code);
+
+
+--
+-- Name: businesses businesses_verified_by_fkey; Type: FK CONSTRAINT; Schema: b2b; Owner: -
+--
+
+ALTER TABLE ONLY b2b.businesses
+    ADD CONSTRAINT businesses_verified_by_fkey FOREIGN KEY (verified_by) REFERENCES identity.users(id);
+
+
+--
+-- Name: credit_accounts credit_accounts_applied_by_fkey; Type: FK CONSTRAINT; Schema: b2b; Owner: -
+--
+
+ALTER TABLE ONLY b2b.credit_accounts
+    ADD CONSTRAINT credit_accounts_applied_by_fkey FOREIGN KEY (applied_by) REFERENCES identity.users(id);
+
+
+--
 -- Name: credit_accounts credit_accounts_approved_by_fkey; Type: FK CONSTRAINT; Schema: b2b; Owner: -
 --
 
@@ -11777,6 +13555,62 @@ ALTER TABLE ONLY b2b.credit_accounts
 
 ALTER TABLE ONLY b2b.credit_accounts
     ADD CONSTRAINT credit_accounts_business_id_fkey FOREIGN KEY (business_id) REFERENCES b2b.businesses(id) ON DELETE CASCADE;
+
+
+--
+-- Name: credit_accounts credit_accounts_proposed_by_fkey; Type: FK CONSTRAINT; Schema: b2b; Owner: -
+--
+
+ALTER TABLE ONLY b2b.credit_accounts
+    ADD CONSTRAINT credit_accounts_proposed_by_fkey FOREIGN KEY (proposed_by) REFERENCES identity.users(id);
+
+
+--
+-- Name: invoice_allocations invoice_allocations_invoice_id_fkey; Type: FK CONSTRAINT; Schema: b2b; Owner: -
+--
+
+ALTER TABLE ONLY b2b.invoice_allocations
+    ADD CONSTRAINT invoice_allocations_invoice_id_fkey FOREIGN KEY (invoice_id) REFERENCES finance.invoices(id);
+
+
+--
+-- Name: invoice_allocations invoice_allocations_receipt_id_fkey; Type: FK CONSTRAINT; Schema: b2b; Owner: -
+--
+
+ALTER TABLE ONLY b2b.invoice_allocations
+    ADD CONSTRAINT invoice_allocations_receipt_id_fkey FOREIGN KEY (receipt_id) REFERENCES b2b.receipts(id);
+
+
+--
+-- Name: order_approvals order_approvals_business_id_fkey; Type: FK CONSTRAINT; Schema: b2b; Owner: -
+--
+
+ALTER TABLE ONLY b2b.order_approvals
+    ADD CONSTRAINT order_approvals_business_id_fkey FOREIGN KEY (business_id) REFERENCES b2b.businesses(id);
+
+
+--
+-- Name: order_approvals order_approvals_decided_by_fkey; Type: FK CONSTRAINT; Schema: b2b; Owner: -
+--
+
+ALTER TABLE ONLY b2b.order_approvals
+    ADD CONSTRAINT order_approvals_decided_by_fkey FOREIGN KEY (decided_by) REFERENCES identity.users(id);
+
+
+--
+-- Name: order_approvals order_approvals_order_id_fkey; Type: FK CONSTRAINT; Schema: b2b; Owner: -
+--
+
+ALTER TABLE ONLY b2b.order_approvals
+    ADD CONSTRAINT order_approvals_order_id_fkey FOREIGN KEY (order_id) REFERENCES sales.orders(id) ON DELETE CASCADE;
+
+
+--
+-- Name: order_approvals order_approvals_requested_by_fkey; Type: FK CONSTRAINT; Schema: b2b; Owner: -
+--
+
+ALTER TABLE ONLY b2b.order_approvals
+    ADD CONSTRAINT order_approvals_requested_by_fkey FOREIGN KEY (requested_by) REFERENCES identity.users(id);
 
 
 --
@@ -11828,6 +13662,46 @@ ALTER TABLE ONLY b2b.quotes
 
 
 --
+-- Name: quotes quotes_sent_by_fkey; Type: FK CONSTRAINT; Schema: b2b; Owner: -
+--
+
+ALTER TABLE ONLY b2b.quotes
+    ADD CONSTRAINT quotes_sent_by_fkey FOREIGN KEY (sent_by) REFERENCES identity.users(id);
+
+
+--
+-- Name: receipts receipts_business_id_fkey; Type: FK CONSTRAINT; Schema: b2b; Owner: -
+--
+
+ALTER TABLE ONLY b2b.receipts
+    ADD CONSTRAINT receipts_business_id_fkey FOREIGN KEY (business_id) REFERENCES b2b.businesses(id);
+
+
+--
+-- Name: receipts receipts_payment_id_fkey; Type: FK CONSTRAINT; Schema: b2b; Owner: -
+--
+
+ALTER TABLE ONLY b2b.receipts
+    ADD CONSTRAINT receipts_payment_id_fkey FOREIGN KEY (payment_id) REFERENCES payments.payments(id);
+
+
+--
+-- Name: receipts receipts_recorded_by_fkey; Type: FK CONSTRAINT; Schema: b2b; Owner: -
+--
+
+ALTER TABLE ONLY b2b.receipts
+    ADD CONSTRAINT receipts_recorded_by_fkey FOREIGN KEY (recorded_by) REFERENCES identity.users(id);
+
+
+--
+-- Name: receipts receipts_refund_id_fkey; Type: FK CONSTRAINT; Schema: b2b; Owner: -
+--
+
+ALTER TABLE ONLY b2b.receipts
+    ADD CONSTRAINT receipts_refund_id_fkey FOREIGN KEY (refund_id) REFERENCES payments.refunds(id);
+
+
+--
 -- Name: car_documents car_documents_car_listing_id_fkey; Type: FK CONSTRAINT; Schema: cars; Owner: -
 --
 
@@ -11841,6 +13715,14 @@ ALTER TABLE ONLY cars.car_documents
 
 ALTER TABLE ONLY cars.car_documents
     ADD CONSTRAINT car_documents_file_id_fkey FOREIGN KEY (file_id) REFERENCES platform.files(id);
+
+
+--
+-- Name: car_documents car_documents_uploaded_by_fkey; Type: FK CONSTRAINT; Schema: cars; Owner: -
+--
+
+ALTER TABLE ONLY cars.car_documents
+    ADD CONSTRAINT car_documents_uploaded_by_fkey FOREIGN KEY (uploaded_by) REFERENCES identity.users(id);
 
 
 --
@@ -11892,6 +13774,14 @@ ALTER TABLE ONLY cars.car_inspections
 
 
 --
+-- Name: car_listings car_listings_listed_by_fkey; Type: FK CONSTRAINT; Schema: cars; Owner: -
+--
+
+ALTER TABLE ONLY cars.car_listings
+    ADD CONSTRAINT car_listings_listed_by_fkey FOREIGN KEY (listed_by) REFERENCES identity.users(id);
+
+
+--
 -- Name: car_listings car_listings_seller_id_fkey; Type: FK CONSTRAINT; Schema: cars; Owner: -
 --
 
@@ -11924,6 +13814,14 @@ ALTER TABLE ONLY cars.financing_enquiries
 
 
 --
+-- Name: financing_enquiries financing_enquiries_handled_by_fkey; Type: FK CONSTRAINT; Schema: cars; Owner: -
+--
+
+ALTER TABLE ONLY cars.financing_enquiries
+    ADD CONSTRAINT financing_enquiries_handled_by_fkey FOREIGN KEY (handled_by) REFERENCES identity.users(id);
+
+
+--
 -- Name: viewing_bookings viewing_bookings_car_listing_id_fkey; Type: FK CONSTRAINT; Schema: cars; Owner: -
 --
 
@@ -11937,6 +13835,14 @@ ALTER TABLE ONLY cars.viewing_bookings
 
 ALTER TABLE ONLY cars.viewing_bookings
     ADD CONSTRAINT viewing_bookings_customer_user_id_fkey FOREIGN KEY (customer_user_id) REFERENCES identity.users(id);
+
+
+--
+-- Name: viewing_bookings viewing_bookings_handled_by_fkey; Type: FK CONSTRAINT; Schema: cars; Owner: -
+--
+
+ALTER TABLE ONLY cars.viewing_bookings
+    ADD CONSTRAINT viewing_bookings_handled_by_fkey FOREIGN KEY (handled_by) REFERENCES identity.users(id);
 
 
 --
@@ -12401,6 +14307,14 @@ ALTER TABLE ONLY finance.payout_batches
 
 ALTER TABLE ONLY finance.payout_batches
     ADD CONSTRAINT payout_batches_prepared_by_fkey FOREIGN KEY (prepared_by) REFERENCES identity.users(id);
+
+
+--
+-- Name: payout_batches payout_batches_second_approved_by_fkey; Type: FK CONSTRAINT; Schema: finance; Owner: -
+--
+
+ALTER TABLE ONLY finance.payout_batches
+    ADD CONSTRAINT payout_batches_second_approved_by_fkey FOREIGN KEY (second_approved_by) REFERENCES identity.users(id);
 
 
 --
@@ -13924,6 +15838,14 @@ ALTER TABLE ONLY personalisation.rec_subject_candidates
 
 
 --
+-- Name: rec_subjects rec_subjects_user_id_fkey; Type: FK CONSTRAINT; Schema: personalisation; Owner: -
+--
+
+ALTER TABLE ONLY personalisation.rec_subjects
+    ADD CONSTRAINT rec_subjects_user_id_fkey FOREIGN KEY (user_id) REFERENCES identity.users(id) ON DELETE CASCADE;
+
+
+--
 -- Name: user_events user_events_car_listing_id_fkey; Type: FK CONSTRAINT; Schema: personalisation; Owner: -
 --
 
@@ -13996,11 +15918,43 @@ ALTER TABLE ONLY platform.idempotency_keys
 
 
 --
+-- Name: pos_sales pos_sales_order_id_fkey; Type: FK CONSTRAINT; Schema: pos; Owner: -
+--
+
+ALTER TABLE ONLY pos.pos_sales
+    ADD CONSTRAINT pos_sales_order_id_fkey FOREIGN KEY (order_id) REFERENCES sales.orders(id);
+
+
+--
+-- Name: pos_sales pos_sales_shift_id_fkey; Type: FK CONSTRAINT; Schema: pos; Owner: -
+--
+
+ALTER TABLE ONLY pos.pos_sales
+    ADD CONSTRAINT pos_sales_shift_id_fkey FOREIGN KEY (shift_id) REFERENCES pos.pos_shifts(id);
+
+
+--
+-- Name: pos_sales pos_sales_sold_by_fkey; Type: FK CONSTRAINT; Schema: pos; Owner: -
+--
+
+ALTER TABLE ONLY pos.pos_sales
+    ADD CONSTRAINT pos_sales_sold_by_fkey FOREIGN KEY (sold_by) REFERENCES identity.staff_members(user_id);
+
+
+--
 -- Name: pos_shifts pos_shifts_cashier_id_fkey; Type: FK CONSTRAINT; Schema: pos; Owner: -
 --
 
 ALTER TABLE ONLY pos.pos_shifts
     ADD CONSTRAINT pos_shifts_cashier_id_fkey FOREIGN KEY (cashier_id) REFERENCES identity.staff_members(user_id);
+
+
+--
+-- Name: pos_shifts pos_shifts_closed_by_fkey; Type: FK CONSTRAINT; Schema: pos; Owner: -
+--
+
+ALTER TABLE ONLY pos.pos_shifts
+    ADD CONSTRAINT pos_shifts_closed_by_fkey FOREIGN KEY (closed_by) REFERENCES identity.staff_members(user_id);
 
 
 --
@@ -14017,6 +15971,22 @@ ALTER TABLE ONLY pos.pos_shifts
 
 ALTER TABLE ONLY pos.pos_terminals
     ADD CONSTRAINT pos_terminals_warehouse_id_fkey FOREIGN KEY (warehouse_id) REFERENCES inventory.warehouses(id);
+
+
+--
+-- Name: goods_receipt_lines goods_receipt_lines_goods_receipt_id_fkey; Type: FK CONSTRAINT; Schema: purchasing; Owner: -
+--
+
+ALTER TABLE ONLY purchasing.goods_receipt_lines
+    ADD CONSTRAINT goods_receipt_lines_goods_receipt_id_fkey FOREIGN KEY (goods_receipt_id) REFERENCES purchasing.goods_receipts(id) ON DELETE CASCADE;
+
+
+--
+-- Name: goods_receipt_lines goods_receipt_lines_purchase_order_line_id_fkey; Type: FK CONSTRAINT; Schema: purchasing; Owner: -
+--
+
+ALTER TABLE ONLY purchasing.goods_receipt_lines
+    ADD CONSTRAINT goods_receipt_lines_purchase_order_line_id_fkey FOREIGN KEY (purchase_order_line_id) REFERENCES purchasing.purchase_order_lines(id);
 
 
 --
@@ -14081,6 +16051,22 @@ ALTER TABLE ONLY purchasing.purchase_orders
 
 ALTER TABLE ONLY purchasing.purchase_orders
     ADD CONSTRAINT purchase_orders_warehouse_id_fkey FOREIGN KEY (warehouse_id) REFERENCES inventory.warehouses(id);
+
+
+--
+-- Name: case_events case_events_actor_id_fkey; Type: FK CONSTRAINT; Schema: risk; Owner: -
+--
+
+ALTER TABLE ONLY risk.case_events
+    ADD CONSTRAINT case_events_actor_id_fkey FOREIGN KEY (actor_id) REFERENCES identity.users(id);
+
+
+--
+-- Name: case_events case_events_case_id_fkey; Type: FK CONSTRAINT; Schema: risk; Owner: -
+--
+
+ALTER TABLE ONLY risk.case_events
+    ADD CONSTRAINT case_events_case_id_fkey FOREIGN KEY (case_id) REFERENCES risk.risk_cases(id) ON DELETE CASCADE;
 
 
 --
@@ -14420,6 +16406,14 @@ ALTER TABLE ONLY sales.orders
 
 
 --
+-- Name: orders orders_review_case_id_fkey; Type: FK CONSTRAINT; Schema: sales; Owner: -
+--
+
+ALTER TABLE ONLY sales.orders
+    ADD CONSTRAINT orders_review_case_id_fkey FOREIGN KEY (review_case_id) REFERENCES risk.risk_cases(id);
+
+
+--
 -- Name: catalogue_gaps catalogue_gaps_owner_id_fkey; Type: FK CONSTRAINT; Schema: search; Owner: -
 --
 
@@ -14497,6 +16491,30 @@ ALTER TABLE ONLY sellers.seller_bank_accounts
 
 ALTER TABLE ONLY sellers.seller_bank_accounts
     ADD CONSTRAINT seller_bank_accounts_seller_id_fkey FOREIGN KEY (seller_id) REFERENCES sellers.sellers(id) ON DELETE CASCADE;
+
+
+--
+-- Name: seller_invites seller_invites_accepted_by_fkey; Type: FK CONSTRAINT; Schema: sellers; Owner: -
+--
+
+ALTER TABLE ONLY sellers.seller_invites
+    ADD CONSTRAINT seller_invites_accepted_by_fkey FOREIGN KEY (accepted_by) REFERENCES identity.users(id);
+
+
+--
+-- Name: seller_invites seller_invites_invited_by_fkey; Type: FK CONSTRAINT; Schema: sellers; Owner: -
+--
+
+ALTER TABLE ONLY sellers.seller_invites
+    ADD CONSTRAINT seller_invites_invited_by_fkey FOREIGN KEY (invited_by) REFERENCES identity.users(id);
+
+
+--
+-- Name: seller_invites seller_invites_seller_id_fkey; Type: FK CONSTRAINT; Schema: sellers; Owner: -
+--
+
+ALTER TABLE ONLY sellers.seller_invites
+    ADD CONSTRAINT seller_invites_seller_id_fkey FOREIGN KEY (seller_id) REFERENCES sellers.sellers(id) ON DELETE CASCADE;
 
 
 --
@@ -14618,6 +16636,154 @@ ALTER TABLE ONLY support.ticket_messages
 ALTER TABLE ONLY support.ticket_messages
     ADD CONSTRAINT ticket_messages_ticket_id_fkey FOREIGN KEY (ticket_id) REFERENCES support.support_tickets(id) ON DELETE CASCADE;
 
+
+--
+-- Name: listings; Type: ROW SECURITY; Schema: catalog; Owner: -
+--
+
+ALTER TABLE catalog.listings ENABLE ROW LEVEL SECURITY;
+
+--
+-- Name: listings seller_delete; Type: POLICY; Schema: catalog; Owner: -
+--
+
+CREATE POLICY seller_delete ON catalog.listings FOR DELETE USING (((COALESCE(current_setting('app.seller_id'::text, true), ''::text) = ''::text) OR (seller_id = (NULLIF(current_setting('app.seller_id'::text, true), ''::text))::uuid)));
+
+
+--
+-- Name: listings seller_insert; Type: POLICY; Schema: catalog; Owner: -
+--
+
+CREATE POLICY seller_insert ON catalog.listings FOR INSERT WITH CHECK (((COALESCE(current_setting('app.seller_id'::text, true), ''::text) = ''::text) OR (seller_id = (NULLIF(current_setting('app.seller_id'::text, true), ''::text))::uuid)));
+
+
+--
+-- Name: listings seller_read; Type: POLICY; Schema: catalog; Owner: -
+--
+
+CREATE POLICY seller_read ON catalog.listings FOR SELECT USING (((COALESCE(current_setting('app.seller_id'::text, true), ''::text) = ''::text) OR (seller_id = (NULLIF(current_setting('app.seller_id'::text, true), ''::text))::uuid) OR (status = 'active'::text)));
+
+
+--
+-- Name: listings seller_update; Type: POLICY; Schema: catalog; Owner: -
+--
+
+CREATE POLICY seller_update ON catalog.listings FOR UPDATE USING (((COALESCE(current_setting('app.seller_id'::text, true), ''::text) = ''::text) OR (seller_id = (NULLIF(current_setting('app.seller_id'::text, true), ''::text))::uuid))) WITH CHECK (((COALESCE(current_setting('app.seller_id'::text, true), ''::text) = ''::text) OR (seller_id = (NULLIF(current_setting('app.seller_id'::text, true), ''::text))::uuid)));
+
+
+--
+-- Name: fulfilments; Type: ROW SECURITY; Schema: sales; Owner: -
+--
+
+ALTER TABLE sales.fulfilments ENABLE ROW LEVEL SECURITY;
+
+--
+-- Name: fulfilments read_all; Type: POLICY; Schema: sales; Owner: -
+--
+
+CREATE POLICY read_all ON sales.fulfilments FOR SELECT USING (true);
+
+
+--
+-- Name: fulfilments seller_delete; Type: POLICY; Schema: sales; Owner: -
+--
+
+CREATE POLICY seller_delete ON sales.fulfilments FOR DELETE USING (((COALESCE(current_setting('app.seller_id'::text, true), ''::text) = ''::text) OR (seller_id = (NULLIF(current_setting('app.seller_id'::text, true), ''::text))::uuid)));
+
+
+--
+-- Name: fulfilments seller_insert; Type: POLICY; Schema: sales; Owner: -
+--
+
+CREATE POLICY seller_insert ON sales.fulfilments FOR INSERT WITH CHECK (((COALESCE(current_setting('app.seller_id'::text, true), ''::text) = ''::text) OR (seller_id = (NULLIF(current_setting('app.seller_id'::text, true), ''::text))::uuid)));
+
+
+--
+-- Name: fulfilments seller_update; Type: POLICY; Schema: sales; Owner: -
+--
+
+CREATE POLICY seller_update ON sales.fulfilments FOR UPDATE USING (((COALESCE(current_setting('app.seller_id'::text, true), ''::text) = ''::text) OR (seller_id = (NULLIF(current_setting('app.seller_id'::text, true), ''::text))::uuid))) WITH CHECK (((COALESCE(current_setting('app.seller_id'::text, true), ''::text) = ''::text) OR (seller_id = (NULLIF(current_setting('app.seller_id'::text, true), ''::text))::uuid)));
+
+
+--
+-- Name: kyc_documents; Type: ROW SECURITY; Schema: sellers; Owner: -
+--
+
+ALTER TABLE sellers.kyc_documents ENABLE ROW LEVEL SECURITY;
+
+--
+-- Name: seller_bank_accounts; Type: ROW SECURITY; Schema: sellers; Owner: -
+--
+
+ALTER TABLE sellers.seller_bank_accounts ENABLE ROW LEVEL SECURITY;
+
+--
+-- Name: seller_invites; Type: ROW SECURITY; Schema: sellers; Owner: -
+--
+
+ALTER TABLE sellers.seller_invites ENABLE ROW LEVEL SECURITY;
+
+--
+-- Name: seller_kyc_submissions; Type: ROW SECURITY; Schema: sellers; Owner: -
+--
+
+ALTER TABLE sellers.seller_kyc_submissions ENABLE ROW LEVEL SECURITY;
+
+--
+-- Name: seller_members; Type: ROW SECURITY; Schema: sellers; Owner: -
+--
+
+ALTER TABLE sellers.seller_members ENABLE ROW LEVEL SECURITY;
+
+--
+-- Name: kyc_documents seller_scope; Type: POLICY; Schema: sellers; Owner: -
+--
+
+CREATE POLICY seller_scope ON sellers.kyc_documents USING (((COALESCE(current_setting('app.seller_id'::text, true), ''::text) = ''::text) OR (EXISTS ( SELECT 1
+   FROM sellers.seller_kyc_submissions k
+  WHERE ((k.id = kyc_documents.submission_id) AND (k.seller_id = (NULLIF(current_setting('app.seller_id'::text, true), ''::text))::uuid))))));
+
+
+--
+-- Name: seller_bank_accounts seller_scope; Type: POLICY; Schema: sellers; Owner: -
+--
+
+CREATE POLICY seller_scope ON sellers.seller_bank_accounts USING (((COALESCE(current_setting('app.seller_id'::text, true), ''::text) = ''::text) OR (seller_id = (NULLIF(current_setting('app.seller_id'::text, true), ''::text))::uuid)));
+
+
+--
+-- Name: seller_invites seller_scope; Type: POLICY; Schema: sellers; Owner: -
+--
+
+CREATE POLICY seller_scope ON sellers.seller_invites USING (((COALESCE(current_setting('app.seller_id'::text, true), ''::text) = ''::text) OR (seller_id = (NULLIF(current_setting('app.seller_id'::text, true), ''::text))::uuid)));
+
+
+--
+-- Name: seller_kyc_submissions seller_scope; Type: POLICY; Schema: sellers; Owner: -
+--
+
+CREATE POLICY seller_scope ON sellers.seller_kyc_submissions USING (((COALESCE(current_setting('app.seller_id'::text, true), ''::text) = ''::text) OR (seller_id = (NULLIF(current_setting('app.seller_id'::text, true), ''::text))::uuid)));
+
+
+--
+-- Name: seller_members seller_scope; Type: POLICY; Schema: sellers; Owner: -
+--
+
+CREATE POLICY seller_scope ON sellers.seller_members USING (((COALESCE(current_setting('app.seller_id'::text, true), ''::text) = ''::text) OR (seller_id = (NULLIF(current_setting('app.seller_id'::text, true), ''::text))::uuid)));
+
+
+--
+-- Name: sellers seller_scope; Type: POLICY; Schema: sellers; Owner: -
+--
+
+CREATE POLICY seller_scope ON sellers.sellers USING (((COALESCE(current_setting('app.seller_id'::text, true), ''::text) = ''::text) OR (id = (NULLIF(current_setting('app.seller_id'::text, true), ''::text))::uuid)));
+
+
+--
+-- Name: sellers; Type: ROW SECURITY; Schema: sellers; Owner: -
+--
+
+ALTER TABLE sellers.sellers ENABLE ROW LEVEL SECURITY;
 
 --
 -- PostgreSQL database dump complete

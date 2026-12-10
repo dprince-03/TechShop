@@ -172,16 +172,18 @@ describe("catalogue, search and previews", () => {
     assert.ok(found, "new product is searchable");
   });
 
-  test("global search, notifications and a preview module", async () => {
+  test("global search, notifications, and every module is live", async () => {
     const b = await signIn("admin");
     const s = textOf((await b.get("/search?q=TS-")).html);
     assert.match(s, /Orders/);
     assert.equal((await b.get("/notifications")).status, 200);
-    // Analytics is still a preview; Vendors went live in M4 and B2B in M6.
-    const v = textOf((await b.get("/analytics")).html);
-    assert.match(v, /Preview: everything on this page is sample data/);
-    assert.doesNotMatch(textOf((await b.get("/vendors")).html), /sample data/);
-    assert.doesNotMatch(textOf((await b.get("/b2b")).html), /sample data/);
+    // Vendors went live in M4, B2B in M6, analytics and IT tools in M7: no sample data left.
+    for (const path of ["/vendors", "/b2b", "/analytics", "/it"])
+      assert.doesNotMatch(
+        textOf((await b.get(path)).html),
+        /sample data/,
+        path,
+      );
     assert.equal((await b.get("/no-such-module")).status, 404);
   });
 

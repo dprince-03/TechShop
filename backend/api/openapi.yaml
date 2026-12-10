@@ -133,6 +133,24 @@ components:
         - kind
         - occurredAt
       type: object
+    ActiveVersion:
+      additionalProperties: false
+      properties:
+        activatedAt:
+          format: date-time
+          type: string
+        fresh:
+          type: boolean
+        sourceVersion:
+          type: string
+        trainedAt:
+          format: date-time
+          type: string
+      required:
+        - sourceVersion
+        - trainedAt
+        - fresh
+      type: object
     AddCartItemRequest:
       additionalProperties: false
       properties:
@@ -1200,6 +1218,251 @@ components:
           format: date-time
           type: string
       type: object
+    CarDocument:
+      additionalProperties: false
+      properties:
+        fileId:
+          type: string
+        id:
+          type: string
+        kind:
+          type: string
+        name:
+          type: string
+        uploadedAt:
+          type: string
+        verified:
+          type: boolean
+        verifiedByName:
+          type: string
+      required:
+        - id
+        - kind
+        - fileId
+        - verified
+        - uploadedAt
+      type: object
+    CarInput:
+      additionalProperties: false
+      properties:
+        bodyType:
+          enum:
+            - sedan
+            - suv
+            - hatchback
+            - pickup
+            - van
+            - coupe
+            - wagon
+            - bus
+            - ""
+          type: string
+        city:
+          maxLength: 60
+          minLength: 1
+          type: string
+        colour:
+          maxLength: 30
+          type: string
+        condition:
+          enum:
+            - brand_new
+            - foreign_used
+            - nigerian_used
+          type: string
+        description:
+          maxLength: 4000
+          type: string
+        fuelType:
+          enum:
+            - petrol
+            - diesel
+            - hybrid
+            - electric
+            - cng
+            - ""
+          type: string
+        make:
+          maxLength: 40
+          minLength: 1
+          type: string
+        mileageKm:
+          format: int32
+          maximum: 2000000
+          minimum: 0
+          type: integer
+        model:
+          maxLength: 60
+          minLength: 1
+          type: string
+        priceKobo:
+          format: int64
+          minimum: 1
+          type: integer
+        sellerId:
+          description: Who is selling (create only; TechShop or a marketplace seller)
+          type: string
+        stateCode:
+          maxLength: 2
+          minLength: 2
+          type: string
+        transmission:
+          enum:
+            - automatic
+            - manual
+          type: string
+        trim:
+          maxLength: 60
+          type: string
+        vin:
+          maxLength: 17
+          type: string
+        year:
+          format: int32
+          maximum: 2100
+          minimum: 1950
+          type: integer
+      required:
+        - make
+        - model
+        - year
+        - transmission
+        - mileageKm
+        - condition
+        - stateCode
+        - city
+        - priceKobo
+      type: object
+    CarInspection:
+      additionalProperties: false
+      properties:
+        inspectedAt:
+          type: string
+        inspectorName:
+          type: string
+        items:
+          items:
+            $ref: "#/components/schemas/InspectionItem"
+          type:
+            - array
+            - "null"
+        status:
+          description: passed, passed_with_notes or failed (from the items)
+          type: string
+      required:
+        - status
+        - items
+        - inspectedAt
+      type: object
+    CarPage:
+      additionalProperties: false
+      properties:
+        items:
+          items:
+            $ref: "#/components/schemas/PublicCarCard"
+          type:
+            - array
+            - "null"
+        makes:
+          items:
+            $ref: "#/components/schemas/MakeCount"
+          type:
+            - array
+            - "null"
+        page:
+          format: int32
+          type: integer
+        pageSize:
+          format: int32
+          type: integer
+        total:
+          format: int32
+          type: integer
+      required:
+        - items
+        - total
+        - page
+        - pageSize
+        - makes
+      type: object
+    CarPhoto:
+      additionalProperties: false
+      properties:
+        alt:
+          type: string
+        fileId:
+          type: string
+        id:
+          type: string
+        ready:
+          type: boolean
+        url:
+          type: string
+      required:
+        - id
+        - fileId
+        - alt
+        - url
+        - ready
+      type: object
+    CarRow:
+      additionalProperties: false
+      properties:
+        condition:
+          type: string
+        createdAt:
+          type: string
+        id:
+          type: string
+        location:
+          type: string
+        openViewings:
+          format: int32
+          type: integer
+        photos:
+          format: int32
+          type: integer
+        priceKobo:
+          format: int64
+          type: integer
+        reference:
+          type: string
+        sellerName:
+          type: string
+        slug:
+          type: string
+        status:
+          type: string
+        title:
+          type: string
+      required:
+        - id
+        - reference
+        - slug
+        - title
+        - condition
+        - priceKobo
+        - status
+        - location
+        - sellerName
+        - photos
+        - openViewings
+        - createdAt
+      type: object
+    CarSeller:
+      additionalProperties: false
+      properties:
+        id:
+          type: string
+        name:
+          type: string
+        type:
+          type: string
+      required:
+        - id
+        - name
+        - type
+      type: object
     CarrierWebhookResponse:
       additionalProperties: false
       properties:
@@ -1901,6 +2164,22 @@ components:
           type: string
       required:
         - newPassword
+      type: object
+    ChannelSales:
+      additionalProperties: false
+      properties:
+        channel:
+          type: string
+        orders:
+          format: int32
+          type: integer
+        salesKobo:
+          format: int64
+          type: integer
+      required:
+        - channel
+        - orders
+        - salesKobo
       type: object
     CheckResult:
       additionalProperties: false
@@ -2855,6 +3134,30 @@ components:
       required:
         - status
       type: object
+    DaySales:
+      additionalProperties: false
+      properties:
+        channels:
+          items:
+            $ref: "#/components/schemas/ChannelSales"
+          type:
+            - array
+            - "null"
+        day:
+          description: YYYY-MM-DD, Lagos time
+          type: string
+        orders:
+          format: int32
+          type: integer
+        salesKobo:
+          format: int64
+          type: integer
+      required:
+        - day
+        - orders
+        - salesKobo
+        - channels
+      type: object
     DeclineQuoteRequest:
       additionalProperties: false
       properties:
@@ -3523,6 +3826,97 @@ components:
         - entries
         - accounts
       type: object
+    Financing:
+      additionalProperties: false
+      properties:
+        carId:
+          type: string
+        carPriceKobo:
+          format: int64
+          type: integer
+        carReference:
+          type: string
+        carTitle:
+          type: string
+        createdAt:
+          type: string
+        downPaymentKobo:
+          format: int64
+          type: integer
+        email:
+          type: string
+        id:
+          type: string
+        incomeBand:
+          type: string
+        name:
+          type: string
+        phone:
+          type: string
+        shareConsent:
+          type: boolean
+        staffNote:
+          type: string
+        status:
+          type: string
+      required:
+        - id
+        - name
+        - phone
+        - shareConsent
+        - status
+        - createdAt
+        - carId
+        - carReference
+        - carTitle
+        - carPriceKobo
+      type: object
+    FinancingReceipt:
+      additionalProperties: false
+      properties:
+        received:
+          type: boolean
+      required:
+        - received
+      type: object
+    FinancingRequest:
+      additionalProperties: false
+      properties:
+        downPaymentKobo:
+          format: int64
+          minimum: 0
+          type: integer
+        email:
+          format: email
+          maxLength: 200
+          type: string
+        incomeBand:
+          enum:
+            - under_250k
+            - 250k_500k
+            - 500k_1m
+            - 1m_3m
+            - over_3m
+            - ""
+          type: string
+        name:
+          maxLength: 80
+          minLength: 1
+          type: string
+        phone:
+          maxLength: 20
+          type: string
+        shareConsent:
+          description: The customer agrees TechShop may pass these details to a finance partner
+          type: boolean
+        website:
+          description: Leave empty (spam trap)
+          maxLength: 200
+          type: string
+      required:
+        - name
+        - phone
+      type: object
     FiredRule:
       additionalProperties: false
       properties:
@@ -3540,6 +3934,27 @@ components:
         - label
         - weight
         - action
+      type: object
+    Flag:
+      additionalProperties: false
+      properties:
+        description:
+          type: string
+        enabled:
+          type: boolean
+        key:
+          type: string
+        updatedAt:
+          format: date-time
+          type: string
+        updatedBy:
+          description: Name of the staff member who last changed it
+          type: string
+      required:
+        - key
+        - description
+        - enabled
+        - updatedAt
       type: object
     FulfilmentCarrier:
       additionalProperties: false
@@ -4002,6 +4417,23 @@ components:
         - sellerName
         - sellerType
       type: object
+    FunnelStep:
+      additionalProperties: false
+      properties:
+        rate:
+          description: Share of the previous step's visitors, 0 to 1 (1 for the first step)
+          format: double
+          type: number
+        step:
+          type: string
+        visitors:
+          format: int32
+          type: integer
+      required:
+        - step
+        - visitors
+        - rate
+      type: object
     GenerateCouponCodesRequest:
       additionalProperties: false
       properties:
@@ -4123,6 +4555,52 @@ components:
         - fulfilledBy
         - deliveryFeeKobo
         - itemsKobo
+      type: object
+    Health:
+      additionalProperties: false
+      properties:
+        checkedAt:
+          format: date-time
+          type: string
+        database:
+          $ref: "#/components/schemas/Probe"
+        environment:
+          type: string
+        integrations:
+          items:
+            $ref: "#/components/schemas/Integration"
+          type:
+            - array
+            - "null"
+        jobBacklog:
+          $ref: "#/components/schemas/ItJobBacklogRow"
+        jobProblems:
+          description: Failed jobs in the last 24 hours, by kind (no error text)
+          items:
+            $ref: "#/components/schemas/ItJobProblemsRow"
+          type:
+            - array
+            - "null"
+        jobStates:
+          items:
+            $ref: "#/components/schemas/PlatformListJobsSummaryRow"
+          type:
+            - array
+            - "null"
+        outbox:
+          $ref: "#/components/schemas/PlatformOutboxLagRow"
+        recommender:
+          $ref: "#/components/schemas/Status"
+      required:
+        - checkedAt
+        - database
+        - outbox
+        - jobBacklog
+        - jobStates
+        - jobProblems
+        - recommender
+        - integrations
+        - environment
       type: object
     HistoryItem:
       additionalProperties: false
@@ -4567,6 +5045,62 @@ components:
           type: string
       required:
         - condition
+      type: object
+    InspectionItem:
+      additionalProperties: false
+      properties:
+        area:
+          enum:
+            - engine
+            - gearbox
+            - brakes
+            - suspension
+            - steering
+            - body
+            - electricals
+            - air_conditioning
+            - interior
+            - tyres
+            - documents_vin
+          type: string
+        note:
+          maxLength: 300
+          type: string
+        result:
+          enum:
+            - ok
+            - attention
+            - fail
+          type: string
+      required:
+        - area
+        - result
+      type: object
+    Integration:
+      additionalProperties: false
+      properties:
+        configured:
+          description: Credentials or settings the mode needs are present
+          type: boolean
+        mode:
+          description: "live: real calls; fake: local stand-in; off: not used"
+          enum:
+            - live
+            - fake
+            - "off"
+          type: string
+        name:
+          type: string
+        provider:
+          type: string
+        purpose:
+          type: string
+      required:
+        - name
+        - purpose
+        - provider
+        - mode
+        - configured
       type: object
     InventoryDeviceUnit:
       additionalProperties: false
@@ -5102,6 +5636,46 @@ components:
           type: string
       required:
         - provider
+      type: object
+    ItJobBacklogRow:
+      additionalProperties: false
+      properties:
+        oldestSeconds:
+          format: double
+          type: number
+        waiting:
+          format: int32
+          type: integer
+      required:
+        - waiting
+        - oldestSeconds
+      type: object
+    ItJobProblemsRow:
+      additionalProperties: false
+      properties:
+        jobs:
+          format: int32
+          type: integer
+        kind:
+          type: string
+        lastAttempt:
+          format: date-time
+          type: string
+        state:
+          type: string
+      required:
+        - kind
+        - state
+        - jobs
+        - lastAttempt
+      type: object
+    ItSetFlagRequest:
+      additionalProperties: false
+      properties:
+        enabled:
+          type: boolean
+      required:
+        - enabled
       type: object
     Item:
       additionalProperties: false
@@ -6608,6 +7182,18 @@ components:
         refreshToken:
           type: string
       type: object
+    MakeCount:
+      additionalProperties: false
+      properties:
+        cars:
+          format: int32
+          type: integer
+        make:
+          type: string
+      required:
+        - make
+        - cars
+      type: object
     ManifestView:
       additionalProperties: false
       properties:
@@ -7787,6 +8373,55 @@ components:
         - lineTotal
         - cancelledAt
       type: object
+    Overview:
+      additionalProperties: false
+      properties:
+        channels:
+          items:
+            $ref: "#/components/schemas/ChannelSales"
+          type:
+            - array
+            - "null"
+        days:
+          items:
+            $ref: "#/components/schemas/DaySales"
+          type:
+            - array
+            - "null"
+        from:
+          type: string
+        funnel:
+          items:
+            $ref: "#/components/schemas/FunnelStep"
+          type:
+            - array
+            - "null"
+        stockCover:
+          items:
+            $ref: "#/components/schemas/StockCover"
+          type:
+            - array
+            - "null"
+        to:
+          type: string
+        topProducts:
+          items:
+            $ref: "#/components/schemas/TopProduct"
+          type:
+            - array
+            - "null"
+        totals:
+          $ref: "#/components/schemas/Totals"
+      required:
+        - from
+        - to
+        - totals
+        - channels
+        - days
+        - topProducts
+        - stockCover
+        - funnel
+      type: object
     Packed:
       additionalProperties: false
       properties:
@@ -8388,6 +9023,45 @@ components:
         - amount
         - deliveredAt
       type: object
+    PersonalisationRecImportRun:
+      additionalProperties: false
+      properties:
+        detail:
+          type:
+            - string
+            - "null"
+        finishedAt:
+          format: date-time
+          type:
+            - string
+            - "null"
+        id:
+          type: string
+        rowsDropped:
+          format: int32
+          type: integer
+        rowsImported:
+          format: int32
+          type: integer
+        sourceVersion:
+          type:
+            - string
+            - "null"
+        startedAt:
+          format: date-time
+          type: string
+        status:
+          type: string
+      required:
+        - id
+        - startedAt
+        - finishedAt
+        - status
+        - sourceVersion
+        - rowsImported
+        - rowsDropped
+        - detail
+      type: object
     PickListView:
       additionalProperties: false
       properties:
@@ -8614,6 +9288,31 @@ components:
         - uploadedBy
         - deletedAt
         - createdAt
+      type: object
+    PlatformListJobsSummaryRow:
+      additionalProperties: false
+      properties:
+        count:
+          format: int32
+          type: integer
+        state:
+          type: string
+      required:
+        - state
+        - count
+      type: object
+    PlatformOutboxLagRow:
+      additionalProperties: false
+      properties:
+        oldestSeconds:
+          format: double
+          type: number
+        pending:
+          format: int32
+          type: integer
+      required:
+        - pending
+        - oldestSeconds
       type: object
     Point:
       additionalProperties: false
@@ -9134,6 +9833,18 @@ components:
         - quantity
         - unitPriceKobo
       type: object
+    Probe:
+      additionalProperties: false
+      properties:
+        latencyMs:
+          format: int64
+          type: integer
+        up:
+          type: boolean
+      required:
+        - up
+        - latencyMs
+      type: object
     Problem:
       additionalProperties: false
       properties:
@@ -9484,6 +10195,172 @@ components:
         - createdBy
         - createdAt
         - updatedAt
+      type: object
+    PublicCar:
+      additionalProperties: false
+      properties:
+        bodyType:
+          type: string
+        colour:
+          type: string
+        condition:
+          type: string
+        coverUrl:
+          type: string
+        description:
+          type: string
+        fuelType:
+          type: string
+        inspected:
+          type: boolean
+        inspection:
+          $ref: "#/components/schemas/CarInspection"
+        location:
+          type: string
+        make:
+          type: string
+        mileageKm:
+          format: int32
+          type: integer
+        model:
+          type: string
+        photos:
+          items:
+            $ref: "#/components/schemas/PublicPhoto"
+          type:
+            - array
+            - "null"
+        priceKobo:
+          format: int64
+          type: integer
+        reference:
+          type: string
+        sellerName:
+          type: string
+        sellerType:
+          type: string
+        similar:
+          items:
+            $ref: "#/components/schemas/PublicCarCard"
+          type:
+            - array
+            - "null"
+        slug:
+          type: string
+        stateCode:
+          type: string
+        status:
+          description: active, or reserved (a buyer is finishing the purchase)
+          type: string
+        title:
+          type: string
+        transmission:
+          type: string
+        trim:
+          type: string
+        verifiedDocuments:
+          description: Kinds of paper TechShop has checked (the files stay private)
+          items:
+            type: string
+          type:
+            - array
+            - "null"
+        vin:
+          type: string
+        year:
+          format: int32
+          type: integer
+      required:
+        - reference
+        - photos
+        - verifiedDocuments
+        - similar
+        - slug
+        - title
+        - make
+        - model
+        - year
+        - transmission
+        - mileageKm
+        - condition
+        - location
+        - stateCode
+        - priceKobo
+        - status
+        - sellerName
+        - sellerType
+        - inspected
+      type: object
+    PublicCarCard:
+      additionalProperties: false
+      properties:
+        bodyType:
+          type: string
+        condition:
+          type: string
+        coverUrl:
+          type: string
+        fuelType:
+          type: string
+        inspected:
+          type: boolean
+        location:
+          type: string
+        make:
+          type: string
+        mileageKm:
+          format: int32
+          type: integer
+        model:
+          type: string
+        priceKobo:
+          format: int64
+          type: integer
+        sellerName:
+          type: string
+        sellerType:
+          type: string
+        slug:
+          type: string
+        stateCode:
+          type: string
+        status:
+          description: active, or reserved (a buyer is finishing the purchase)
+          type: string
+        title:
+          type: string
+        transmission:
+          type: string
+        year:
+          format: int32
+          type: integer
+      required:
+        - slug
+        - title
+        - make
+        - model
+        - year
+        - transmission
+        - mileageKm
+        - condition
+        - location
+        - stateCode
+        - priceKobo
+        - status
+        - sellerName
+        - sellerType
+        - inspected
+      type: object
+    PublicPhoto:
+      additionalProperties: false
+      properties:
+        alt:
+          type: string
+        url:
+          type: string
+      required:
+        - alt
+        - url
       type: object
     PublicReview:
       additionalProperties: false
@@ -11177,6 +12054,31 @@ components:
             - array
             - "null"
       type: object
+    RunResult:
+      additionalProperties: false
+      properties:
+        detail:
+          type: string
+        rowsDropped:
+          format: int64
+          type: integer
+        rowsImported:
+          format: int64
+          type: integer
+        sourceVersion:
+          type: string
+        status:
+          enum:
+            - imported
+            - up_to_date
+            - rejected
+            - failed
+          type: string
+      required:
+        - status
+        - rowsImported
+        - rowsDropped
+      type: object
     SalesOrder:
       additionalProperties: false
       properties:
@@ -12155,6 +13057,33 @@ components:
         - createdAt
         - current
       type: object
+    Shelf:
+      additionalProperties: false
+      properties:
+        items:
+          items:
+            $ref: "#/components/schemas/ProductSummary"
+          type:
+            - array
+            - "null"
+        personal:
+          description: Built from this shopper's own activity (home_for_you only)
+          type: boolean
+        strategy:
+          enum:
+            - model
+            - popularity
+            - rules
+            - none
+          type: string
+        surface:
+          type: string
+      required:
+        - surface
+        - strategy
+        - personal
+        - items
+      type: object
     Shop:
       additionalProperties: false
       properties:
@@ -12248,6 +13177,34 @@ components:
         - name
         - reasons
         - amount
+      type: object
+    StaffAddCarDocumentRequest:
+      additionalProperties: false
+      properties:
+        fileId:
+          type: string
+        kind:
+          enum:
+            - customs_papers
+            - proof_of_ownership
+            - vehicle_licence
+            - roadworthiness
+            - insurance
+          type: string
+      required:
+        - kind
+        - fileId
+      type: object
+    StaffAddCarPhotoRequest:
+      additionalProperties: false
+      properties:
+        alt:
+          maxLength: 200
+          type: string
+        fileId:
+          type: string
+      required:
+        - fileId
       type: object
     StaffAddProductImageRequest:
       additionalProperties: false
@@ -12501,6 +13458,166 @@ components:
           type: string
       required:
         - reason
+      type: object
+    StaffCar:
+      additionalProperties: false
+      properties:
+        blockers:
+          description: What stops publishing; empty when it can go live
+          items:
+            type: string
+          type:
+            - array
+            - "null"
+        bodyType:
+          enum:
+            - sedan
+            - suv
+            - hatchback
+            - pickup
+            - van
+            - coupe
+            - wagon
+            - bus
+            - ""
+          type: string
+        city:
+          maxLength: 60
+          minLength: 1
+          type: string
+        colour:
+          maxLength: 30
+          type: string
+        condition:
+          enum:
+            - brand_new
+            - foreign_used
+            - nigerian_used
+          type: string
+        description:
+          maxLength: 4000
+          type: string
+        documents:
+          items:
+            $ref: "#/components/schemas/CarDocument"
+          type:
+            - array
+            - "null"
+        fuelType:
+          enum:
+            - petrol
+            - diesel
+            - hybrid
+            - electric
+            - cng
+            - ""
+          type: string
+        id:
+          type: string
+        inspection:
+          $ref: "#/components/schemas/CarInspection"
+        listedByName:
+          type: string
+        make:
+          maxLength: 40
+          minLength: 1
+          type: string
+        mileageKm:
+          format: int32
+          maximum: 2000000
+          minimum: 0
+          type: integer
+        model:
+          maxLength: 60
+          minLength: 1
+          type: string
+        photos:
+          items:
+            $ref: "#/components/schemas/CarPhoto"
+          type:
+            - array
+            - "null"
+        priceKobo:
+          format: int64
+          minimum: 1
+          type: integer
+        publishedAt:
+          type: string
+        reference:
+          type: string
+        requiredDocuments:
+          items:
+            type: string
+          type:
+            - array
+            - "null"
+        sellerId:
+          description: Who is selling (create only; TechShop or a marketplace seller)
+          type: string
+        sellerName:
+          type: string
+        slug:
+          type: string
+        soldAt:
+          type: string
+        stateCode:
+          maxLength: 2
+          minLength: 2
+          type: string
+        status:
+          type: string
+        transmission:
+          enum:
+            - automatic
+            - manual
+          type: string
+        trim:
+          maxLength: 60
+          type: string
+        vin:
+          maxLength: 17
+          type: string
+        year:
+          format: int32
+          maximum: 2100
+          minimum: 1950
+          type: integer
+      required:
+        - id
+        - reference
+        - slug
+        - status
+        - sellerName
+        - photos
+        - documents
+        - requiredDocuments
+        - blockers
+        - make
+        - model
+        - year
+        - transmission
+        - mileageKm
+        - condition
+        - stateCode
+        - city
+        - priceKobo
+      type: object
+    StaffCarStatusRequest:
+      additionalProperties: false
+      properties:
+        action:
+          enum:
+            - publish
+            - reserve
+            - release
+            - sell
+            - withdraw
+          type: string
+        note:
+          maxLength: 500
+          type: string
+      required:
+        - action
       type: object
     StaffCloseQuoteRequest:
       additionalProperties: false
@@ -12969,6 +14086,20 @@ components:
       required:
         - reason
         - note
+      type: object
+    StaffInspectCarRequest:
+      additionalProperties: false
+      properties:
+        items:
+          items:
+            $ref: "#/components/schemas/InspectionItem"
+          maxItems: 20
+          minItems: 1
+          type:
+            - array
+            - "null"
+      required:
+        - items
       type: object
     StaffLinkQuoteRequest:
       additionalProperties: false
@@ -13703,6 +14834,37 @@ components:
       required:
         - status
       type: object
+    StaffUpdateCarFinancingRequest:
+      additionalProperties: false
+      properties:
+        note:
+          maxLength: 1000
+          type: string
+        status:
+          enum:
+            - contacted
+            - referred
+            - closed
+          type: string
+      required:
+        - status
+      type: object
+    StaffUpdateCarViewingRequest:
+      additionalProperties: false
+      properties:
+        note:
+          maxLength: 1000
+          type: string
+        status:
+          enum:
+            - confirmed
+            - completed
+            - no_show
+            - cancelled
+          type: string
+      required:
+        - status
+      type: object
     StaffUpdateProductRequest:
       additionalProperties: false
       properties:
@@ -13717,6 +14879,28 @@ components:
             - active
             - archived
           type: string
+      type: object
+    Status:
+      additionalProperties: false
+      properties:
+        activeVersion:
+          $ref: "#/components/schemas/ActiveVersion"
+        configured:
+          description: Whether RECS_API_URL is set
+          type: boolean
+        runs:
+          items:
+            $ref: "#/components/schemas/PersonalisationRecImportRun"
+          type:
+            - array
+            - "null"
+        staleAfter:
+          description: Older results fall back to Go's rules
+          type: string
+      required:
+        - configured
+        - staleAfter
+        - runs
       type: object
     StepInput:
       additionalProperties: false
@@ -13745,6 +14929,39 @@ components:
           type: string
       required:
         - code
+      type: object
+    StockCover:
+      additionalProperties: false
+      properties:
+        available:
+          format: int32
+          type: integer
+        condition:
+          type: string
+        coverDays:
+          description: Days the available stock lasts at the last 30 days' rate; 0 when out of stock
+          format: double
+          type: number
+        productName:
+          type: string
+        sku:
+          type: string
+        sold30d:
+          format: int32
+          type: integer
+        variantId:
+          type: string
+        variantName:
+          type: string
+      required:
+        - variantId
+        - condition
+        - productName
+        - variantName
+        - sku
+        - sold30d
+        - available
+        - coverDays
       type: object
     Store:
       additionalProperties: false
@@ -14129,6 +15346,60 @@ components:
         - refreshExpiresAt
         - sessionId
         - userId
+      type: object
+    TopProduct:
+      additionalProperties: false
+      properties:
+        orders:
+          format: int32
+          type: integer
+        productName:
+          type: string
+        salesKobo:
+          format: int64
+          type: integer
+        sku:
+          type: string
+        units:
+          format: int32
+          type: integer
+        variantId:
+          type: string
+        variantName:
+          type: string
+      required:
+        - variantId
+        - productName
+        - variantName
+        - sku
+        - units
+        - orders
+        - salesKobo
+      type: object
+    Totals:
+      additionalProperties: false
+      properties:
+        averageOrderKobo:
+          format: int64
+          type: integer
+        orders:
+          format: int32
+          type: integer
+        refundedKobo:
+          format: int64
+          type: integer
+        refunds:
+          format: int32
+          type: integer
+        salesKobo:
+          format: int64
+          type: integer
+      required:
+        - orders
+        - salesKobo
+        - averageOrderKobo
+        - refunds
+        - refundedKobo
       type: object
     TrackEventsRequest:
       additionalProperties: false
@@ -14886,6 +16157,96 @@ components:
         - mfaToken
         - code
         - audience
+      type: object
+    Viewing:
+      additionalProperties: false
+      properties:
+        carCity:
+          type: string
+        carId:
+          type: string
+        carReference:
+          type: string
+        carTitle:
+          type: string
+        createdAt:
+          type: string
+        date:
+          type: string
+        id:
+          type: string
+        name:
+          type: string
+        notes:
+          type: string
+        phone:
+          type: string
+        reference:
+          type: string
+        slot:
+          type: string
+        staffNote:
+          type: string
+        status:
+          type: string
+      required:
+        - id
+        - reference
+        - name
+        - phone
+        - date
+        - slot
+        - status
+        - createdAt
+        - carId
+        - carReference
+        - carTitle
+        - carCity
+      type: object
+    ViewingReceipt:
+      additionalProperties: false
+      properties:
+        date:
+          type: string
+        reference:
+          type: string
+        slot:
+          type: string
+      required:
+        - date
+        - slot
+      type: object
+    ViewingRequest:
+      additionalProperties: false
+      properties:
+        date:
+          description: YYYY-MM-DD, today to 30 days ahead (Lagos time)
+          type: string
+        name:
+          maxLength: 80
+          minLength: 1
+          type: string
+        notes:
+          maxLength: 500
+          type: string
+        phone:
+          maxLength: 20
+          type: string
+        slot:
+          enum:
+            - morning
+            - afternoon
+            - late_afternoon
+          type: string
+        website:
+          description: Leave empty (spam trap)
+          maxLength: 200
+          type: string
+      required:
+        - name
+        - phone
+        - date
+        - slot
       type: object
     WalkInInput:
       additionalProperties: false
@@ -16508,6 +17869,196 @@ paths:
       summary: Open a permanent transfer account (admins with an authenticator; the BVN/NIN is not stored)
       tags:
         - Business
+  /api/v1/cars:
+    get:
+      operationId: cars
+      parameters:
+        - explode: false
+          in: query
+          name: make
+          schema:
+            maxLength: 40
+            type: string
+        - explode: false
+          in: query
+          name: condition
+          schema:
+            enum:
+              - brand_new
+              - foreign_used
+              - nigerian_used
+              - ""
+            type: string
+        - explode: false
+          in: query
+          name: state
+          schema:
+            maxLength: 2
+            type: string
+        - explode: false
+          in: query
+          name: bodyType
+          schema:
+            enum:
+              - sedan
+              - suv
+              - hatchback
+              - pickup
+              - van
+              - coupe
+              - wagon
+              - bus
+              - ""
+            type: string
+        - explode: false
+          in: query
+          name: transmission
+          schema:
+            enum:
+              - automatic
+              - manual
+              - ""
+            type: string
+        - explode: false
+          in: query
+          name: minPrice
+          schema:
+            format: int64
+            minimum: 0
+            type: integer
+        - explode: false
+          in: query
+          name: maxPrice
+          schema:
+            format: int64
+            minimum: 0
+            type: integer
+        - explode: false
+          in: query
+          name: sort
+          schema:
+            enum:
+              - newest
+              - price_asc
+              - price_desc
+              - year_desc
+              - mileage_asc
+              - ""
+            type: string
+        - explode: false
+          in: query
+          name: page
+          schema:
+            format: int32
+            maximum: 500
+            minimum: 0
+            type: integer
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/CarPage"
+          description: OK
+        default:
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problem"
+          description: Error
+      summary: Cars for sale, filtered and sorted (24 a page)
+      tags:
+        - Cars
+  /api/v1/cars/{slug}:
+    get:
+      operationId: car
+      parameters:
+        - in: path
+          name: slug
+          required: true
+          schema:
+            maxLength: 120
+            type: string
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/PublicCar"
+          description: OK
+        default:
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problem"
+          description: Error
+      summary: "A car's page: photos, checked papers, inspection, similar cars"
+      tags:
+        - Cars
+  /api/v1/cars/{slug}/financing:
+    post:
+      operationId: askCarFinancing
+      parameters:
+        - in: path
+          name: slug
+          required: true
+          schema:
+            maxLength: 120
+            type: string
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/FinancingRequest"
+        required: true
+      responses:
+        "201":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/FinancingReceipt"
+          description: Created
+        default:
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problem"
+          description: Error
+      summary: Ask about paying for a car over time
+      tags:
+        - Cars
+  /api/v1/cars/{slug}/viewings:
+    post:
+      operationId: requestCarViewing
+      parameters:
+        - in: path
+          name: slug
+          required: true
+          schema:
+            maxLength: 120
+            type: string
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/ViewingRequest"
+        required: true
+      responses:
+        "201":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ViewingReceipt"
+          description: Created
+        default:
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problem"
+          description: Error
+      summary: Ask to see a car (signed in or not); we call to confirm
+      tags:
+        - Cars
   /api/v1/cart:
     get:
       operationId: getCart
@@ -19413,6 +20964,62 @@ paths:
       summary: Ask for a quote (business members give businessId; anyone else gives contact details)
       tags:
         - Business
+  /api/v1/recommendations:
+    get:
+      operationId: recommendations
+      parameters:
+        - explode: false
+          in: query
+          name: surface
+          required: true
+          schema:
+            enum:
+              - home_for_you
+              - trending
+              - pdp_similar
+              - pdp_bundle
+            type: string
+        - description: Anchor product slug (product-page shelves)
+          explode: false
+          in: query
+          name: product
+          schema:
+            description: Anchor product slug (product-page shelves)
+            maxLength: 200
+            type: string
+        - description: Category slug (trending only)
+          explode: false
+          in: query
+          name: category
+          schema:
+            description: Category slug (trending only)
+            maxLength: 200
+            type: string
+        - explode: false
+          in: query
+          name: limit
+          schema:
+            default: 8
+            format: int64
+            maximum: 12
+            minimum: 1
+            type: integer
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Shelf"
+          description: OK
+        default:
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problem"
+          description: Error
+      summary: One shelf of recommended products (for you, trending, similar, bought together)
+      tags:
+        - Recommendations
   /api/v1/reviews/{id}/report:
     post:
       operationId: reportReview
@@ -21415,6 +23022,43 @@ paths:
       summary: Search accounts
       tags:
         - Staff · Admin
+  /api/v1/staff/analytics:
+    get:
+      description: Requires permission `analytics.view`.
+      operationId: staffAnalytics
+      parameters:
+        - description: First day, YYYY-MM-DD (Lagos); default 29 days before to
+          explode: false
+          in: query
+          name: from
+          schema:
+            description: First day, YYYY-MM-DD (Lagos); default 29 days before to
+            type: string
+        - description: Last day, YYYY-MM-DD (Lagos); default today
+          explode: false
+          in: query
+          name: to
+          schema:
+            description: Last day, YYYY-MM-DD (Lagos); default today
+            type: string
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Overview"
+          description: OK
+        default:
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problem"
+          description: Error
+      security:
+        - bearer: []
+      summary: Sales by day and channel, top products, stock cover and the shopping funnel for a date range
+      tags:
+        - Staff · Analytics
   /api/v1/staff/b2b/account-managers:
     get:
       description: Requires permission `business.view`.
@@ -22206,6 +23850,552 @@ paths:
       summary: Open balances by days past due
       tags:
         - Staff · B2B
+  /api/v1/staff/cars:
+    get:
+      description: Requires permission `cars.view`.
+      operationId: staffCars
+      parameters:
+        - explode: false
+          in: query
+          name: status
+          schema:
+            enum:
+              - draft
+              - in_review
+              - active
+              - reserved
+              - sold
+              - withdrawn
+              - ""
+            type: string
+        - explode: false
+          in: query
+          name: q
+          schema:
+            maxLength: 80
+            type: string
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                items:
+                  $ref: "#/components/schemas/CarRow"
+                type:
+                  - array
+                  - "null"
+          description: OK
+        default:
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problem"
+          description: Error
+      security:
+        - bearer: []
+      summary: Car listings, newest first
+      tags:
+        - Staff · Cars
+    post:
+      description: Requires permission `cars.manage`.
+      operationId: staffCreateCar
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/CarInput"
+        required: true
+      responses:
+        "201":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/StaffCar"
+          description: Created
+        default:
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problem"
+          description: Error
+      security:
+        - bearer: []
+      summary: List a car (as a draft)
+      tags:
+        - Staff · Cars
+  /api/v1/staff/cars/financing:
+    get:
+      description: Requires permission `cars.view`.
+      operationId: staffCarFinancing
+      parameters:
+        - explode: false
+          in: query
+          name: status
+          schema:
+            enum:
+              - new
+              - contacted
+              - referred
+              - closed
+              - ""
+            type: string
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                items:
+                  $ref: "#/components/schemas/Financing"
+                type:
+                  - array
+                  - "null"
+          description: OK
+        default:
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problem"
+          description: Error
+      security:
+        - bearer: []
+      summary: Financing enquiries, oldest first
+      tags:
+        - Staff · Cars
+  /api/v1/staff/cars/financing/{id}:
+    post:
+      description: Requires permission `cars.manage`.
+      operationId: staffUpdateCarFinancing
+      parameters:
+        - in: path
+          name: id
+          required: true
+          schema:
+            type: string
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/StaffUpdateCarFinancingRequest"
+        required: true
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Financing"
+          description: OK
+        default:
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problem"
+          description: Error
+      security:
+        - bearer: []
+      summary: Mark contacted, referred to a partner (needs the customer's consent) or closed
+      tags:
+        - Staff · Cars
+  /api/v1/staff/cars/sellers:
+    get:
+      description: Requires permission `cars.view`.
+      operationId: staffCarSellers
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                items:
+                  $ref: "#/components/schemas/CarSeller"
+                type:
+                  - array
+                  - "null"
+          description: OK
+        default:
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problem"
+          description: Error
+      security:
+        - bearer: []
+      summary: Who a car can be listed for
+      tags:
+        - Staff · Cars
+  /api/v1/staff/cars/viewings:
+    get:
+      description: Requires permission `cars.view`.
+      operationId: staffCarViewings
+      parameters:
+        - explode: false
+          in: query
+          name: status
+          schema:
+            enum:
+              - requested
+              - confirmed
+              - completed
+              - no_show
+              - cancelled
+              - ""
+            type: string
+        - explode: false
+          in: query
+          name: carId
+          schema:
+            format: uuid
+            type: string
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                items:
+                  $ref: "#/components/schemas/Viewing"
+                type:
+                  - array
+                  - "null"
+          description: OK
+        default:
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problem"
+          description: Error
+      security:
+        - bearer: []
+      summary: Viewing requests, soonest first
+      tags:
+        - Staff · Cars
+  /api/v1/staff/cars/viewings/{id}:
+    post:
+      description: Requires permission `cars.manage`.
+      operationId: staffUpdateCarViewing
+      parameters:
+        - in: path
+          name: id
+          required: true
+          schema:
+            type: string
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/StaffUpdateCarViewingRequest"
+        required: true
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Viewing"
+          description: OK
+        default:
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problem"
+          description: Error
+      security:
+        - bearer: []
+      summary: Confirm, complete, mark a no-show or cancel (the customer is texted on confirm and cancel)
+      tags:
+        - Staff · Cars
+  /api/v1/staff/cars/{id}:
+    get:
+      description: Requires permission `cars.view`.
+      operationId: staffCar
+      parameters:
+        - in: path
+          name: id
+          required: true
+          schema:
+            type: string
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/StaffCar"
+          description: OK
+        default:
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problem"
+          description: Error
+      security:
+        - bearer: []
+      summary: One car with photos, papers, inspection and what blocks publishing
+      tags:
+        - Staff · Cars
+    put:
+      description: Requires permission `cars.manage`.
+      operationId: staffUpdateCar
+      parameters:
+        - in: path
+          name: id
+          required: true
+          schema:
+            type: string
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/CarInput"
+        required: true
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/StaffCar"
+          description: OK
+        default:
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problem"
+          description: Error
+      security:
+        - bearer: []
+      summary: Change a car's facts and price
+      tags:
+        - Staff · Cars
+  /api/v1/staff/cars/{id}/documents:
+    post:
+      description: Requires permission `cars.manage`.
+      operationId: staffAddCarDocument
+      parameters:
+        - in: path
+          name: id
+          required: true
+          schema:
+            type: string
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/StaffAddCarDocumentRequest"
+        required: true
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/StaffCar"
+          description: OK
+        default:
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problem"
+          description: Error
+      security:
+        - bearer: []
+      summary: Attach an uploaded paper (purpose car_document)
+      tags:
+        - Staff · Cars
+  /api/v1/staff/cars/{id}/documents/{docId}:
+    delete:
+      description: Requires permission `cars.manage`.
+      operationId: staffRemoveCarDocument
+      parameters:
+        - in: path
+          name: id
+          required: true
+          schema:
+            type: string
+        - in: path
+          name: docId
+          required: true
+          schema:
+            type: string
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/StaffCar"
+          description: OK
+        default:
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problem"
+          description: Error
+      security:
+        - bearer: []
+      summary: Take off a paper that isn't verified yet
+      tags:
+        - Staff · Cars
+  /api/v1/staff/cars/{id}/documents/{docId}/verify:
+    post:
+      description: Requires permission `cars.manage`.
+      operationId: staffVerifyCarDocument
+      parameters:
+        - in: path
+          name: id
+          required: true
+          schema:
+            type: string
+        - in: path
+          name: docId
+          required: true
+          schema:
+            type: string
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/StaffCar"
+          description: OK
+        default:
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problem"
+          description: Error
+      security:
+        - bearer: []
+      summary: Record that the paper was checked (not by the person who uploaded it)
+      tags:
+        - Staff · Cars
+  /api/v1/staff/cars/{id}/inspections:
+    post:
+      description: Requires permission `cars.manage`.
+      operationId: staffInspectCar
+      parameters:
+        - in: path
+          name: id
+          required: true
+          schema:
+            type: string
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/StaffInspectCarRequest"
+        required: true
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/StaffCar"
+          description: OK
+        default:
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problem"
+          description: Error
+      security:
+        - bearer: []
+      summary: Record an inspection of every area (a fail takes a live car off sale)
+      tags:
+        - Staff · Cars
+  /api/v1/staff/cars/{id}/photos:
+    post:
+      description: Requires permission `cars.manage`.
+      operationId: staffAddCarPhoto
+      parameters:
+        - in: path
+          name: id
+          required: true
+          schema:
+            type: string
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/StaffAddCarPhotoRequest"
+        required: true
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/StaffCar"
+          description: OK
+        default:
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problem"
+          description: Error
+      security:
+        - bearer: []
+      summary: Attach an uploaded photo (purpose car_image)
+      tags:
+        - Staff · Cars
+  /api/v1/staff/cars/{id}/photos/{photoId}:
+    delete:
+      description: Requires permission `cars.manage`.
+      operationId: staffRemoveCarPhoto
+      parameters:
+        - in: path
+          name: id
+          required: true
+          schema:
+            type: string
+        - in: path
+          name: photoId
+          required: true
+          schema:
+            type: string
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/StaffCar"
+          description: OK
+        default:
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problem"
+          description: Error
+      security:
+        - bearer: []
+      summary: Take a photo off
+      tags:
+        - Staff · Cars
+  /api/v1/staff/cars/{id}/status:
+    post:
+      description: Requires permission `cars.manage`.
+      operationId: staffCarStatus
+      parameters:
+        - in: path
+          name: id
+          required: true
+          schema:
+            type: string
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/StaffCarStatusRequest"
+        required: true
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/StaffCar"
+          description: OK
+        default:
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problem"
+          description: Error
+      security:
+        - bearer: []
+      summary: Publish, reserve, release, sell or withdraw
+      tags:
+        - Staff · Cars
   /api/v1/staff/catalog/categories:
     post:
       description: Requires permission `catalog.edit`.
@@ -24003,6 +26193,93 @@ paths:
       summary: Add a location
       tags:
         - Staff · Inventory
+  /api/v1/staff/it/flags:
+    get:
+      description: Requires permission `it.flags`.
+      operationId: itFlags
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                items:
+                  $ref: "#/components/schemas/Flag"
+                type:
+                  - array
+                  - "null"
+          description: OK
+        default:
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problem"
+          description: Error
+      security:
+        - bearer: []
+      summary: Feature flags
+      tags:
+        - Staff · IT
+  /api/v1/staff/it/flags/{key}:
+    put:
+      description: Requires permission `it.flags`.
+      operationId: itSetFlag
+      parameters:
+        - in: path
+          name: key
+          required: true
+          schema:
+            maxLength: 100
+            type: string
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/ItSetFlagRequest"
+        required: true
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                items:
+                  $ref: "#/components/schemas/Flag"
+                type:
+                  - array
+                  - "null"
+          description: OK
+        default:
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problem"
+          description: Error
+      security:
+        - bearer: []
+      summary: Switch a feature flag on or off (audited)
+      tags:
+        - Staff · IT
+  /api/v1/staff/it/health:
+    get:
+      description: Requires permission `it.flags`.
+      operationId: itHealth
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Health"
+          description: OK
+        default:
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problem"
+          description: Error
+      security:
+        - bearer: []
+      summary: Database, outbox, jobs, recommender and which integrations are configured (no secrets)
+      tags:
+        - Staff · IT
   /api/v1/staff/marketing/campaigns:
     get:
       description: Requires permission `marketing.view`.
@@ -25602,6 +27879,50 @@ paths:
       summary: Find products to order by SKU (prefix) or product name
       tags:
         - Staff · Purchasing
+  /api/v1/staff/recommendations/pull:
+    post:
+      description: Requires permission `recs.manage`.
+      operationId: recsPull
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/RunResult"
+          description: OK
+        default:
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problem"
+          description: Error
+      security:
+        - bearer: []
+      summary: Pull the latest results from the recommender now
+      tags:
+        - Staff · Recommendations
+  /api/v1/staff/recommendations/status:
+    get:
+      description: Requires permission `recs.manage`.
+      operationId: recsStatus
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Status"
+          description: OK
+        default:
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problem"
+          description: Error
+      security:
+        - bearer: []
+      summary: Recommender connection, the result set in use and recent pulls
+      tags:
+        - Staff · Recommendations
   /api/v1/staff/returns:
     get:
       description: Requires permission `returns.manage`.

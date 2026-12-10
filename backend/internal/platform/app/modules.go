@@ -4,12 +4,15 @@ import (
 	"context"
 
 	"github.com/dprince-03/techshop/backend/internal/modules/aftersales"
+	"github.com/dprince-03/techshop/backend/internal/modules/analytics"
 	"github.com/dprince-03/techshop/backend/internal/modules/b2b"
+	"github.com/dprince-03/techshop/backend/internal/modules/cars"
 	"github.com/dprince-03/techshop/backend/internal/modules/catalog"
 	"github.com/dprince-03/techshop/backend/internal/modules/content"
 	"github.com/dprince-03/techshop/backend/internal/modules/files"
 	"github.com/dprince-03/techshop/backend/internal/modules/identity"
 	"github.com/dprince-03/techshop/backend/internal/modules/inventory"
+	"github.com/dprince-03/techshop/backend/internal/modules/ittools"
 	"github.com/dprince-03/techshop/backend/internal/modules/ledger"
 	"github.com/dprince-03/techshop/backend/internal/modules/logistics"
 	"github.com/dprince-03/techshop/backend/internal/modules/marketing"
@@ -18,6 +21,7 @@ import (
 	"github.com/dprince-03/techshop/backend/internal/modules/payouts"
 	"github.com/dprince-03/techshop/backend/internal/modules/pos"
 	"github.com/dprince-03/techshop/backend/internal/modules/purchasing"
+	"github.com/dprince-03/techshop/backend/internal/modules/recommendations"
 	"github.com/dprince-03/techshop/backend/internal/modules/reviews"
 	"github.com/dprince-03/techshop/backend/internal/modules/risk"
 	"github.com/dprince-03/techshop/backend/internal/modules/sales"
@@ -71,5 +75,8 @@ func buildModules(d *kit.Deps) []kit.Module {
 	sel := sellers.New(d, pay, n, cat, sl, wh, po, rv)     // payments: bank name enquiries; catalog: listing rules; wms: drop-off labels
 	as := aftersales.New(d, pay, inv, rk, n, led, lg, sel) // refunds through payments, restock through inventory, checks through risk
 	Mods = Registry{Notify: n, Identity: id, Catalog: cat, Inventory: inv, Ledger: led, Marketing: mk, Sales: sl, Payments: pay, Logistics: lg, WMS: wh, Sellers: sel, Returns: as, Risk: rk}
-	return []kit.Module{n, id, files.New(d), cat, inv, content.New(d), tracking.New(d), led, mk, sl, pay, lg, wh, rv, po, sel, as, rk, support.New(d, n, sel), b2b.New(d, n, sl, led, pay), purchasing.New(d, inv, rk), pos.New(d, sl, led, n)}
+	recs := recommendations.New(d)
+	it := ittools.New(d, recs)
+	recs.UseFlags(it.Enabled) // live scoring is switched by feature flag recs.live_service
+	return []kit.Module{n, id, files.New(d), cat, inv, content.New(d), tracking.New(d), led, mk, sl, pay, lg, wh, rv, po, sel, as, rk, support.New(d, n, sel), b2b.New(d, n, sl, led, pay), purchasing.New(d, inv, rk), pos.New(d, sl, led, n), cars.New(d, n), analytics.New(d), recs, it}
 }

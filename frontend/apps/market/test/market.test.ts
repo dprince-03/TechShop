@@ -10,6 +10,7 @@ import {
   API_URL,
   api,
   account,
+  customerToken,
   deliveredOrder,
   form,
   latestCode,
@@ -67,6 +68,7 @@ describe("catalogue pages", () => {
     const text = textOf(r.html);
     assert.match(text, /Shop by category/);
     assert.match(text, /Phones/);
+    assert.match(text, /Trending now/);
     assert.match(text, /₦[\d,]+/);
     assert.doesNotMatch(
       text,
@@ -98,6 +100,10 @@ describe("catalogue pages", () => {
     assert.match(text, /₦2,150,000/);
     assert.match(text, /Sold by TechShop/);
     assert.match(text, /Add to cart/);
+    // Recommendation shelf from the API (model results or Go's rules), never the product itself.
+    assert.match(text, /Similar products/);
+    const similar = r.html.slice(r.html.indexOf("related-title"));
+    assert.doesNotMatch(similar, /href="\/p\/orbit-one-15-max"/);
   });
 
   test("unknown product and category are 404", async () => {
@@ -789,5 +795,195 @@ describe("after-sales", () => {
     );
     assert.equal(sent.value.ok, true, sent.value.message);
     assert.match(sent.value.message, /TKT-\d+/);
+  });
+});
+
+describe("cars", () => {
+  const slug = () => seed().extra.carSlug;
+  const lagosDay = (days: number) =>
+    new Date(Date.now() + days * 86_400_000).toLocaleDateString("en-CA", {
+      timeZone: "Africa/Lagos",
+    });
+
+  test("listing shows live cars, filters and an empty result", async () => {
+    const b = browser();
+    const all = await b.get("/c/cars");
+    assert.equal(all.status, 200);
+    const text = textOf(all.html);
+    assert.match(text, /\d+ cars/);
+    assert.match(text, /Inspected/);
+    assert.doesNotMatch(text, /sample data/i);
+    assert.ok(all.html.includes(`/cars/${slug()}`), "seeded car is listed");
+    const none = await b.get("/c/cars?min=999999999");
+    assert.match(textOf(none.html), /No cars match/);
+    const sorted = await b.get("/c/cars?sort=price_asc&condition=foreign_used");
+    assert.equal(sorted.status, 200);
+    assert.doesNotMatch(textOf(sorted.html), /Nigerian used ·/);
+  });
+
+  test("car page shows papers, inspection and the forms; unknown car is 404", async () => {
+    const b = browser();
+    const r = await b.get(`/cars/${slug()}`);
+    assert.equal(r.status, 200);
+    const text = textOf(r.html);
+    assert.match(text, /Papers we’ve checked/);
+    assert.match(text, /Proof of ownership/);
+    assert.match(text, /Inspection report/);
+    assert.match(text, /Engine\s*:\s*Good/);
+    assert.match(text, /Book a viewing/);
+    assert.match(text, /Ask about financing/);
+    assert.equal((await b.get("/cars/no-such-car")).status, 404);
+  });
+
+  test("viewing request goes to the API and texts the customer", async () => {
+    const b = browser();
+    await b.get(`/cars/${slug()}`);
+    const phone = freshPhone();
+    const bad = await b.action<{
+      ok: boolean;
+      errors?: Record<string, string>;
+    }>("/cars/[slug]", "requestViewing", [
+      slug(),
+      {},
+      form({ name: "A", phone: "123", date: "", slot: "morning" }),
+    ]);
+    assert.equal(bad.value.ok, false);
+    assert.ok(
+      bad.value.errors?.name &&
+        bad.value.errors?.phone &&
+        bad.value.errors?.date,
+    );
+    const tooFar = await b.action<{ ok: boolean; message?: string }>(
+      "/cars/[slug]",
+      "requestViewing",
+      [
+        slug(),
+        {},
+        form({ name: "Ada Obi", phone, date: lagosDay(45), slot: "morning" }),
+      ],
+    );
+    assert.equal(tooFar.value.ok, false);
+    const ok = await b.action<{ ok: boolean; reference?: string }>(
+      "/cars/[slug]",
+      "requestViewing",
+      [
+        slug(),
+        {},
+        form({
+          name: "Ada Obi",
+          phone,
+          date: lagosDay(2),
+          slot: "afternoon",
+          notes: "Is the spare key there?",
+        }),
+      ],
+    );
+    assert.equal(ok.value.ok, true, JSON.stringify(ok.value));
+    assert.match(ok.value.reference ?? "", /^VW-/);
+    const again = await b.action<{ ok: boolean; message?: string }>(
+      "/cars/[slug]",
+      "requestViewing",
+      [
+        slug(),
+        {},
+        form({ name: "Ada Obi", phone, date: lagosDay(3), slot: "morning" }),
+      ],
+    );
+    assert.equal(again.value.ok, false, "one open request per phone and car");
+    const res = await fetch(
+      `${API_URL}/dev/messages?to=${encodeURIComponent(phone)}`,
+    );
+    assert.match(
+      JSON.stringify(await res.json()),
+      new RegExp(ok.value.reference!),
+    );
+  });
+
+  test("financing enquiry is sent; bad email is refused before the API", async () => {
+    const b = browser();
+    await b.get(`/cars/${slug()}`);
+    const bad = await b.action<{
+      ok: boolean;
+      errors?: Record<string, string>;
+    }>("/cars/[slug]", "askFinancing", [
+      slug(),
+      {},
+      form({ name: "Tunde", phone: freshPhone(), email: "nope" }),
+    ]);
+    assert.ok(bad.value.errors?.email);
+    const ok = await b.action<{ ok: boolean }>("/cars/[slug]", "askFinancing", [
+      slug(),
+      {},
+      form({
+        name: "Tunde Bello",
+        phone: freshPhone(),
+        incomeBand: "500k_1m",
+        downPayment: "5,000,000",
+        shareConsent: "on",
+      }),
+    ]);
+    assert.equal(ok.value.ok, true, JSON.stringify(ok.value));
+  });
+
+  test("home page shows live cars", async () => {
+    const text = textOf((await browser().get("/")).html);
+    assert.match(text, /Inspected cars with checked papers/);
+  });
+});
+
+describe("privacy choices and suggestions for you", () => {
+  type Saved = { ok: boolean; message?: string };
+
+  test("the banner asks once; choices are saved at the API; suggestions follow consent", async () => {
+    const b = browser();
+    const home = textOf((await b.get("/")).html);
+    assert.match(
+      home,
+      /Your privacy choices/,
+      "banner shown before any choice",
+    );
+
+    await signInWithPassword(b, "customer_b");
+    await b.get("/privacy-choices");
+    const yes = await b.action<Saved>("/privacy-choices", "saveChoices", [
+      { analytics: true, personalisation: true },
+    ]);
+    assert.equal(yes.value.ok, true, JSON.stringify(yes.value));
+    assert.equal(b.cookie("ts_privacy"), "a1p1");
+    assert.match(b.cookie("ts_anon") ?? "", /^[0-9a-f-]{36}$/);
+
+    // The API holds the record of consent for the signed-in customer.
+    const token = (await customerToken("customer_b")) as string;
+    const consents = await api.get("/api/v1/me/consents", { token });
+    const latest = (p: string) =>
+      (consents as { purpose: string; granted: boolean }[]).find(
+        (c) => c.purpose === p,
+      )?.granted;
+    assert.equal(latest("analytics"), true);
+    assert.equal(latest("personalisation"), true);
+
+    // A product view is recorded (server action used by the product page), then the home page
+    // has a personal shelf and no banner.
+    const found = await api.get("/api/v1/search", {
+      query: { limit: 1, inStock: true },
+    });
+    const product = found.items![0];
+    await b.get(`/p/${product.slug}`);
+    await b.action("/p/[slug]", "trackView", [product.id], {
+      url: `/p/${product.slug}`,
+    });
+    const after = textOf((await b.get("/")).html);
+    assert.doesNotMatch(after, /Your privacy choices/, "banner gone");
+    assert.match(after, /Picked for you/);
+    const page = textOf((await b.get("/privacy-choices")).html);
+    assert.match(page, /Suggestions for you/);
+
+    // Personalisation can't be on without shopping activity; switching off removes the shelf.
+    const no = await b.action<Saved>("/privacy-choices", "saveChoices", [
+      { analytics: false, personalisation: true },
+    ]);
+    assert.equal(no.value.ok, true);
+    assert.equal(b.cookie("ts_privacy"), "a0p0");
+    assert.doesNotMatch(textOf((await b.get("/")).html), /Picked for you/);
   });
 });

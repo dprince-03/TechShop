@@ -3,6 +3,7 @@
 It must never be pointed at the Go backend's main database. Data from Go arrives through the
 internal API; results go back through the recommender's API (a Go job pulls them).
 """
+
 import importlib.util
 import os
 
@@ -22,4 +23,6 @@ def test_only_its_own_database_driver() -> None:
 
 def test_recs_database_is_not_the_main_one() -> None:
     url = os.environ.get("RECS_DATABASE_URL", "")
-    assert "@postgres:" not in url, "RECS_DATABASE_URL must point at recs-postgres, not the main database"
+    assert "@postgres:" not in url, (
+        "RECS_DATABASE_URL must point at recs-postgres, not the main database"
+    )

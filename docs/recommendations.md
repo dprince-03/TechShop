@@ -5,9 +5,13 @@ The plan for product recommendations across the market site, wholesale site and 
 - every model we use, with pros, cons and trade-offs, and how they combine into one hybrid system;
 - how the Python recommender plugs into the Go backend without breaking the "only Go touches the database" rule;
 - tracking and privacy, fairness between TechShop's own stock and vendors;
-- evaluation, the `recommender/` project structure, project impact, cost, roadmap and risks.
+- evaluation, the `recommendation/` project structure, project impact, cost, roadmap and risks.
 
-**Status:** plan. Nothing is built yet.
+**Status (2026-12-10):** built end to end and verified against the real services.
+- **Go:** shelves with rule fallbacks, staff pins and blocks, pseudonymised exports, scheduled pull and import, `home_for_you` for consenting shoppers, vector re-ranking and live scoring behind `recs.live_service`.
+- **Market:** privacy choices (banner, page, account link), consent-gated tracking, "Picked for you".
+- **Python (`recommendation/`):** every generator (G1, G2, G4–G9), R1 and R2, gating, evaluation, result store, results API and live scoring.
+- **Not built yet:** G3 compatibility data, category and state popularity in Go, impression export (so R2 cannot train), the shared tracker for the customer app, and the remaining shelves in §5 (recently viewed, cart cross-sell, saved, search re-rank, B2B reorder, email digests).
 
 **Related docs:**
 - Data model: [`database.md`](database.md)
@@ -163,7 +167,7 @@ Margin is **never** a main feature; at most a tie-breaker, to protect trust.
 | **A. Live Python service** | Go calls FastAPI on each request | **Adopted for real-time models only** (G8, G9), behind a feature flag, 80 ms timeout, circuit breaker and Go fallback |
 | **B1. Python reads a read replica** | The batch job queries a copy of the database | **Rejected:** breaks "only Go touches the DB", needs a replica (~$15–50/month) and a second credential set, and makes personal data easy to expose |
 | **B2. File drops in object storage** | Go writes Parquet files; Python reads them; Go imports results | **Kept as the scale-up path** if HTTP exports get too big (~10M+ events per night) |
-| **B3. Go-mediated internal API** | Python pulls pseudonymised exports from Go and pushes results back to Go | **Adopted: the nightly backbone** |
+| **B3. Go-mediated internal API** | Python pulls pseudonymised exports from Go; Go pulls finished results from Python's API (owner decision 2026-10-06; this row said "pushes" until 2026-12-09) | **Adopted: the nightly backbone** |
 | **C. Go session re-ranking** | Go re-ranks candidates live using vectors from the batch | **Adopted** |
 | **E. Go SQL rules only** | No Python | **Adopted as v0 and as the permanent fallback** |
 
@@ -171,36 +175,63 @@ Margin is **never** a main feature; at most a tie-breaker, to protect trust.
 
 ### 4.2 Nightly batch (B3)
 
+Each service owns its database, and data crosses only through APIs. Python reads pseudonymised exports from Go; **Go pulls the finished results from Python** (owner decision 2026-10-06, architecture decision #29). Python never writes into Go.
+
 ```mermaid
 sequenceDiagram
   autonumber
   participant CRON as Scheduler (02:00 WAT)
   participant PY as Python recommender
-  participant GO as Go API (internal port)
-  participant DB as PostgreSQL
+  participant RDB as recs-postgres (Python's own)
+  participant GO as Go API
+  participant DB as Go's PostgreSQL
 
   CRON->>PY: run-nightly
-  PY->>GO: GET /internal/recs/export/catalogue (service token)
-  GO->>DB: COPY active products (no cars)
-  GO-->>PY: gzipped CSV
-  PY->>GO: GET /internal/recs/export/interactions?since=
-  GO->>DB: COPY events + purchases, IDs replaced by HMAC subject IDs
-  GO-->>PY: gzipped CSV (no personal data)
+  PY->>GO: POST /internal/auth/token (client credentials, scope recs.export)
+  PY->>GO: GET /internal/recs/export/catalogue (5-minute service token)
+  GO->>DB: active retail products (no cars)
+  GO-->>PY: NDJSON, ends with {"end":true}
+  PY->>GO: GET /internal/recs/export/interactions?since=&until=
+  GO->>DB: events + order lines, IDs replaced by HMAC subject and group IDs
+  GO-->>PY: NDJSON (no personal data), ends with {"end":true}
   PY->>PY: train gated generators, ranker, evaluate vs baselines
-  PY->>GO: POST /internal/recs/import (manifest + candidates + metrics)
-  GO->>DB: COPY into staging, validate (no cars, IDs exist, coverage, no regression)
-  GO->>DB: activate new model version atomically (previous kept for rollback)
-  GO-->>PY: 200 accepted / 422 rejected with reasons
+  PY->>RDB: store the finished result set under a new version id
+  loop every RECS_PULL_EVERY (default 1h)
+    GO->>PY: GET /v1/results/latest (bearer token)
+    PY-->>GO: manifest, or 204 when nothing is ready
+    opt version not imported yet
+      GO->>PY: GET /v1/results/{version}/records
+      PY-->>GO: NDJSON records
+      GO->>DB: validate, write under a new model version, switch to it in one transaction
+    end
+  end
 ```
 
-**Contract:**
-- The import carries a manifest (`model_kind`, `trained_at`, `data_cutoff`, `metrics`, `code_version`, `row_counts`) and records of type `item_neighbour`, `subject_candidate`, `item_vector`, `popularity` and `ranker_model`.
-- JSON Schemas for these live in `backend/internal/modules/recommendations/contract/`. Python's tests validate its output against them, so the formats can't drift.
+**Results contract** (implemented in `backend/internal/modules/recommendations/importer.go`):
+- `GET {RECS_API_URL}/v1/results/latest` returns `204` when nothing is ready, or a manifest: `version` (1–100 of `A–Z a–z 0–9 . _ : -`), `trainedAt`, `dataCutoff`, `codeVersion`, `metrics`, `rowCounts`.
+- `GET {RECS_API_URL}/v1/results/{version}/records` returns NDJSON, one record per line:
+  - `{"type":"item_neighbour","kind":"similar|bought_together|also_viewed","productId","neighbourProductId","score","rank"}`
+  - `{"type":"popularity","window":"7d|30d","productId","score","rank"}` (site-wide; category and state popularity come later)
+  - `{"type":"subject_candidate","subjectId","productId","score","rank"}`: personal "for you" candidates. Go maps the subject back to a user through `personalisation.rec_subjects` and keeps only people who still have personalisation consent; unknown subjects are skipped, not counted as bad rows.
+  - `{"type":"item_vector","productId","vector"}`: 8–512 finite numbers, the same length across the set. Used for session re-ranking of `home_for_you`.
+  - `ranker_model` is accepted and skipped (R2 runs in Python).
+- Both calls carry `Authorization: Bearer RECS_API_TOKEN`. Redirects are never followed, so the token only reaches the configured host.
 
-**Internal port:**
-- `INTERNAL_PORT` (e.g. 8081), never routed by nginx.
-- Bearer service token compared in constant time.
-- Go maps HMAC subject IDs back to users in SQL, so the key never leaves Go.
+**What Go checks before shoppers see anything:**
+- The manifest: version format, `trainedAt` not in the future, `dataCutoff` not after `trainedAt`.
+- Each record: products exist, are active and are catalogue products (never vehicles); no self-neighbours; rank 1–1000; finite scores; no duplicate ranks. Bad rows are dropped.
+- The whole set is **rejected** when more than 5% of rows are bad or nothing is usable. Limits: 2M records, 64 KB per line, 512 MB per set.
+- A version is imported once (unique `source_version`). Results are written under a new model version and switched to in one transaction; the previous version is kept for rollback.
+- Every pull is recorded in `personalisation.rec_import_runs` (outcome, counts, reason), and staff with `recs.manage` see it at `GET /api/v1/staff/recommendations/status` or can pull now with `POST /api/v1/staff/recommendations/pull`.
+
+**Export endpoints** (`backend/internal/modules/recommendations/exporter.go`), on the internal listener (`INTERNAL_ADDR`, never routed by nginx):
+- **Auth:** a machine client (`identity.service_clients`) gets a 5-minute token from `POST /internal/auth/token` with scope `recs.export`. Shopper and staff tokens are refused. Create the client with `go run ./cmd/serviceclient -name recommender -scopes recs.export` (prints the secret once); in development the seed creates it.
+- `GET /internal/recs/export/catalogue`: one row per live retail product (`productId`, `categoryId`, `categoryIds`, `brand`, `title`, `attributes`, `priceKobo`, `ratingAvg`, `ratingCount`, `inStock`, `sellerTypes`, `conditions`, `createdAt`).
+- `GET /internal/recs/export/interactions?since=&until=` (default 180 days, at most 400): events with analytics consent plus order lines (`subjectId`, `groupId`, `event`, `productId`, `quantity`, `occurredAt` to the minute, `stateCode`, `source` = event or order).
+- **Pseudonyms:** `subjectId` is HMAC(`RECS_PSEUDONYM_KEY`, user), present only with personalisation consent; `groupId` is an HMAC of the visit or order. The key never leaves Go; Go keeps the subject → user map in `personalisation.rec_subjects`. User IDs, names, phones and emails never appear.
+- **Format:** NDJSON, streamed. A final `{"end":true}` line is written only when the export finished without error, so a cut-off stream is detectable.
+
+**Config:** `RECS_API_URL`, `RECS_API_TOKEN` (required and strong outside development when the URL or `RECS_LIVE_URL` is set), `RECS_PSEUDONYM_KEY` (required and strong outside development), `RECS_PULL_EVERY` (1h), `RECS_STALE_AFTER` (72h), `RECS_LIVE_URL` and `RECS_LIVE_TIMEOUT` (live scoring).
 
 ### 4.3 Live serving
 
@@ -216,14 +247,16 @@ sequenceDiagram
   GO->>DB: batch candidates for this surface (rec_* tables)
   GO->>DB: last N session events (user_events)
   opt live service enabled for this bucket
-    GO->>LS: session + candidates (80 ms timeout)
-    LS-->>GO: extra candidates and scores (G8/G9)
+    GO->>LS: POST /v1/score: surface, subject, recent products, candidates (timeout)
+    LS-->>GO: scores for the candidates it knows (G9, else G7 vectors)
   end
   GO->>GO: session re-rank with item vectors (G7)
   GO->>GO: ranker scores, business rules, variety, fairness
   GO-->>C: items + requestId + strategy
   Note over GO: on timeout or error, skip the live step (fallback chain)
 ```
+
+**As built:** live scoring re-orders candidates and never adds or removes any; products it doesn't score keep their order. It runs for `home_for_you` and `pdp_similar` while the `recs.live_service` flag is on (staff IT tools; the flag check fails closed). The breaker opens after 5 failures and retries after 30 s. Responses are capped at 256 KB. Without the live service, Go re-ranks `home_for_you` itself with the imported item vectors.
 
 **Failure behaviour:**
 - **Live service slow or down:** skipped. The circuit breaker opens after repeated failures.
@@ -259,7 +292,7 @@ sequenceDiagram
 - `car_view`, `car_enquiry`, `share`
 
 **Who records what:**
-- **Clients** (web via `sendBeacon`, app via `fetch`) batch events to `POST /api/v1/events`. A shared tracker in `shared/api-client` flushes every 10 s or 20 events.
+- **Clients** batch events to `POST /api/v1/events`. As built, the market records product views, cart adds and saves from its server (BFF), only when this browser allowed analytics; the API checks consent again. The shared tracker for the customer app (`shared/api-client`, flush every 10 s or 20 events) is not built yet.
 - **The server** records purchases, carts and saves itself, inside the same transaction as the action. These are never trusted from the browser.
 
 **Identity:**
@@ -272,7 +305,7 @@ sequenceDiagram
 | Purpose | Basis | Without consent |
 |---|---|---|
 | Essential (cart, recently viewed on this device) | Contract / legitimate interest | Always on |
-| Personalisation ("For you", cross-device history) | **Consent** (banner + account toggle) | Non-personal shelves only |
+| Personalisation ("For you", cross-device history) | **Consent** (banner + account toggle; needs analytics too) | Non-personal shelves only |
 | Marketing email and push | **Consent** (`users.marketing_opt_in`) | No re-engagement messages |
 
 **Retention (proposal):**
@@ -284,7 +317,7 @@ sequenceDiagram
 - Deleting an account deletes its events, links, consents and personal candidates.
 - Python only ever sees pseudonymised IDs.
 - Search text is scrubbed of phone numbers and emails before storage.
-- Banner wording needs legal review.
+- Banner wording needs legal review. As built (market): "Allow" and "Essential only" are equally prominent; `/privacy-choices` has separate switches for shopping activity (analytics) and suggestions (personalisation). Each choice is recorded at the API per purpose with policy version `draft-2026-12` until the notice is final.
 
 ---
 
@@ -333,13 +366,13 @@ The policy combines all three options, each configurable by the owner through `f
 
 ## 9. The `recommender/` project
 
+As built the folder is `recommendation/`; installs use a venv and pip (`make recs-install`), not uv; the Dockerfile is `infra/docker/recommendation.Dockerfile`. Added beyond this plan: `io/store.py` (result sets in recs-postgres, or files in development) and `sample.py` (synthetic data).
+
 ```text
-recommender/                          # 3rd independent root (like frontend/, mobile/)
-├── pyproject.toml                    # Python 3.13; deps; ruff, mypy, pytest config
-├── uv.lock                           # pinned dependencies (uv)
+recommendation/                       # 3rd independent root (like frontend/, mobile/)
+├── pyproject.toml                    # Python 3.13+; deps; ruff, mypy, pytest config
 ├── README.md
-├── Dockerfile                        # python:3.13-slim, non-root, CPU only (batch + serving images)
-├── .env.example                      # TECHSHOP_INTERNAL_URL, RECS_SERVICE_TOKEN, ARTIFACT_DIR — never DATABASE_URL
+├── .env.example                      # TECHSHOP_INTERNAL_URL, RECS_CLIENT_ID/SECRET, RECS_API_TOKEN, RECS_DATABASE_URL (its own) — never DATABASE_URL
 ├── configs/
 │   ├── surfaces.yaml                 # candidate sources + fallback chain per shelf
 │   ├── gates.yaml                    # data thresholds per generator
@@ -403,6 +436,9 @@ recommender/                          # 3rd independent root (like frontend/, mo
 
 ## 10. Project impact
 
+> **As built (2026-12-10):** the root is `recommendation/` (venv and pip via `make recs-install`, not uv). The `CLAUDE.md` rule was adopted in its own words. Export auth is a machine client with scope `recs.export` (not `RECS_SERVICE_TOKEN`), and results are pulled by Go (no import endpoint). CI has the `recommender` job and `make check` runs `recs-check`. There is no CD workflow for it yet.
+
+
 | Area | Change |
 |---|---|
 | **New root** | `recommender/` (Python, `uv`), a third independent install root |
@@ -436,6 +472,14 @@ The team needs one engineer comfortable with Go, SQL and Python data tools. No f
 | **v1: nightly hybrid** | v0 + 4–8 weeks of events | `recommender/` root, internal export/import, `rec_*` tables, G2/G4 in Python, G5/G6 when gated, R1 blender, evaluation and gates, staff dashboard | Beats baselines offline; A/B ≥ v0 with guardrails holding |
 | **v2: session + ranker** | v1 stable, enough sessions and click logs | G7 vectors, Go session re-ranking, R2 LightGBM ranker, personal search boost, re-engagement digests | A/B lift on "For you" and search |
 | **v3: live models** | Data thresholds for G8/G9 | FastAPI live service, G8 two-tower, G9 SASRec, flag rollout by bucket | Offline gain ≥ 10% NDCG and online lift, within the latency budget |
+
+**Progress (2026-12-10).** The code for all four phases exists. The data gates decide what actually runs: until real traffic passes each threshold, only G1 and G2 ship. Built so far:
+- the v0 shelves `trending`, `pdp_similar`, `pdp_bundle` and `home_for_you`, the consent banner and market tracking;
+- all of v1, except the staff click-through dashboard;
+- from v2: G7 vectors, Go session re-ranking, and R2 code (it waits for impression exports);
+- from v3: the live service, G8 and G9 (rollout is one flag, not per bucket yet).
+
+Still to build: G3 compatibility data, the other v0 shelves, similar cars and B2B reorder in this module, personal search boost, digests, A/B bucketing, and the customer-app tracker.
 
 **Success metrics:**
 - recommendation click-through; add-to-cart from recommendations;

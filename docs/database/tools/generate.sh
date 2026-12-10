@@ -43,11 +43,11 @@ done
 echo "→ Constraint tests"
 psql_q < "$HERE/constraint-tests.sql" 2>&1 | grep -cE "PASS" | xargs -I{} echo "  {} tests passed"
 
-echo "→ Coverage checks"
+echo "→ Coverage checks (domain schemas; the river job-queue library's tables are exempt)"
 psql_q -At <<'SQL'
 create temp view app_tables as
   select c.oid, n.nspname, c.relname from pg_class c join pg_namespace n on n.oid = c.relnamespace
-  where n.nspname not in ('public', 'information_schema') and n.nspname not like 'pg\_%'
+  where n.nspname not in ('public', 'information_schema', 'river') and n.nspname not like 'pg\_%'
     and c.relkind in ('r', 'p') and not c.relispartition;
 do $$
 declare n int;

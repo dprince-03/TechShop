@@ -11,8 +11,10 @@ import {
   SectionHeader,
 } from "@techshop/ui/components";
 
-import { getCategories, listProducts } from "@/features/catalogue/api";
-import { artFor, conditionLabel, toCard } from "@/features/catalogue/mappers";
+import { getCategories } from "@/features/catalogue/api";
+import { artFor, conditionLabel } from "@/features/catalogue/mappers";
+import { shelf } from "@/features/recommendations/api";
+import { TrackView } from "@/features/privacy/TrackView";
 import { savedProductIds } from "@/features/saved/server";
 
 import { BuyBox } from "./components/BuyBox";
@@ -54,23 +56,11 @@ export async function ProductDetail({
   const best = offers.find((o) => o.buyBox) ?? offers[0];
   const { parent, sub } = await placeInTree(product.category.Slug);
   const art = artFor(parent?.slug);
-  const [saved, related] = await Promise.all([
+  const [saved, similar, bundle] = await Promise.all([
     savedProductIds(),
-    parent
-      ? listProducts({
-          category: parent.slug,
-          brands: [],
-          conditions: [],
-          inStock: true,
-          sort: "best_selling",
-          limit: 9,
-        }).catch(() => null)
-      : Promise.resolve(null),
+    shelf("pdp_similar", { product: product.slug, art: parent?.slug }),
+    shelf("pdp_bundle", { product: product.slug, limit: 4, art: parent?.slug }),
   ]);
-  const relatedCards = (related?.items ?? [])
-    .filter((p) => p.id !== product.id)
-    .slice(0, 8)
-    .map((p) => toCard(p, parent?.slug));
   const specs = (product.attributes ?? [])
     .map((a) => ({ label: a.label, value: attributeValue(a) }))
     .filter((s): s is { label: string; value: string } => Boolean(s.value));
@@ -78,6 +68,7 @@ export async function ProductDetail({
 
   return (
     <main id="main" className={styles.page}>
+      <TrackView productId={product.id} />
       <div className="container container--wide stack stack--lg">
         <Breadcrumbs
           items={[
@@ -327,18 +318,39 @@ export async function ProductDetail({
 
         <ReviewsSection slug={product.slug} verifiedOnly={verifiedReviews} />
 
-        {relatedCards.length && parent ? (
+        {bundle.length ? (
+          <section aria-labelledby="bundle-title">
+            <SectionHeader
+              id="bundle-title"
+              title="Often bought together"
+              description="Bought in the same orders as this product."
+            />
+            <ul role="list" className="scroller">
+              {bundle.map((p) => (
+                <li key={p.id}>
+                  <ProductCard product={p} href={`/p/${p.slug}`} />
+                </li>
+              ))}
+            </ul>
+          </section>
+        ) : null}
+
+        {similar.length ? (
           <section aria-labelledby="related-title">
             <SectionHeader
               id="related-title"
-              title={`More ${parent.name.toLowerCase()}`}
-              action={{
-                label: `Shop all ${parent.name.toLowerCase()}`,
-                href: `/c/${parent.slug}`,
-              }}
+              title="Similar products"
+              action={
+                parent
+                  ? {
+                      label: `Shop all ${parent.name.toLowerCase()}`,
+                      href: `/c/${parent.slug}`,
+                    }
+                  : undefined
+              }
             />
             <ul role="list" className="scroller">
-              {relatedCards.map((p) => (
+              {similar.map((p) => (
                 <li key={p.id}>
                   <ProductCard product={p} href={`/p/${p.slug}`} />
                 </li>

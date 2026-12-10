@@ -1,0 +1,11 @@
+# Only pyproject, README, src and configs are copied; keep everything else out of the context.
+.venv
+.env
+.env.*
+artifacts
+notebooks
+tests
+**/__pycache__
+.mypy_cache
+.pytest_cache
+.ruff_cache

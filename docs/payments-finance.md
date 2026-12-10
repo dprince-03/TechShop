@@ -9,7 +9,9 @@ The plan for taking money, keeping the books and paying it out:
 
 It builds on [`backend.md`](backend.md) §3.1 and the money flow and journal templates in [`database/flows.md`](database/flows.md).
 
-**Status:** plan. Nothing is built. The payments, ledger, refunds, payouts, invoices and credit tables exist in [`database/schema.sql`](database/schema.sql). Earlier proposed changes are in [`schema-changes.md`](schema-changes.md) §2 (#38–#48); new ones are in §6.
+**Status (2026-12-10):** partly built. In outline, payments with the Paystack, Monnify and OPay adapters (`payments`), the ledger (`ledger`), seller payouts (M4, `payouts`), and B2B credit, invoices and receipts (M6, `b2b`) are built. What each slice built, and what it left out, is in [`log.md`](log.md); this document is still the plan, so parts of it are not built yet. The tables named next are from the original schema; the current list is [`database/SCHEMA.md`](database/SCHEMA.md).
+
+**Original status (plan stage):** The payments, ledger, refunds, payouts, invoices and credit tables exist in [`database/schema.sql`](database/schema.sql). Earlier proposed changes are in [`schema-changes.md`](schema-changes.md) §2 (#38–#48); new ones are in §6.
 
 **Interactive mockup and simulation:** [`mockups/payments-finance.html`](mockups/payments-finance.html).
 

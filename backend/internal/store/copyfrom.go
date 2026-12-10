@@ -58,3 +58,148 @@ func (r iteratorForPersonalisationInsertEvent) Err() error {
 func (q *Queries) PersonalisationInsertEvent(ctx context.Context, arg []PersonalisationInsertEventParams) (int64, error) {
 	return q.db.CopyFrom(ctx, []string{"personalisation", "user_events"}, []string{"occurred_at", "anonymous_id", "user_id", "session_id", "event_type", "app", "surface", "product_id", "listing_id", "category_id", "query_norm", "results_count", "position", "rec_request_id", "strategy", "state_code", "device_class", "properties"}, &iteratorForPersonalisationInsertEvent{rows: arg})
 }
+
+// iteratorForRecsCopyItemVectors implements pgx.CopyFromSource.
+type iteratorForRecsCopyItemVectors struct {
+	rows                 []RecsCopyItemVectorsParams
+	skippedFirstNextCall bool
+}
+
+func (r *iteratorForRecsCopyItemVectors) Next() bool {
+	if len(r.rows) == 0 {
+		return false
+	}
+	if !r.skippedFirstNextCall {
+		r.skippedFirstNextCall = true
+		return true
+	}
+	r.rows = r.rows[1:]
+	return len(r.rows) > 0
+}
+
+func (r iteratorForRecsCopyItemVectors) Values() ([]interface{}, error) {
+	return []interface{}{
+		r.rows[0].ModelVersionID,
+		r.rows[0].ProductID,
+		r.rows[0].Vector,
+	}, nil
+}
+
+func (r iteratorForRecsCopyItemVectors) Err() error {
+	return nil
+}
+
+func (q *Queries) RecsCopyItemVectors(ctx context.Context, arg []RecsCopyItemVectorsParams) (int64, error) {
+	return q.db.CopyFrom(ctx, []string{"personalisation", "rec_item_vectors"}, []string{"model_version_id", "product_id", "vector"}, &iteratorForRecsCopyItemVectors{rows: arg})
+}
+
+// iteratorForRecsCopyNeighbours implements pgx.CopyFromSource.
+type iteratorForRecsCopyNeighbours struct {
+	rows                 []RecsCopyNeighboursParams
+	skippedFirstNextCall bool
+}
+
+func (r *iteratorForRecsCopyNeighbours) Next() bool {
+	if len(r.rows) == 0 {
+		return false
+	}
+	if !r.skippedFirstNextCall {
+		r.skippedFirstNextCall = true
+		return true
+	}
+	r.rows = r.rows[1:]
+	return len(r.rows) > 0
+}
+
+func (r iteratorForRecsCopyNeighbours) Values() ([]interface{}, error) {
+	return []interface{}{
+		r.rows[0].ModelVersionID,
+		r.rows[0].Kind,
+		r.rows[0].ProductID,
+		r.rows[0].NeighbourProductID,
+		r.rows[0].Score,
+		r.rows[0].Rank,
+	}, nil
+}
+
+func (r iteratorForRecsCopyNeighbours) Err() error {
+	return nil
+}
+
+func (q *Queries) RecsCopyNeighbours(ctx context.Context, arg []RecsCopyNeighboursParams) (int64, error) {
+	return q.db.CopyFrom(ctx, []string{"personalisation", "rec_item_neighbours"}, []string{"model_version_id", "kind", "product_id", "neighbour_product_id", "score", "rank"}, &iteratorForRecsCopyNeighbours{rows: arg})
+}
+
+// iteratorForRecsCopyPopularity implements pgx.CopyFromSource.
+type iteratorForRecsCopyPopularity struct {
+	rows                 []RecsCopyPopularityParams
+	skippedFirstNextCall bool
+}
+
+func (r *iteratorForRecsCopyPopularity) Next() bool {
+	if len(r.rows) == 0 {
+		return false
+	}
+	if !r.skippedFirstNextCall {
+		r.skippedFirstNextCall = true
+		return true
+	}
+	r.rows = r.rows[1:]
+	return len(r.rows) > 0
+}
+
+func (r iteratorForRecsCopyPopularity) Values() ([]interface{}, error) {
+	return []interface{}{
+		r.rows[0].ComputedAt,
+		r.rows[0].PopularityWindow,
+		r.rows[0].CategoryID,
+		r.rows[0].StateCode,
+		r.rows[0].ProductID,
+		r.rows[0].Score,
+		r.rows[0].Rank,
+	}, nil
+}
+
+func (r iteratorForRecsCopyPopularity) Err() error {
+	return nil
+}
+
+func (q *Queries) RecsCopyPopularity(ctx context.Context, arg []RecsCopyPopularityParams) (int64, error) {
+	return q.db.CopyFrom(ctx, []string{"personalisation", "rec_popularity"}, []string{"computed_at", "window", "category_id", "state_code", "product_id", "score", "rank"}, &iteratorForRecsCopyPopularity{rows: arg})
+}
+
+// iteratorForRecsCopySubjectCandidates implements pgx.CopyFromSource.
+type iteratorForRecsCopySubjectCandidates struct {
+	rows                 []RecsCopySubjectCandidatesParams
+	skippedFirstNextCall bool
+}
+
+func (r *iteratorForRecsCopySubjectCandidates) Next() bool {
+	if len(r.rows) == 0 {
+		return false
+	}
+	if !r.skippedFirstNextCall {
+		r.skippedFirstNextCall = true
+		return true
+	}
+	r.rows = r.rows[1:]
+	return len(r.rows) > 0
+}
+
+func (r iteratorForRecsCopySubjectCandidates) Values() ([]interface{}, error) {
+	return []interface{}{
+		r.rows[0].ModelVersionID,
+		r.rows[0].UserID,
+		r.rows[0].ProductID,
+		r.rows[0].Score,
+		r.rows[0].Rank,
+	}, nil
+}
+
+func (r iteratorForRecsCopySubjectCandidates) Err() error {
+	return nil
+}
+
+func (q *Queries) RecsCopySubjectCandidates(ctx context.Context, arg []RecsCopySubjectCandidatesParams) (int64, error) {
+	return q.db.CopyFrom(ctx, []string{"personalisation", "rec_subject_candidates"}, []string{"model_version_id", "user_id", "product_id", "score", "rank"}, &iteratorForRecsCopySubjectCandidates{rows: arg})
+}

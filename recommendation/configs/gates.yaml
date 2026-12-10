@@ -1,10 +1,15 @@
-# Data thresholds per generator; a generator also has to beat the popularity baseline offline.
-popularity:   {min_events: 0}
-content:      {min_products: 50}
-cooccurrence: {min_orders: 2000}
+# Data thresholds per generator (docs/recommendations.md §3.1). A generator that passes its data
+# gate must still beat its baseline offline; "day_one" generators (no behaviour needed) may ship
+# before there is enough test data to compare them.
+popularity:   {day_one: true}
+content:      {day_one: true, min_products: 50}
+bought_together: {min_orders: 2000}      # G4 over orders
+also_viewed:     {min_sessions: 20000}   # G4 over visits
 als:          {min_users: 5000, min_interactions: 50000}
 bpr:          {min_users: 5000, min_interactions: 50000}
 item2vec:     {min_sessions: 20000}
 two_tower:    {min_users: 50000, min_interactions: 500000}
 sequence:     {min_sessions: 100000}
 ranker:       {min_labelled_impressions: 200000}
+# Offline comparison: the primary metric and how much a model must beat the baseline by.
+evaluation:   {metric: ndcg, k: 8, min_gain: 0.0, min_cases: 20}

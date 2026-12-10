@@ -360,6 +360,8 @@ type CarsCarDocument struct {
 	FileID       uuid.UUID  `json:"fileId"`
 	VerifiedBy   *uuid.UUID `json:"verifiedBy"`
 	VerifiedAt   *time.Time `json:"verifiedAt"`
+	UploadedBy   *uuid.UUID `json:"uploadedBy"`
+	CreatedAt    time.Time  `json:"createdAt"`
 }
 
 // [cars] Photos of a car listing.
@@ -385,28 +387,32 @@ type CarsCarInspection struct {
 
 // [cars] Cars for sale (separate from products): book a viewing, inspect, then pay. Never add-to-cart.
 type CarsCarListing struct {
-	ID           uuid.UUID `json:"id"`
-	Reference    string    `json:"reference"`
-	Slug         string    `json:"slug"`
-	SellerID     uuid.UUID `json:"sellerId"`
-	Make         string    `json:"make"`
-	Model        string    `json:"model"`
-	Year         int16     `json:"year"`
-	Trim         *string   `json:"trim"`
-	BodyType     *string   `json:"bodyType"`
-	Transmission string    `json:"transmission"`
-	FuelType     *string   `json:"fuelType"`
-	MileageKm    int32     `json:"mileageKm"`
-	Condition    string    `json:"condition"`
-	Vin          *string   `json:"vin"`
-	Colour       *string   `json:"colour"`
-	StateCode    string    `json:"stateCode"`
-	City         string    `json:"city"`
-	PriceKobo    int64     `json:"priceKobo"`
-	Currency     string    `json:"currency"`
-	Status       string    `json:"status"`
-	CreatedAt    time.Time `json:"createdAt"`
-	UpdatedAt    time.Time `json:"updatedAt"`
+	ID           uuid.UUID  `json:"id"`
+	Reference    string     `json:"reference"`
+	Slug         string     `json:"slug"`
+	SellerID     uuid.UUID  `json:"sellerId"`
+	Make         string     `json:"make"`
+	Model        string     `json:"model"`
+	Year         int16      `json:"year"`
+	Trim         *string    `json:"trim"`
+	BodyType     *string    `json:"bodyType"`
+	Transmission string     `json:"transmission"`
+	FuelType     *string    `json:"fuelType"`
+	MileageKm    int32      `json:"mileageKm"`
+	Condition    string     `json:"condition"`
+	Vin          *string    `json:"vin"`
+	Colour       *string    `json:"colour"`
+	StateCode    string     `json:"stateCode"`
+	City         string     `json:"city"`
+	PriceKobo    int64      `json:"priceKobo"`
+	Currency     string     `json:"currency"`
+	Status       string     `json:"status"`
+	CreatedAt    time.Time  `json:"createdAt"`
+	UpdatedAt    time.Time  `json:"updatedAt"`
+	Description  *string    `json:"description"`
+	ListedBy     *uuid.UUID `json:"listedBy"`
+	PublishedAt  *time.Time `json:"publishedAt"`
+	SoldAt       *time.Time `json:"soldAt"`
 }
 
 // [cars] Car financing enquiries, referred to finance partners.
@@ -422,6 +428,9 @@ type CarsFinancingEnquiry struct {
 	Status            string     `json:"status"`
 	CreatedAt         time.Time  `json:"createdAt"`
 	UpdatedAt         time.Time  `json:"updatedAt"`
+	ShareConsent      bool       `json:"shareConsent"`
+	HandledBy         *uuid.UUID `json:"handledBy"`
+	StaffNote         *string    `json:"staffNote"`
 }
 
 // [cars] Requests to see a car (the Book a viewing form).
@@ -437,6 +446,9 @@ type CarsViewingBooking struct {
 	Status         string     `json:"status"`
 	CreatedAt      time.Time  `json:"createdAt"`
 	UpdatedAt      time.Time  `json:"updatedAt"`
+	Reference      string     `json:"reference"`
+	HandledBy      *uuid.UUID `json:"handledBy"`
+	StaffNote      *string    `json:"staffNote"`
 }
 
 // [catalog] Spec fields per category (RAM, storage, GPU…): drive spec tables, filters and variant axes.
@@ -1996,6 +2008,18 @@ type PersonalisationIdentityLink struct {
 	LinkedAt    time.Time `json:"linkedAt"`
 }
 
+// [personalisation] One row per pull from the recommender: outcome, counts and the reason for a rejection or failure (no personal data).
+type PersonalisationRecImportRun struct {
+	ID            uuid.UUID  `json:"id"`
+	StartedAt     time.Time  `json:"startedAt"`
+	FinishedAt    *time.Time `json:"finishedAt"`
+	Status        string     `json:"status"`
+	SourceVersion *string    `json:"sourceVersion"`
+	RowsImported  int32      `json:"rowsImported"`
+	RowsDropped   int32      `json:"rowsDropped"`
+	Detail        *string    `json:"detail"`
+}
+
 // [personalisation] Similar, bought-together and also-viewed products per product.
 type PersonalisationRecItemNeighbour struct {
 	ModelVersionID     uuid.UUID `json:"modelVersionId"`
@@ -2015,16 +2039,17 @@ type PersonalisationRecItemVector struct {
 
 // [personalisation] Imported model versions; one active at a time, the previous kept for one-click rollback.
 type PersonalisationRecModelVersion struct {
-	ID          uuid.UUID       `json:"id"`
-	ModelKind   string          `json:"modelKind"`
-	Status      string          `json:"status"`
-	TrainedAt   time.Time       `json:"trainedAt"`
-	DataCutoff  time.Time       `json:"dataCutoff"`
-	CodeVersion string          `json:"codeVersion"`
-	Metrics     json.RawMessage `json:"metrics"`
-	RowCounts   json.RawMessage `json:"rowCounts"`
-	ActivatedAt *time.Time      `json:"activatedAt"`
-	CreatedAt   time.Time       `json:"createdAt"`
+	ID            uuid.UUID       `json:"id"`
+	ModelKind     string          `json:"modelKind"`
+	Status        string          `json:"status"`
+	TrainedAt     time.Time       `json:"trainedAt"`
+	DataCutoff    time.Time       `json:"dataCutoff"`
+	CodeVersion   string          `json:"codeVersion"`
+	Metrics       json.RawMessage `json:"metrics"`
+	RowCounts     json.RawMessage `json:"rowCounts"`
+	ActivatedAt   *time.Time      `json:"activatedAt"`
+	CreatedAt     time.Time       `json:"createdAt"`
+	SourceVersion *string         `json:"sourceVersion"`
 }
 
 // [personalisation] Staff merchandising pins and blocks per shelf (audited, time-boxed).
@@ -2088,6 +2113,13 @@ type PersonalisationRecStagingSubjectCandidate struct {
 	ProductID      uuid.UUID `json:"productId"`
 	Score          float32   `json:"score"`
 	Rank           int16     `json:"rank"`
+}
+
+// [personalisation] Pseudonymous subject id sent to the recommender for each consented user, and the user it stands for. Only Go reads it.
+type PersonalisationRecSubject struct {
+	SubjectID string    `json:"subjectId"`
+	UserID    uuid.UUID `json:"userId"`
+	CreatedAt time.Time `json:"createdAt"`
 }
 
 // [personalisation] "For you" candidates per consented user.

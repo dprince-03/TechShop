@@ -141,7 +141,7 @@ sequenceDiagram
 | NDPA retention (anonymise deleted users; purge old locations and events) | daily |
 | Expo push receipts | every 15 min |
 | Invoice PDF render | on `invoice.issued` |
-| Recommendation exports | nightly (see [`recommendations.md`](recommendations.md)) |
+| Recommendation results pull (from the Python recommender's API; the recommender pulls exports itself) | every `RECS_PULL_EVERY`, default 1h (see [`recommendations.md`](recommendations.md)) |
 
 ---
 
@@ -297,7 +297,7 @@ Route groups (all under `/api/v1`):
 | **POS** | Staff terminals, shifts (open, close), sales | POS sales are orders with `channel=pos`; cash variance flagged |
 | **Files** | `/files/uploads` (presigned), `/files/{id}/complete`, `/files/{id}/url` | Allowed type, size and visibility depend on purpose; MIME sniffed; EXIF stripped from images; private downloads expire after 5 min and KYC downloads are audited |
 | **Notifications** | `/me/notifications[/stream]`, push tokens, preferences | Termii SMS, email (SMTP locally, then SES/Postmark/ZeptoMail), Expo push; marketing only with consent |
-| **Tracking & recommendations** | `/events`, `/recommendations`; internal export/import | See [`recommendations.md`](recommendations.md) |
+| **Tracking & recommendations** | `/events`, `/consents`, `/recommendations`; internal `/internal/recs/export/*` (scope `recs.export`); staff status and pull-now | Python recommender's results API (pulled), optional live scoring. See [`recommendations.md`](recommendations.md) |
 | **Analytics** | `/staff/analytics/*` | Materialized views refreshed every 15 min |
 | **Platform** | `/app-config`, staff feature flags, job and outbox views | Audited |
 
@@ -339,6 +339,8 @@ Signature schemes are confirmed against each provider's current documentation du
 ### 4.1 Migrations (revised order)
 
 This revises [`database.md`](database.md) §9. Platform tables come first; marketing and content come earlier.
+
+> **Superseded in practice.** This was the plan. The schema was instead created up front in `00001`–`00022`, with later changes in `00023` onward; the real list is [`database/MIGRATIONS.md`](database/MIGRATIONS.md). The milestone order below still describes when each area's code was built.
 
 | # | Migration | Milestone |
 |---|---|---|

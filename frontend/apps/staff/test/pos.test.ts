@@ -41,7 +41,7 @@ describe("staff POS", { skip: !x().posTill1Id && "seed has no tills" }, () => {
     assert.ok(till.html.includes("Complete sale"));
 
     const phone = await cashier.action<Lookup>("/pos", "lookup", [
-      x().posImei1,
+      x().posImei4,
     ]);
     assert.equal(phone.value.ok, true, JSON.stringify(phone.value));
     const unknown = await cashier.action<Lookup>("/pos", "lookup", [
@@ -52,7 +52,7 @@ describe("staff POS", { skip: !x().posTill1Id && "seed has no tills" }, () => {
     const short = await cashier.action<Sale>("/pos", "completeSale", [
       {
         key: randomUUID(),
-        lines: [{ listingId: x().posSerialListingId, units: [x().posImei1] }],
+        lines: [{ listingId: x().posSerialListingId, units: [x().posImei4] }],
         tender: "cash",
         tenderedKobo: 100,
       },
@@ -62,7 +62,7 @@ describe("staff POS", { skip: !x().posTill1Id && "seed has no tills" }, () => {
       {
         key: randomUUID(),
         lines: [
-          { listingId: x().posSerialListingId, units: [x().posImei1] },
+          { listingId: x().posSerialListingId, units: [x().posImei4] },
           { listingId: x().posPlainListingId, quantity: 1 },
         ],
         tender: "cash",
@@ -74,7 +74,7 @@ describe("staff POS", { skip: !x().posTill1Id && "seed has no tills" }, () => {
     const number = (sale.value as { number: string }).number;
     const receipt = await cashier.get(`/pos/receipts/${number}`);
     assert.equal(receipt.status, 200);
-    assert.ok(receipt.html.includes(x().posImei1), "IMEI on the receipt");
+    assert.ok(receipt.html.includes(x().posImei4), "IMEI on the receipt");
     assert.ok(receipt.html.includes("Change"));
 
     const manager = await signIn("store_manager", "/pos/shifts");

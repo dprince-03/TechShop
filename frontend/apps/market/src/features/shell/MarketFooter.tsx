@@ -24,6 +24,7 @@ export function MarketFooter() {
             { label: "Returns & refunds", href: "/help/returns" },
             { label: "Warranty", href: "/help/warranty" },
             { label: "Contact us", href: "/help/contact" },
+            { label: "Privacy choices", href: "/privacy-choices" },
           ],
         },
         {

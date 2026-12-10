@@ -1,16 +1,14 @@
 "use client";
 
-import type { Sort } from "../query";
-
 import styles from "./ProductListing.module.css";
 
 /** Sort dropdown that submits its form on change. Without JS, the form's Apply button does the same. */
-export function SortSelect({
+export function SortSelect<T extends string>({
   value,
   options,
 }: {
-  value: Sort;
-  options: { value: Sort; label: string }[];
+  value: T;
+  options: { value: T; label: string }[];
 }) {
   return (
     <div className={styles.sort}>

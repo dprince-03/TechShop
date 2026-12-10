@@ -984,3 +984,100 @@ Format: `### YYYY-MM-DD` heading, then one bullet per action.
   - format check clean.
   - Not done: a visual review in a browser.
 - Stack stopped; ports 8080 and 4101 to 4105 are free.
+
+## 2026-12-09 — M7 slice 2 (part 1): cars backend
+
+- **Branch:** `feat/m7-cars-analytics-recs-it` from `main` (PR #13 merged).
+- **Migration `00042_cars_ops`:** listing description, lister and publish/sold dates, body type check; one document per kind with uploader; viewing references (`VW-`), handler and staff note; financing consent to share, handler, note, income band check, and a check that "referred" needs consent.
+- **Module `cars`:** staff list, create, edit (price changes audited), photos, papers (verified by a second person), inspections, publish/reserve/release/sell/withdraw; public list with filters and sort, car page with photos, checked papers, inspection and similar cars; viewing requests and financing enquiries with rate limits and a spam trap; staff viewing and financing queues. Four SMS templates.
+- **Files:** car papers download for `cars.view`.
+- **Seed:** the four sample cars, listed the staff way (three published, one draft).
+- **Test:** `TestCars` passes on a fresh stack. It caught the public page sending an empty file id on photos (fixed with a public photo type).
+- Spec and client types regenerated.
+
+## 2026-12-09 — M7 slice 2 (part 2): car screens
+
+- **Market:**
+  - `/c/cars` now lists live cars from the API: filters (make with counts, condition, body type, gearbox, price), sort, pages, and an empty state. Reserved cars are marked.
+  - `/cars/[slug]`: photos, key facts, the papers TechShop checked, the inspection report per area, a viewing form (sent to the API; the customer is texted a `VW-` reference) and a financing form (consent to share is a separate, unticked box). Reserved and sold cars show a note instead of the forms. Similar cars underneath.
+  - The home page cars band comes from the API and is hidden when there are none. Sample car data and notices removed from the market.
+- **Staff:** `/cars` with tabs for listings (status filters, search), viewings and financing; `/cars/new`; `/cars/[id]` with what blocks publishing, sale actions, photos, papers (download, verify, remove), inspection form, the car's viewings and an edit form. Papers open through a route that asks the API for a short-lived link on click. Cars is marked live and its preview data removed.
+- **Tests:** market e2e 22/22 (5 new car tests); staff e2e 27/27 (2 new: a salesperson lists a car, uploads a photo and three papers, is refused verifying their own paper, an admin verifies, an inspection needs a note for "needs attention", then the car publishes; the queues load and a cashier sees no cars). Typecheck and lint pass for both apps. Not done: a visual check in a browser.
+
+## 2026-12-09 — M7 slice 3: analytics
+
+- **Backend:** migration `00043_analytics_indexes` (orders by date; events by type and date); queries in `db/queries/analytics.sql`; module `analytics` with `GET /api/v1/staff/analytics`. Unit tests for the date window (Lagos day boundary, reversed and over-a-year ranges), stock cover, funnel rates and zero-filled days; e2e `TestAnalytics` (permission, ranges, 30 default days, days add up to the total, no personal data).
+- **Staff:** `/analytics` with a date range, headline figures, a daily sales chart with a table view, sales by channel, the funnel, top products and stock cover. Analytics is marked live and its preview data removed. E2e `test/analytics.test.ts` (2 tests) passes.
+- **Fix:** two implicit-`any` type errors in `test/cars.test.ts` that the staff typecheck caught.
+- Spec and client types regenerated.
+- On the local stack the funnel is empty because no tracked events exist in development.
+
+## 2026-12-09 — M7 slice 4: recommendations
+
+- **Docs:** `recommendations.md` §4.1–4.2 rewritten for the Go pull, with the results contract and checks.
+- **Backend:** migration `00044_recs_imports` (`source_version` on model versions; `rec_import_runs`); queries in `db/queries/recommendations.sql`; module `recommendations` (shelves, importer, scheduled pull, staff status and pull-now). Config `RECS_API_URL`, `RECS_API_TOKEN` (strong outside development), `RECS_PULL_EVERY`, `RECS_STALE_AFTER`, documented in `backend/.env.example`.
+- **Tests:** unit tests for record validation, manifest checks and brand variety. E2e `TestRecommendations` runs a fake recommender: rules before import, a bad set rejected, a good set imported and served (similar, bundle, trending), the same version not imported twice, staff-only status that never shows the token. Passes.
+- **Fix during testing:** similar products first matched on any shared category, including the top level. Now they must share the anchor's category or its parent. In the seed data accessories sit in one flat category, so earbuds still show an SSD there.
+- **Market:** product page shelves and the home "Trending now" band from the API; e2e catalogue tests (5) pass, including that a product is never recommended on its own page.
+- Spec and client types regenerated.
+
+## 2026-12-09 — M7 slice 5: IT tools
+
+- **Backend:** queries in `db/queries/it.sql`; module `ittools` with `GET /api/v1/staff/it/flags`, `PUT /api/v1/staff/it/flags/{key}` (audited) and `GET /api/v1/staff/it/health`; `Enabled` for server-side flag checks. Unit test: the integration report never contains a secret and reports modes correctly. E2e `TestITTools`: permission, switching a flag on and back off with who changed it, unknown flag 404, health with no leaked secrets. Passes.
+- **Staff:** `/it` screen with headline health figures, feature flags with switch buttons, connected services, the recommender's status and pulls, and failed jobs. Marked live, and its preview data removed. E2e `test/it.test.ts` (2 tests) passes.
+- Spec and client types regenerated.
+
+## 2026-12-09 — M7 verification on a fresh stack
+
+- **Backend e2e (whole suite) passes** on a freshly built database, with `WORKER_IN_PROCESS=true` and `ORDER_PAYMENT_TTL=100s` as `TestUnpaidOrderExpires` needs. `golangci-lint`: 0 issues; unit tests pass.
+- **Market e2e:** 22/22. **Staff e2e:** 31/31 on a fresh stack.
+- **Test fixes:**
+  - `TestAnalytics` assumed earlier tests had placed orders and failed when it ran first. It now places and pays its own order and checks that today's totals, the market channel and top products include it. Its personal-data check now looks for contact keys, phone numbers and emails, not words like "phone" (a product is called "Headphones").
+  - A rejected recommender pull now records how many rows were dropped.
+  - The staff shell test expected `/analytics` to be a preview; every staff module is now a real page, so it checks that none shows sample data.
+- **Known test-data clash (from the POS work, not M7):** the backend POS e2e and the staff POS e2e both sell seeded phone `posImei1`. On one stack, whichever runs second fails with "device is sold". Each passes on its own stack. Fix proposed: seed a separate phone for the staff test.
+
+## 2026-12-09 — Follow-ups from the M7 review (owner approved)
+
+- **POS test clash fixed:** the seed now receives a fourth phone at the store (`posImei4`). The backend POS e2e sells phones 1-3, the staff screen test sells phone 4, so both suites can run on one database.
+- **Preview code removed:** every staff module has a real page, so the catch-all `[module]` route, `features/preview` (ModulePage and its sample data) and the sidebar and dashboard "Preview" badges are deleted, along with the `live` flag on modules. Unknown module paths still return Next's 404. The frontend-design skill's note about config-driven staff modules is updated to match.
+- **Other:** stopped the owner's `bibliomania-control-plane` container at their request. Port 3000 belongs to AdGuard Home (a root-run system service), not bibliomania, so it was left running.
+
+## 2026-12-10 — M7 follow-up: exports, personal shelf, live scoring, consent, Python recommender
+
+- **Backend (commit d26c217):**
+  - migration `00045_recs_subjects` (subject map plus export indexes; first attempt clashed with an index name from 00021, renamed);
+  - internal exports `GET /internal/recs/export/catalogue` and `/interactions` (scope `recs.export`), with the subject and vector import;
+  - `home_for_you`; live scoring (`live.go`); `RECS_PSEUDONYM_KEY` setting; `cmd/serviceclient`; seed creates the recommender client.
+- **Backend tests:** unit tests for pseudonyms, the breaker and vector re-ranking. New e2e `TestRecommenderExportsAndForYou` checks:
+  - wrong secret, shopper token and missing token are refused; the exports are absent on the public port;
+  - the export carries no user ID, email, phone or anonymous ID;
+  - personal candidates import, with an unknown subject skipped;
+  - the for-you shelf follows consent and withdrawal.
+  - Passes, with `TestRecommendations` and `TestITTools`.
+- **Market (commit 6d37ede):** consent banner, `/privacy-choices`, footer and account links, tracking of views, cart adds and saves, and the "Picked for you" band. New e2e test passes.
+- **Python recommender (commit 076ab4c):**
+  - **Code:** `recommendation/` filled in from the scaffold (models G1, G2, G4–G9, R1, R2; gating; evaluation; result store; API; CLI).
+  - **Checks:** `make recs-check` runs ruff and mypy strict (0 issues) and pytest (49 pass, 2 skipped on Python 3.14).
+  - **Image:** in the 3.13 image with gensim 4.4, torch 2.15 CPU and a throwaway Postgres, 51/51 pass.
+  - **Packaging:** Dockerfile fixed (CPU torch, `libgomp1`, the serving extra, `RECS_CONFIG_DIR`, `.dockerignore`); compose services `recommender` and `recommender-batch` added; CI job `recommender` added.
+- **Real round trip (no fakes):**
+  - `techshop-recs run-nightly --ignore-gates` against the local API got a token, streamed both exports and stored 128 records.
+  - Go's pull imported all 128 with 0 dropped. The product page's similar shelf then came from the model, and trending from the imported popularity.
+  - Opt-in e2e `TestRealRecommender` (`RECS_REAL_URL`) passes.
+- **Regression on a fresh database:**
+  - whole backend e2e suite passes (242 s); `golangci-lint` 0 issues; unit tests pass;
+  - market e2e 23/23; staff e2e 31/31; frontend format check and lint pass.
+- **Environment:** the market and staff dev servers stopped while the session was paused; restarted before the frontend runs.
+
+## 2026-12-10 — Docs sweep (owner: "all docs are up to date?")
+
+- **Generated database docs were stale since 00023.** `docs/database/tools/generate.sh` had refused to run since then, for two reasons:
+  - River's own job-queue tables have no `[domain]` comment. The `river` schema is now exempt from the coverage check and left out of the domain ERD; it stays in `schema.sql`.
+  - `b2b.businesses.state_code` (00038, merged) had no index on its foreign key. New migration `00046_b2b_state_index` adds one instead of editing a merged migration.
+- **Results:** the generator passes (49 constraint tests; 205 tables in 22 domain schemas, 426 foreign keys all commented, indexed and triggered). `schema.sql`, `erd.md` and the diagram SVGs are regenerated. Goose applied 00046 on the test stack (version 46, index present). The Down step was not run: goose down is denied in this environment.
+- **Hand-written lists:**
+  - `database/MIGRATIONS.md` gains 00029–00046.
+  - `database/SCHEMA.md` gains the tables added after 00023 (00031, 00032, 00038, 00040, 00041, 00044, 00045). Six earlier counts are corrected: they included partition default tables. Each migration's count was measured by loading the migrations one at a time; the column now sums to the real 210 (205 plus River's 5).
+  - `database.md` and `backend.md` point to `MIGRATIONS.md`; the `backend.md` milestone numbering is marked as the original plan.
+- **Status lines:** six design docs (identity, trust and safety, search and catalogue, orders and fulfilment, messaging and marketing, payments and finance) and the domain-knowledge skill said nothing was built. They now say what is built, at module level, and point to this log for details. The original plan-stage lines are kept and marked as such.

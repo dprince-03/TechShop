@@ -230,6 +230,8 @@ The migrations in `backend/db/migrations/` are the source of truth (the earlier 
 | `00021_personalisation` | Behaviour events, identity links, recommendation outputs and staging tables |
 | `00022_reference_data` | States, TechShop as first-party seller, chart of accounts, provider health, open periods, admin role, default flag |
 
+The migrations after `00022` (River's job tables, database roles, row-level security, and the changes for milestones M4–M7) are listed in [`database/MIGRATIONS.md`](database/MIGRATIONS.md).
+
 **Domain → Postgres schema:**
 
 | Schema | Domain |

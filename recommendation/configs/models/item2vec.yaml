@@ -1,2 +1,7 @@
-# Hyper-parameters for item2vec. Filled in when the model is implemented.
-{}
+# G7 item2vec (gensim skip-gram). dims must stay within Go's 8–512.
+dims: 32
+window: 5
+epochs: 20
+min_count: 2
+neighbours: 20
+seed: 7

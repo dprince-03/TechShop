@@ -3,7 +3,7 @@ COMPOSE := docker compose -f infra/docker/compose.yml
 .PHONY: install infra-up infra-down infra-logs db-up db-users \
 	dev-api dev-web dev-corporate dev-market dev-wholesale dev-seller dev-staff \
 	dev-customer dev-logistics tokens api-types test-api-client \
-	migrate-up migrate-down migrate-status migrate-create sqlc check
+	migrate-up migrate-down migrate-status migrate-create sqlc recs-install recs-check check
 
 # ---------- Setup ----------
 
@@ -68,6 +68,14 @@ migrate-up migrate-down migrate-status sqlc:
 migrate-create: ## Usage: make migrate-create name=create_users
 	$(MAKE) -C backend migrate-create name=$(name)
 
+# ---------- Recommender (Python, its own venv) ----------
+
+recs-install: ## Create recommendation/.venv with CPU-only torch (Python 3.13+)
+	cd recommendation && python3 -m venv .venv && .venv/bin/pip install --extra-index-url https://download.pytorch.org/whl/cpu -e ".[serving,dev]"
+
+recs-check: ## Lint, type-check and test the recommender (set RECS_TEST_DATABASE_URL for the store test)
+	cd recommendation && .venv/bin/ruff format --check src tests && .venv/bin/ruff check src tests && .venv/bin/mypy src && .venv/bin/pytest -q
+
 # ---------- Everything CI runs ----------
 
 check:
@@ -77,3 +85,4 @@ check:
 	cd backend && test -z "$$(gofmt -l .)" && go vet ./... && go test ./... && go build -o /dev/null ./cmd/api
 	cd frontend && npm run format:check && npm run lint && npm run typecheck && npm run build
 	cd mobile && CI=1 npm run lint && npm run typecheck && npm test
+	$(MAKE) recs-check

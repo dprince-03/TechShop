@@ -64,6 +64,50 @@ jobs:
       - name: Build
         run: go build -o bin/api ./cmd/api
 
+  recommender:
+    name: Recommender
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: recommendation
+
+    # A throwaway database for the result-store test (the recommender's own Postgres, never Go's).
+    services:
+      recs-postgres:
+        image: postgres:17-alpine
+        env:
+          POSTGRES_USER: recs
+          POSTGRES_PASSWORD: recs-ci-only
+          POSTGRES_DB: recs
+        ports: ["5432:5432"]
+        options: >-
+          --health-cmd "pg_isready -U recs -d recs"
+          --health-interval 5s --health-timeout 5s --health-retries 10
+
+    env:
+      RECS_TEST_DATABASE_URL: postgres://recs:recs-ci-only@localhost:5432/recs
+      OPENBLAS_NUM_THREADS: "1"
+
+    steps:
+      - uses: actions/checkout@v5
+
+      # 3.13 matches the image (infra/docker/recommendation.Dockerfile).
+      - uses: actions/setup-python@v6
+        with:
+          python-version: "3.13"
+
+      - name: Install (CPU-only torch)
+        run: pip install --extra-index-url https://download.pytorch.org/whl/cpu -e ".[serving,dev]"
+
+      - name: Lint
+        run: ruff format --check src tests && ruff check src tests
+
+      - name: Types
+        run: mypy src
+
+      - name: Test
+        run: pytest -q
+
   design-tokens:
     name: Design tokens
     runs-on: ubuntu-latest

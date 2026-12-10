@@ -1,2 +1,7 @@
-# Hyper-parameters for two_tower. Filled in when the model is implemented.
-{}
+# G8 two-tower retrieval (PyTorch, CPU).
+dims: 32
+epochs: 5
+batch_size: 256
+learning_rate: 0.005
+temperature: 0.1
+seed: 7

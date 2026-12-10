@@ -1,2 +1,6 @@
-# Hyper-parameters for bpr. Filled in when the model is implemented.
-{}
+# G6 implicit BPR.
+factors: 64
+learning_rate: 0.05
+regularization: 0.01
+iterations: 100
+seed: 7

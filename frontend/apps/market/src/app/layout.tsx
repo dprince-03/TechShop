@@ -4,6 +4,8 @@ import { Geist, Geist_Mono } from "next/font/google";
 import "@techshop/ui/styles.css";
 
 import { getCart, itemCount } from "@/features/cart/server";
+import { ConsentBanner } from "@/features/privacy/ConsentBanner";
+import { readChoices } from "@/features/privacy/server";
 import { MarketFooter } from "@/features/shell/MarketFooter";
 import { MarketHeader } from "@/features/shell/MarketHeader";
 import { bff } from "@/lib/bff";
@@ -25,7 +27,11 @@ export const metadata: Metadata = {
 };
 
 export default async function RootLayout({ children }: LayoutProps<"/">) {
-  const [session, cart] = await Promise.all([bff.getSession(), getCart()]);
+  const [session, cart, choices] = await Promise.all([
+    bff.getSession(),
+    getCart(),
+    readChoices(),
+  ]);
   return (
     <html
       lang="en-NG"
@@ -39,6 +45,7 @@ export default async function RootLayout({ children }: LayoutProps<"/">) {
         <MarketHeader signedIn={Boolean(session)} cartCount={itemCount(cart)} />
         {children}
         <MarketFooter />
+        {choices ? null : <ConsentBanner />}
       </body>
     </html>
   );
