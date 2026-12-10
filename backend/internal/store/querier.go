@@ -984,7 +984,7 @@ type Querier interface {
 	SalesGetOrderForUpdate(ctx context.Context, id uuid.UUID) (SalesOrder, error)
 	SalesGetSellerFulfilment(ctx context.Context, arg SalesGetSellerFulfilmentParams) (SalesGetSellerFulfilmentRow, error)
 	// Sales: carts, orders, fulfilments, lines, status history (docs/orders-fulfilment.md §2).
-	SalesGetUserCart(ctx context.Context, userID *uuid.UUID) (SalesCart, error)
+	SalesGetUserCart(ctx context.Context, arg SalesGetUserCartParams) (SalesCart, error)
 	SalesInsertHistory(ctx context.Context, arg SalesInsertHistoryParams) error
 	SalesLineReservations(ctx context.Context, orderLineID uuid.UUID) ([]InventoryStockReservation, error)
 	SalesListCustomerOrders(ctx context.Context, arg SalesListCustomerOrdersParams) ([]SalesOrder, error)

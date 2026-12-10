@@ -84,9 +84,10 @@ func (s *Service) Routes(r *kit.Routes) {
 
 	ref := func(ctx context.Context, token string) (CartRef, string) {
 		if p := httpx.PrincipalFrom(ctx); p != nil {
-			return CartRef{UserID: &p.UserID}, channelFor(p.Audience)
+			ch := channelFor(p.Audience)
+			return CartRef{UserID: &p.UserID, Channel: ch}, ch
 		}
-		return CartRef{Token: token}, "market"
+		return CartRef{Token: token, Channel: "market"}, "market"
 	}
 	view := func(ctx context.Context, cr CartRef, ch, coupon string) (*cartOut, error) {
 		v, err := s.ViewCart(ctx, cr, ch, coupon)
@@ -157,7 +158,8 @@ func (s *Service) Routes(r *kit.Routes) {
 			if err := s.Merge(ctx, p.UserID, in.Body.CartToken); err != nil {
 				return nil, err
 			}
-			return view(ctx, CartRef{UserID: &p.UserID}, channelFor(p.Audience), "")
+			ch := channelFor(p.Audience)
+			return view(ctx, CartRef{UserID: &p.UserID, Channel: ch}, ch, "")
 		})
 
 	// Trade prices are shown only to members of an active business (docs/plan.md 2026-12-07); the

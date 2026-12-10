@@ -88,3 +88,56 @@ func TestWholesaleChannel(t *testing.T) {
 	}
 	expect(t, get(t, "/api/v1/search?channel=staff", ""), 422, "unknown channel")
 }
+
+// Each storefront has its own cart, and the wholesale cart refuses other sellers' listings
+// (docs/plan.md 2026-12-10).
+func TestWholesaleCart(t *testing.T) {
+	t.Parallel()
+	listing := seed.Extra["tierListingId"]
+	if listing == "" {
+		t.Skip("seed has no TechShop listing with tiers")
+	}
+	email, _, pw, _, _ := account(t, "customer_b")
+	w := post(t, "/api/v1/auth/password", "", map[string]any{"identifier": email, "password": pw, "audience": "wholesale"})
+	expect(t, w, 200, "wholesale sign-in")
+	wholesale := w.str("tokens", "accessToken")
+	market := customerLogin(t, "customer_b")
+
+	added := post(t, "/api/v1/cart/items", wholesale, map[string]any{"listingId": listing, "quantity": 2, "replace": true})
+	expect(t, added, 200, "add on wholesale")
+	var lineID string
+	for _, l := range added.get("lines").([]any) {
+		if m := l.(map[string]any); m["listingId"] == listing {
+			lineID = m["cartItemId"].(string)
+		}
+	}
+	if lineID == "" {
+		t.Fatalf("wholesale cart should hold the item: %s", truncate(string(added.Raw)))
+	}
+	mc := get(t, "/api/v1/cart", market)
+	expect(t, mc, 200, "market cart")
+	for _, l := range mc.get("lines").([]any) {
+		if l.(map[string]any)["cartItemId"] == lineID {
+			t.Fatal("the market cart must not share lines with the wholesale cart")
+		}
+	}
+
+	pd := get(t, "/api/v1/products/kestrel-air-13", "")
+	expect(t, pd, 200, "vendor product")
+	vendor := pd.get("offers").([]any)[0].(map[string]any)["listingId"].(string)
+	v := post(t, "/api/v1/cart/items", wholesale, map[string]any{"listingId": vendor, "quantity": 1})
+	expect(t, v, 200, "add vendor listing")
+	var vendorLine string
+	for _, l := range v.get("lines").([]any) {
+		if m := l.(map[string]any); m["listingId"] == vendor {
+			vendorLine = m["cartItemId"].(string)
+			if m["problem"] != "not_on_wholesale" {
+				t.Fatalf("a vendor listing can't be bought on the wholesale site: %v", m)
+			}
+		}
+	}
+	if v.get("purchasable") != false {
+		t.Fatal("a wholesale cart with a vendor listing must not be purchasable")
+	}
+	expect(t, call(t, req{method: "DELETE", path: "/api/v1/cart/items/" + vendorLine, token: wholesale}), 200, "remove vendor line")
+}

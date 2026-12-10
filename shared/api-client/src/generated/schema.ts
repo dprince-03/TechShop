@@ -10172,7 +10172,7 @@ export interface components {
       listingId: string;
       /** @enum {string} */
       priceSource: "list" | "tier" | "flash" | "quote";
-      /** @description Why this line can't be bought as is (unavailable, sold_out, min_quantity, …) */
+      /** @description Why this line can't be bought as is (unavailable, not_on_wholesale, sold_out, min_quantity, …) */
       problem?: string;
       productId: string;
       productName: string;

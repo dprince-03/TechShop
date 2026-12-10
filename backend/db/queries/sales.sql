@@ -1,13 +1,13 @@
 -- Sales: carts, orders, fulfilments, lines, status history (docs/orders-fulfilment.md §2).
 
 -- name: SalesGetUserCart :one
-select * from sales.carts where user_id = $1 and status = 'active' and business_id is null;
+select * from sales.carts where user_id = $1 and channel = $2 and status = 'active' and business_id is null;
 
 -- name: SalesGetGuestCart :one
 select * from sales.carts where session_token_hash = $1 and status = 'active';
 
 -- name: SalesCreateCart :one
-insert into sales.carts (user_id, session_token_hash) values ($1, $2) returning *;
+insert into sales.carts (user_id, session_token_hash, channel) values ($1, $2, $3) returning *;
 
 -- name: SalesSetCartStatus :exec
 update sales.carts set status = $2 where id = $1;

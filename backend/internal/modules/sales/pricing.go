@@ -46,7 +46,7 @@ type Line struct {
 	VATKobo       int64  `json:"vatKobo"`
 
 	Available int32  `json:"available"`
-	Problem   string `json:"problem,omitempty" doc:"Why this line can't be bought as is (unavailable, sold_out, min_quantity, …)"`
+	Problem   string `json:"problem,omitempty" doc:"Why this line can't be bought as is (unavailable, not_on_wholesale, sold_out, min_quantity, …)"`
 
 	// Internal: not serialised.
 	firstParty     bool
@@ -167,6 +167,9 @@ func (s *Service) Price(ctx context.Context, q *store.Queries, rows []store.Sale
 		switch {
 		case r.ListingStatus != "active" || r.SellerStatus != "active":
 			l.Problem = "unavailable"
+		case in.Channel == "wholesale" && !l.firstParty:
+			// The wholesale site sells TechShop's own stock only (docs/plan.md 2026-12-10).
+			l.Problem = "not_on_wholesale"
 		case avail <= 0:
 			l.Problem = "sold_out"
 		case avail < r.Quantity:
@@ -385,6 +388,8 @@ func hasLineProblem(lines []Line) bool {
 
 func problemText(code string) string {
 	switch code {
+	case "not_on_wholesale":
+		return "sold by another seller on the marketplace, not here"
 	case "unavailable":
 		return "no longer available"
 	case "sold_out":

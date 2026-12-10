@@ -2624,6 +2624,7 @@ type SalesCart struct {
 	Status           string     `json:"status"`
 	CreatedAt        time.Time  `json:"createdAt"`
 	UpdatedAt        time.Time  `json:"updatedAt"`
+	Channel          string     `json:"channel"`
 }
 
 // [sales] Listings in a cart. Prices are read live; they are snapshotted only on order lines.

@@ -6222,7 +6222,7 @@ components:
             - quote
           type: string
         problem:
-          description: Why this line can't be bought as is (unavailable, sold_out, min_quantity, …)
+          description: Why this line can't be bought as is (unavailable, not_on_wholesale, sold_out, min_quantity, …)
           type: string
         productId:
           type: string
