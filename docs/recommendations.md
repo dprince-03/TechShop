@@ -436,6 +436,9 @@ recommendation/                       # 3rd independent root (like frontend/, mo
 
 ## 10. Project impact
 
+> **As built (2026-12-10):** the root is `recommendation/` (venv and pip via `make recs-install`, not uv). The `CLAUDE.md` rule was adopted in its own words. Export auth is a machine client with scope `recs.export` (not `RECS_SERVICE_TOKEN`), and results are pulled by Go (no import endpoint). CI has the `recommender` job and `make check` runs `recs-check`. There is no CD workflow for it yet.
+
+
 | Area | Change |
 |---|---|
 | **New root** | `recommender/` (Python, `uv`), a third independent install root |
