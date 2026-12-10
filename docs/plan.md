@@ -1098,3 +1098,19 @@ Sources: [Legit.ng on verifying ownership via FRSC](https://www.legit.ng/people/
 
 - **River:** the `river` schema holds the job-queue library's own tables, so it is exempt from the "every table has a `[domain]` comment" check and left out of the domain ERD. Commenting a library's tables from our migrations would couple us to its internals.
 - **The missing foreign-key index** on `b2b.businesses.state_code` is added by `00046`. Migration 00038 is merged and is not edited.
+
+## 2026-12-10 — M7 follow-ups (owner: "do all except the legal review")
+
+- **IT administrator role.** The owner asked for it, which supersedes the earlier note that it was left to them. Template `it_admin` holds `it.flags` and `recs.manage` only. It can reach the IT screens but not the admin screens.
+- **The wholesale site sells TechShop's own stock only.** Sources: "Wholesale & retail site serves both" (this file) and `database.md` (the wholesale storefront is TechShop's shopfront).
+  - The search read model gains a `wholesale` channel built only from first-party offers. A product with no TechShop offer has no wholesale row.
+  - Search and category browse take `channel`, defaulting to `retail`.
+  - Trade tiers are seeded on first-party listings only.
+- **One cart per storefront** (migration 00047, `sales.carts.channel`: `market` or `wholesale`). One shared cart would let marketplace items into business orders. A wholesale cart line from another seller is flagged `not_on_wholesale` and blocks checkout.
+  - Guest carts exist only on the market. The wholesale cart needs a sign-in (phone code or password), which the business features need anyway.
+- **Trade prices are for business orders.** Before this, a verified business buyer could place a personal order on the wholesale site at trade prices. That skipped the business's approval limit and credit, and the order wasn't recorded against the business. `POST /orders` on the wholesale channel now refuses trade buyers (`use_business_checkout`); they order through `POST /business/{id}/orders`. People without a business still buy at retail as themselves.
+  - Quantity breaks (`GET /trade-prices`) are shown only to members of a verified business, on the product page. Search results carry no listing ids, so listing cards show retail prices; adding tier tables there would cost one lookup per card.
+- **Wholesale checkout confirms the delivered total.** The cart shows an estimate (Lagos delivery). At checkout the order is repriced for the chosen address. If the total differs, the buyer confirms the new total before anything is placed (the price hash is the one they confirmed). Line quantities are capped at the API's 50; larger orders go through a quote.
+- **Catalogue mappers move to `@techshop/api-client`** (`domain/catalogue.ts`), so market and wholesale render API data the same way (platform-neutral, usable from mobile).
+- **Corporate home tiles** come from the API and link to the market's category pages.
+- **Known limit, not changed:** stock is reserved from a single warehouse per order line. A bulk line larger than any one warehouse's free stock fails as "sold out", even when the total across warehouses would cover it. Splitting lines across warehouses changes fulfilment (several shipments) and needs an owner decision.

@@ -1081,3 +1081,22 @@ Format: `### YYYY-MM-DD` heading, then one bullet per action.
   - `database/SCHEMA.md` gains the tables added after 00023 (00031, 00032, 00038, 00040, 00041, 00044, 00045). Six earlier counts are corrected: they included partition default tables. Each migration's count was measured by loading the migrations one at a time; the column now sums to the real 210 (205 plus River's 5).
   - `database.md` and `backend.md` point to `MIGRATIONS.md`; the `backend.md` milestone numbering is marked as the original plan.
 - **Status lines:** six design docs (identity, trust and safety, search and catalogue, orders and fulfilment, messaging and marketing, payments and finance) and the domain-knowledge skill said nothing was built. They now say what is built, at module level, and point to this log for details. The original plan-stage lines are kept and marked as such.
+
+## 2026-12-10 — M7 follow-ups: staff fixtures, IT role, wholesale and corporate on the API
+
+- **Commits on `feat/m7-follow-ups`:**
+  - `104262e`: staff drops `@techshop/fixtures`;
+  - `522aff9`: `it_admin` role template;
+  - `3b21e76`: `GET /trade-prices`;
+  - `348caa3`: wholesale search channel. Also fixed: category browse ignored every query parameter, because `searchIn` was an unexported embedded struct that Huma doesn't bind. It is now `SearchQuery`.
+  - `99e6d58`: cart per storefront (00047);
+  - `ad29991`: trade buyers must order for the business;
+  - `8f927d3`: wholesale front end on the API;
+  - `9b404e5`: corporate tiles.
+- **Verification:**
+  - **Backend:** the full e2e suite passes (297 s) after 00047, on a fresh stack. New e2e tests: `TestTradePrices`, `TestTradePricesNeedVerifiedBusiness`, `TestWholesaleChannel`, `TestWholesaleCart`, `TestWholesalePersonalOrderNeedsBusiness`, and `TestITTools` (`it_admin`). `golangci-lint` reports 0 issues; unit tests pass.
+  - **Wholesale:** e2e 10/10 against `next dev` and the seeded API. The new tests cover live pages (no sample data, no vendor products, 404s), tiers shown to the business buyer only, the cart needing a sign-in, refusal of a personal order, and a business checkout to Kano with the repriced total confirmed. Production build, typecheck, lint and format check pass.
+  - **Market and corporate:** typecheck and lint pass; `@techshop/api-client` unit tests pass (5/5).
+- **Found while testing:** a wholesale line of 22 failed as "sold out" with 32 in stock across two warehouses. Reservation is per warehouse; see the plan entry.
+- **Left in place:** `frontend/apps/wholesale/src/components/WholesaleCard.tsx` is now unused. Deleting it needs the owner's OK.
+- **Still to do from this request:** accessory compatibility, the recommender gaps (impression export; category and state popularity), and the line-by-line docs audit.
