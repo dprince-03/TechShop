@@ -6,6 +6,7 @@ import { formatKobo } from "@techshop/api-client";
 
 import { getProduct } from "@/features/catalogue/api";
 import { ProductDetail } from "@/features/product/ProductDetail";
+import { shelfClick } from "@/features/recommendations/click";
 
 export async function generateMetadata(
   props: PageProps<"/p/[slug]">,
@@ -15,6 +16,8 @@ export async function generateMetadata(
   const best = product.offers?.find((o) => o.buyBox) ?? product.offers?.[0];
   return {
     title: `${product.name} | TechShop Market`,
+    // Links from shelves add ?rec=…; they are the same page.
+    alternates: { canonical: `/p/${product.slug}` },
     description: best
       ? `${product.name}: ${formatKobo(best.price)} from ${best.sellerName}.`
       : product.name,
@@ -25,6 +28,12 @@ export default async function ProductPage(props: PageProps<"/p/[slug]">) {
   await connection();
   const product = await getProduct((await props.params).slug);
   if (!product) notFound();
-  const verified = (await props.searchParams).reviews === "verified";
-  return <ProductDetail product={product} verifiedReviews={verified} />;
+  const sp = await props.searchParams;
+  return (
+    <ProductDetail
+      product={product}
+      verifiedReviews={sp.reviews === "verified"}
+      from={shelfClick(sp)}
+    />
+  );
 }

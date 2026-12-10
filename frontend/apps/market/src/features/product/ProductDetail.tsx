@@ -13,8 +13,10 @@ import {
 
 import { getCategories } from "@/features/catalogue/api";
 import { artFor, conditionLabel } from "@/features/catalogue/mappers";
-import { shelf } from "@/features/recommendations/api";
 import { TrackView } from "@/features/privacy/TrackView";
+import { recHref, shelf, shelfIds } from "@/features/recommendations/api";
+import type { ShelfClick } from "@/features/recommendations/click";
+import { TrackShelf } from "@/features/recommendations/TrackShelf";
 import { savedProductIds } from "@/features/saved/server";
 
 import { BuyBox } from "./components/BuyBox";
@@ -38,9 +40,12 @@ async function placeInTree(slug: string) {
 export async function ProductDetail({
   product,
   verifiedReviews = false,
+  from,
 }: {
   product: Detail;
   verifiedReviews?: boolean;
+  /** The recommendation shelf this page was opened from, if any. */
+  from?: ShelfClick;
 }) {
   const offers = product.offers ?? [];
   const best = offers.find((o) => o.buyBox) ?? offers[0];
@@ -58,7 +63,7 @@ export async function ProductDetail({
 
   return (
     <main id="main" className={styles.page}>
-      <TrackView productId={product.id} />
+      <TrackView productId={product.id} from={from} />
       <div className="container container--wide stack stack--lg">
         <Breadcrumbs
           items={[
@@ -308,7 +313,7 @@ export async function ProductDetail({
 
         <ReviewsSection slug={product.slug} verifiedOnly={verifiedReviews} />
 
-        {bundle.length ? (
+        {bundle.items.length ? (
           <section aria-labelledby="bundle-title">
             <SectionHeader
               id="bundle-title"
@@ -316,16 +321,17 @@ export async function ProductDetail({
               description="Bought in the same orders as this product."
             />
             <ul role="list" className="scroller">
-              {bundle.map((p) => (
+              {bundle.items.map((p, i) => (
                 <li key={p.id}>
-                  <ProductCard product={p} href={`/p/${p.slug}`} />
+                  <ProductCard product={p} href={recHref(bundle, p.slug, i)} />
                 </li>
               ))}
             </ul>
+            <TrackShelf {...shelfIds(bundle)} />
           </section>
         ) : null}
 
-        {similar.length ? (
+        {similar.items.length ? (
           <section aria-labelledby="related-title">
             <SectionHeader
               id="related-title"
@@ -340,12 +346,13 @@ export async function ProductDetail({
               }
             />
             <ul role="list" className="scroller">
-              {similar.map((p) => (
+              {similar.items.map((p, i) => (
                 <li key={p.id}>
-                  <ProductCard product={p} href={`/p/${p.slug}`} />
+                  <ProductCard product={p} href={recHref(similar, p.slug, i)} />
                 </li>
               ))}
             </ul>
+            <TrackShelf {...shelfIds(similar)} />
           </section>
         ) : null}
       </div>
