@@ -109,6 +109,8 @@ stateDiagram-v2
 
 `product_offer_summary` has one row per product × channel (`retail`, `wholesale`). It is rebuilt by an outbox subscriber whenever a product, listing, price, stock, rating or promotion changes. That happens within seconds; there is also a nightly full rebuild for safety.
 
+As built (2026-12-10): the `wholesale` row holds only TechShop's own (first-party) offers and prices, since the wholesale site sells TechShop stock only; a product with no first-party offer has no wholesale row. Search and category browse take `channel=retail|wholesale` (default `retail`).
+
 | Column group | Contents |
 |---|---|
 | Identity | `product_id, channel, slug, category_path (ltree), brand_id` |
@@ -240,7 +242,7 @@ offer_score = landed_price_score (price + delivery to the customer's state)
 
 | Who | Endpoints |
 |---|---|
-| Public | `GET /search?q&category&brand&condition&minPrice&maxPrice&attr.<k>&inStock&sort&cursor`; `GET /search/suggest?q`; `GET /categories/{slug}/products` (same engine); `GET /products/{slug}` (`ProductDetail` with `offers[]` and the buy box); `GET /products/{slug}/offers` |
+| Public | `GET /search?q&category&brand&condition&minPrice&maxPrice&attr.<k>&inStock&channel&sort&cursor`; `GET /search/suggest?q`; `GET /categories/{slug}/products` (same engine); `GET /products/{slug}` (`ProductDetail` with `offers[]` and the buy box); `GET /products/{slug}/offers` |
 | Seller | `GET /seller/{id}/catalogue/match?gtin|q` (find an existing product), `POST /seller/{id}/listings` (attach), `POST /seller/{id}/product-suggestions` (new product), `PATCH /seller/{id}/listings/{lid}` (price, stock, pause), `GET /seller/{id}/listings/{lid}/moderation` |
 | Staff | `/staff/catalogue/products` (CRUD), `/staff/catalogue/moderation` (queue; `:approve`, `:request-changes`, `:reject`), `/staff/catalogue/attributes`, `/staff/search/synonyms`, `/staff/search/redirects`, `/staff/search/pins`, `/staff/search/insights`, `/staff/search/explain?q` (score breakdown) |
 

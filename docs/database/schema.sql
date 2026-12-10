@@ -6010,6 +6010,8 @@ CREATE TABLE sales.carts (
     status text DEFAULT 'active'::text NOT NULL,
     created_at timestamp with time zone DEFAULT now() NOT NULL,
     updated_at timestamp with time zone DEFAULT now() NOT NULL,
+    channel text DEFAULT 'market'::text NOT NULL,
+    CONSTRAINT carts_channel_check CHECK ((channel = ANY (ARRAY['market'::text, 'wholesale'::text]))),
     CONSTRAINT carts_check CHECK (((user_id IS NOT NULL) OR (session_token_hash IS NOT NULL))),
     CONSTRAINT carts_status_check CHECK ((status = ANY (ARRAY['active'::text, 'converted'::text, 'merged'::text, 'abandoned'::text])))
 );
@@ -10024,6 +10026,13 @@ CREATE INDEX product_compatibility_device_product_id_idx ON catalog.product_comp
 
 
 --
+-- Name: product_compatibility_pair_uniq; Type: INDEX; Schema: catalog; Owner: -
+--
+
+CREATE UNIQUE INDEX product_compatibility_pair_uniq ON catalog.product_compatibility USING btree (device_product_id, accessory_product_id) WHERE (device_product_id IS NOT NULL);
+
+
+--
 -- Name: product_images_file_id_idx; Type: INDEX; Schema: catalog; Owner: -
 --
 
@@ -11641,6 +11650,20 @@ CREATE INDEX user_events_default_product_id_idx ON personalisation.user_events_d
 
 
 --
+-- Name: user_events_rec_click_idx; Type: INDEX; Schema: personalisation; Owner: -
+--
+
+CREATE INDEX user_events_rec_click_idx ON ONLY personalisation.user_events USING btree (rec_request_id, product_id) WHERE (event_type = 'rec_click'::text);
+
+
+--
+-- Name: user_events_default_rec_request_id_product_id_idx; Type: INDEX; Schema: personalisation; Owner: -
+--
+
+CREATE INDEX user_events_default_rec_request_id_product_id_idx ON personalisation.user_events_default USING btree (rec_request_id, product_id) WHERE (event_type = 'rec_click'::text);
+
+
+--
 -- Name: user_events_received_brin; Type: INDEX; Schema: personalisation; Owner: -
 --
 
@@ -12141,7 +12164,7 @@ CREATE INDEX carts_business_id_idx ON sales.carts USING btree (business_id);
 -- Name: carts_one_active_per_user; Type: INDEX; Schema: sales; Owner: -
 --
 
-CREATE UNIQUE INDEX carts_one_active_per_user ON sales.carts USING btree (user_id) WHERE ((status = 'active'::text) AND (user_id IS NOT NULL) AND (business_id IS NULL));
+CREATE UNIQUE INDEX carts_one_active_per_user ON sales.carts USING btree (user_id, channel) WHERE ((status = 'active'::text) AND (user_id IS NOT NULL) AND (business_id IS NULL));
 
 
 --
@@ -12646,6 +12669,13 @@ ALTER INDEX personalisation.user_events_pkey ATTACH PARTITION personalisation.us
 --
 
 ALTER INDEX personalisation.user_events_product_id_idx ATTACH PARTITION personalisation.user_events_default_product_id_idx;
+
+
+--
+-- Name: user_events_default_rec_request_id_product_id_idx; Type: INDEX ATTACH; Schema: personalisation; Owner: -
+--
+
+ALTER INDEX personalisation.user_events_rec_click_idx ATTACH PARTITION personalisation.user_events_default_rec_request_id_product_id_idx;
 
 
 --

@@ -1260,6 +1260,7 @@ erDiagram
     text status
     timestamptz created_at
     timestamptz updated_at
+    text channel
   }
   fulfilments {
     uuid id PK
@@ -4206,7 +4207,7 @@ erDiagram
 | `pos.pos_shifts` | Point of sale | 11 | A cashier's shift on a till, with cash reconciliation (variance flagged). |
 | `pos.pos_terminals` | Point of sale | 5 | Tills in physical stores (warehouses of kind store). |
 | `sales.cart_items` | Sales | 5 | Listings in a cart. Prices are read live; they are snapshotted only on order lines. |
-| `sales.carts` | Sales | 7 | Shopping carts for signed-in users or guests (by session token hash). |
+| `sales.carts` | Sales | 8 | Shopping carts for signed-in users or guests (by session token hash). |
 | `sales.fulfilments` | Sales | 16 | The part of an order handled by one seller. Moves on its own; drives delivery, earnings and payouts. |
 | `sales.order_lines` | Sales | 22 | Snapshot of what was bought (name, price, VAT, condition, commission), optionally the exact device unit. |
 | `sales.order_status_history` | Sales | 8 | Every order and fulfilment status change and who made it (shown on tracking). |

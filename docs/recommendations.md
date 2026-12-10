@@ -9,9 +9,10 @@ The plan for product recommendations across the market site, wholesale site and 
 
 **Status (2026-12-10):** built end to end and verified against the real services.
 - **Go:** shelves with rule fallbacks, staff pins and blocks, pseudonymised exports, scheduled pull and import, `home_for_you` for consenting shoppers, vector re-ranking and live scoring behind `recs.live_service`.
-- **Market:** privacy choices (banner, page, account link), consent-gated tracking, "Picked for you".
-- **Python (`recommendation/`):** every generator (G1, G2, G4–G9), R1 and R2, gating, evaluation, result store, results API and live scoring.
-- **Not built yet:** G3 compatibility data, category and state popularity in Go, impression export (so R2 cannot train), the shared tracker for the customer app, and the remaining shelves in §5 (recently viewed, cart cross-sell, saved, search re-rank, B2B reorder, email digests).
+- **Go:** G3 accessory compatibility, curated by the catalogue team (staff screen; only verified pairs reach shoppers, first on `pdp_bundle`); category and state popularity imported and served on `trending`; every shelf response carries a `requestId`; the impressions export for R2.
+- **Market:** privacy choices (banner, page, account link), consent-gated tracking, "Picked for you", shelf impressions and shelf clicks.
+- **Python (`recommendation/`):** every generator (G1, G2, G4–G9), R1 and R2, gating, evaluation, result store, results API and live scoring. R2 trains on the impressions export once there are enough labelled impressions, and replaces R1 only if it beats it offline.
+- **Not built yet:** the shared tracker for the customer app, seller suggestions for compatibility (unverified rows for staff to check), and the remaining shelves in §5 (recently viewed, cart cross-sell, saved, search re-rank, B2B reorder, email digests).
 
 **Related docs:**
 - Data model: [`database.md`](database.md)
@@ -211,7 +212,7 @@ sequenceDiagram
 - `GET {RECS_API_URL}/v1/results/latest` returns `204` when nothing is ready, or a manifest: `version` (1–100 of `A–Z a–z 0–9 . _ : -`), `trainedAt`, `dataCutoff`, `codeVersion`, `metrics`, `rowCounts`.
 - `GET {RECS_API_URL}/v1/results/{version}/records` returns NDJSON, one record per line:
   - `{"type":"item_neighbour","kind":"similar|bought_together|also_viewed","productId","neighbourProductId","score","rank"}`
-  - `{"type":"popularity","window":"7d|30d","productId","score","rank"}` (site-wide; category and state popularity come later)
+  - `{"type":"popularity","window":"7d|30d","categoryId?","stateCode?","productId","score","rank"}`: site-wide when neither key is set, else for that product category (its products and its subcategories') or that state. Go drops rows whose category is not a product category or whose state is not one of the 37. Python sends 7-day category and state lists only where at least 8 products have activity (`configs/models/popularity.yaml`).
   - `{"type":"subject_candidate","subjectId","productId","score","rank"}`: personal "for you" candidates. Go maps the subject back to a user through `personalisation.rec_subjects` and keeps only people who still have personalisation consent; unknown subjects are skipped, not counted as bad rows.
   - `{"type":"item_vector","productId","vector"}`: 8–512 finite numbers, the same length across the set. Used for session re-ranking of `home_for_you`.
   - `ranker_model` is accepted and skipped (R2 runs in Python).
@@ -228,6 +229,7 @@ sequenceDiagram
 - **Auth:** a machine client (`identity.service_clients`) gets a 5-minute token from `POST /internal/auth/token` with scope `recs.export`. Shopper and staff tokens are refused. Create the client with `go run ./cmd/serviceclient -name recommender -scopes recs.export` (prints the secret once); in development the seed creates it.
 - `GET /internal/recs/export/catalogue`: one row per live retail product (`productId`, `categoryId`, `categoryIds`, `brand`, `title`, `attributes`, `priceKobo`, `ratingAvg`, `ratingCount`, `inStock`, `sellerTypes`, `conditions`, `createdAt`).
 - `GET /internal/recs/export/interactions?since=&until=` (default 180 days, at most 400): events with analytics consent plus order lines (`subjectId`, `groupId`, `event`, `productId`, `quantity`, `occurredAt` to the minute, `stateCode`, `source` = event or order).
+- `GET /internal/recs/export/impressions?since=&until=` (same window rules): products shelves showed to signed-in shoppers whose latest personalisation consent is granted (`listId`, `subjectId`, `surface`, `strategy`, `productId`, `position`, `clicked`, `shownAt` to the minute). `clicked` is true when the same visitor opened that product from the same shelf response (`rec_click` with the same `recRequestId`). `listId` is an HMAC of the visitor and the request ID. Guests are not exported: the ranker learns per person.
 - **Pseudonyms:** `subjectId` is HMAC(`RECS_PSEUDONYM_KEY`, user), present only with personalisation consent; `groupId` is an HMAC of the visit or order. The key never leaves Go; Go keeps the subject → user map in `personalisation.rec_subjects`. User IDs, names, phones and emails never appear.
 - **Format:** NDJSON, streamed. A final `{"end":true}` line is written only when the export finished without error, so a cut-off stream is detectable.
 
@@ -271,10 +273,10 @@ sequenceDiagram
 | Shelf (surface) | Where | Candidate sources (when gated on) | Fallback chain |
 |---|---|---|---|
 | `home_for_you` | Market home, app home | G5, G6, G8, G9, G1 (state) | → category popularity → global popularity |
-| `trending` | Home | G1 by state and category | → global |
+| `trending` | Home | G1 by state and category (as built: the category's own list when `category=` is given, else the `state=` list, else site-wide) | → global → Go's best-seller rules |
 | `recently_viewed` | Home, product page | `user_events` | → hidden |
 | `pdp_similar` | Product page | G2, G7, G4 (also viewed) | → G2 → same category, best rated |
-| `pdp_bundle` "Complete your setup" | Product page | G3, G4 (bought together, filtered by G3) | → G3 only → accessory category popularity |
+| `pdp_bundle` "Complete your setup" | Product page | G3, G4 (bought together, filtered by G3). As built: verified G3 accessories first (strategy `compatibility`), then G4; G4 is not yet filtered by G3 | → G3 only → accessory category popularity |
 | `cart_cross_sell` "Works with your …" | Cart | G3, G4 basket | → G3 → cheap add-ons |
 | `saved_similar` | Saved items | G2, G7 | → G2 |
 | `search_rerank` | Search results | Text relevance × G1 × personal affinity (G5/G7) | → text relevance × popularity |
@@ -292,7 +294,7 @@ sequenceDiagram
 - `car_view`, `car_enquiry`, `share`
 
 **Who records what:**
-- **Clients** batch events to `POST /api/v1/events`. As built, the market records product views, cart adds and saves from its server (BFF), only when this browser allowed analytics; the API checks consent again. The shared tracker for the customer app (`shared/api-client`, flush every 10 s or 20 events) is not built yet.
+- **Clients** batch events to `POST /api/v1/events`. As built, the market records product views, cart adds and saves from its server (BFF), only when this browser allowed analytics; the API checks consent again. It also records what each shelf showed (`rec_impression`, once the shelf has rendered) and the product opened from a shelf (`rec_click`): shelf cards link to `/p/{slug}?rec={requestId}&from={surface}&pos={n}`, and the product page records the click (its canonical URL stays `/p/{slug}`). The API stores shelf events only with personalisation consent. The shared tracker for the customer app (`shared/api-client`, flush every 10 s or 20 events) is not built yet.
 - **The server** records purchases, carts and saves itself, inside the same transaction as the action. These are never trusted from the browser.
 
 **Identity:**
@@ -444,7 +446,7 @@ recommendation/                       # 3rd independent root (like frontend/, mo
 | **New root** | `recommender/` (Python, `uv`), a third independent install root |
 | **`CLAUDE.md`** (proposed wording, owner to approve) | *"Only the Go API (`backend/`) touches PostgreSQL. … The recommender (`recommender/`) never gets a DB driver or `DATABASE_URL`: its batch job reads pseudonymised snapshots from the API's internal export endpoints and returns results through the internal import endpoint; its live service receives candidates from the Go API and returns scores."* Install-roots rule: add `recommender/` (`pyproject.toml` + `uv.lock`; no repo-root `pyproject.toml`). |
 | **Schema** | New: `user_events`, `identity_links`, `consents`, `rec_model_versions`, `rec_item_neighbours`, `rec_subject_candidates`, `rec_item_vectors`, `rec_popularity`, `rec_overrides`, `product_compatibility`, staging tables. Plus `categories.repurchase_days`. See [`schema-changes.md`](schema-changes.md). The events migration ships in **phase 1**, so history builds from launch. |
-| **Backend** | `internal/modules/events` (ingestion: validation, consent, bot filter, rate limit); `internal/modules/recommendations` (strategies, ranker, export/import, contract schemas, experiments, live-service client with circuit breaker); internal listener on `INTERNAL_PORT`; anonymous-ID middleware. Config: `RECS_ENABLED`, `INTERNAL_PORT`, `RECS_SERVICE_TOKEN`, `RECS_PSEUDONYM_KEY`, `RECS_STALE_AFTER`, `RECS_LIVE_URL`, `RECS_LIVE_TIMEOUT`, `EVENTS_ENABLED`, `EVENTS_MAX_BATCH`. |
+| **Backend** | `internal/modules/tracking` (event ingestion: validation, consent, 100 events and 256 KB per batch; the planned bot filter and per-visitor rate limit are not built yet); `internal/modules/recommendations` (strategies, ranker, export/import, contract schemas, experiments, live-service client with circuit breaker); internal listener on `INTERNAL_ADDR`; anonymous-ID middleware. Config as built: `INTERNAL_ADDR`, `RECS_API_URL`, `RECS_API_TOKEN`, `RECS_PULL_EVERY`, `RECS_STALE_AFTER`, `RECS_PSEUDONYM_KEY`, `RECS_LIVE_URL`, `RECS_LIVE_TIMEOUT` (see `backend/.env.example`); live scoring is switched by the `recs.live_service` feature flag rather than an env var. |
 | **Shared client** | `shared/api-client`: `RecommendationSurface`, `RecommendationResponse`, `TrackEvent`, `ConsentState` types; `recommendations()`, `trackEvents()`, consent calls; a platform-neutral `tracker.ts` (transport injected, so no DOM APIs in `shared/`) |
 | **Web** | Market: "For you", "Trending in {state}", "Recently viewed" (home); "Similar" and "Complete your setup" (product page); "Works with your …" (cart); saved and search tracking; consent banner and account privacy toggle. Wholesale: "Reorder" and "Often bought in bulk with". Staff: recommendations dashboard (click-through, revenue, fallback rate, model version, exposure share, overrides editor). The `relatedProducts` fixture stays as the mock and baseline. |
 | **Mobile** | Same tracker and shelves in the customer app (anonymous ID in `expo-secure-store`) |
@@ -476,10 +478,12 @@ The team needs one engineer comfortable with Go, SQL and Python data tools. No f
 **Progress (2026-12-10).** The code for all four phases exists. The data gates decide what actually runs: until real traffic passes each threshold, only G1 and G2 ship. Built so far:
 - the v0 shelves `trending`, `pdp_similar`, `pdp_bundle` and `home_for_you`, the consent banner and market tracking;
 - all of v1, except the staff click-through dashboard;
-- from v2: G7 vectors, Go session re-ranking, and R2 code (it waits for impression exports);
+- from v2: G7 vectors, Go session re-ranking, and R2 (trained from the impressions export once its data gate passes);
 - from v3: the live service, G8 and G9 (rollout is one flag, not per bucket yet).
 
-Still to build: G3 compatibility data, the other v0 shelves, similar cars and B2B reorder in this module, personal search boost, digests, A/B bucketing, and the customer-app tracker.
+- G3 compatibility, curated by the catalogue team (open decision 6, 2026-12-10).
+
+Still to build: seller compatibility suggestions, the other v0 shelves, similar cars and B2B reorder in this module, personal search boost, digests, A/B bucketing, and the customer-app tracker.
 
 **Success metrics:**
 - recommendation click-through; add-to-cart from recommendations;
@@ -516,7 +520,7 @@ Still to build: G3 compatibility data, the other v0 shelves, similar cars and B2
 3. Retention periods (13 months raw, 90 days for unlinked anonymous events).
 4. Vendor exposure floor size, and whether a first-party boost is ever enabled.
 5. How much promotions may influence ranking.
-6. Who maintains accessory compatibility: the catalogue team, or sellers when listing.
+6. ~~Who maintains accessory compatibility: the catalogue team, or sellers when listing.~~ Decided 2026-12-10: the catalogue team, as §3.1 G3 says; seller suggestions come later as unverified rows (see `docs/plan.md`).
 7. Production hosting and scheduler for the nightly job and the live service.
 8. Seller-side insights (views, saves, conversion per listing): v1 or later.
 9. B2B reorder visibility: all business members, or buyers only.

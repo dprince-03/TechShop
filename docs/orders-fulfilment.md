@@ -130,6 +130,9 @@ sequenceDiagram
   1. a single warehouse that can ship the whole fulfilment;
   2. if none, the nearest to the delivery state;
   3. only then split across warehouses (two parcels cost more).
+
+  As built (2026-12-10): each order line reserves from one warehouse that holds the whole quantity; splitting a line across warehouses (step 3) is not built, so a line larger than any single warehouse's free stock is refused as out of stock even when the total would cover it.
+- **Carts (as built):** one cart per storefront per signed-in user (`sales.carts.channel`: `market` or `wholesale`, migration 00047); guests use the market cart. Wholesale cart lines must be TechShop's own offers (problem `not_on_wholesale` otherwise). Verified business buyers whose business requires it must order through the business (`POST /api/v1/business/{id}/orders`), so approval limits and credit always apply.
 - **Seller-held stock** reserves against `listings.stock_quantity` with the same conditional pattern. Sellers keep it accurate from Seller Centre or via CSV/API; a seller whose cancellations for "out of stock" exceed 2 % is flagged.
 
 **Releasing reservations:**
