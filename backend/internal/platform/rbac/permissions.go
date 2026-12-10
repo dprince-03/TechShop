@@ -129,5 +129,6 @@ var RoleTemplates = map[string]struct {
 	"aftersales":        {"After-sales technician", []string{"aftersales.manage", "returns.manage", "orders.view"}},
 	"car_sales":         {"Car sales", []string{"cars.view", "cars.manage"}},
 	"hr_officer":        {"HR officer", []string{"hr.view", "hr.manage"}},
+	"it_admin":          {"IT administrator", []string{"it.flags", "recs.manage"}},
 	"auditor":           {"Auditor (read-only)", []string{"orders.view", "finance.view", "inventory.view", "vendors.view", "risk.view", "admin.audit_view", "analytics.view", "catalog.view"}},
 }
