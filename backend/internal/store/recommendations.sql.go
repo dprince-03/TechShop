@@ -344,6 +344,88 @@ func (q *Queries) RecsExportEvents(ctx context.Context, arg RecsExportEventsPara
 	return items, nil
 }
 
+const recsExportImpressions = `-- name: RecsExportImpressions :many
+select e.id, e.occurred_at, e.anonymous_id, e.rec_request_id::text as rec_request_id, e.surface::text as surface,
+       e.product_id::uuid as product_id, coalesce(e.position, 0)::int as position, coalesce(e.strategy, '')::text as strategy,
+       coalesce(e.user_id, il.user_id)::uuid as person_id,
+       exists (select 1 from personalisation.user_events k
+               where k.event_type = 'rec_click' and k.rec_request_id = e.rec_request_id
+                 and k.product_id = e.product_id and k.anonymous_id = e.anonymous_id
+                 and k.received_at >= $1) as clicked
+from personalisation.user_events e
+left join personalisation.identity_links il on il.anonymous_id = e.anonymous_id
+join catalog.products p on p.id = e.product_id
+join catalog.categories c on c.id = p.category_id and c.kind = 'product'
+where e.id > $2 and e.product_id is not null and e.event_type = 'rec_impression'
+  and e.rec_request_id is not null and e.surface is not null
+  and e.received_at >= $1 and e.occurred_at >= $1 and e.occurred_at < $3
+  and coalesce(e.user_id, il.user_id) is not null
+  and coalesce((select ct.granted from identity.consents ct
+                where ct.user_id = coalesce(e.user_id, il.user_id) and ct.purpose = 'personalisation'
+                order by ct.recorded_at desc limit 1), false)
+order by e.id
+limit $4
+`
+
+type RecsExportImpressionsParams struct {
+	Since   time.Time `json:"since"`
+	AfterID int64     `json:"afterId"`
+	Until   time.Time `json:"until"`
+	MaxRows int32     `json:"maxRows"`
+}
+
+type RecsExportImpressionsRow struct {
+	ID           int64     `json:"id"`
+	OccurredAt   time.Time `json:"occurredAt"`
+	AnonymousID  uuid.UUID `json:"anonymousId"`
+	RecRequestID string    `json:"recRequestId"`
+	Surface      string    `json:"surface"`
+	ProductID    uuid.UUID `json:"productId"`
+	Position     int32     `json:"position"`
+	Strategy     string    `json:"strategy"`
+	PersonID     uuid.UUID `json:"personId"`
+	Clicked      bool      `json:"clicked"`
+}
+
+// One page of shelf impressions after a cursor, for training the ranker: only signed-in shoppers
+// whose latest personalisation consent is granted (the ranker learns per person). clicked says
+// whether the same visitor opened that product from that same shelf response.
+func (q *Queries) RecsExportImpressions(ctx context.Context, arg RecsExportImpressionsParams) ([]RecsExportImpressionsRow, error) {
+	rows, err := q.db.Query(ctx, recsExportImpressions,
+		arg.Since,
+		arg.AfterID,
+		arg.Until,
+		arg.MaxRows,
+	)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []RecsExportImpressionsRow{}
+	for rows.Next() {
+		var i RecsExportImpressionsRow
+		if err := rows.Scan(
+			&i.ID,
+			&i.OccurredAt,
+			&i.AnonymousID,
+			&i.RecRequestID,
+			&i.Surface,
+			&i.ProductID,
+			&i.Position,
+			&i.Strategy,
+			&i.PersonID,
+			&i.Clicked,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const recsExportOrderLines = `-- name: RecsExportOrderLines :many
 with page as (
   select o.id, o.placed_at, o.customer_user_id
@@ -453,19 +535,30 @@ func (q *Queries) RecsFinishRun(ctx context.Context, arg RecsFinishRunParams) er
 const recsImportedPopularity = `-- name: RecsImportedPopularity :many
 select p.product_id
 from personalisation.rec_popularity p
-where p."window" = '7d' and p.category_id is null and p.state_code is null
-  and p.computed_at >= $1
+where p."window" = '7d' and p.computed_at >= $1
+  and (case when $2::text is null then p.category_id is null
+            else p.category_id = (select c.id from catalog.categories c where c.slug = $2::text) end)
+  and p.state_code is not distinct from $3::text
 order by p.rank
-limit $2
+limit $4
 `
 
 type RecsImportedPopularityParams struct {
-	FreshAfter time.Time `json:"freshAfter"`
-	MaxRows    int32     `json:"maxRows"`
+	FreshAfter   time.Time `json:"freshAfter"`
+	CategorySlug *string   `json:"categorySlug"`
+	StateCode    *string   `json:"stateCode"`
+	MaxRows      int32     `json:"maxRows"`
 }
 
+// Imported 7-day popularity: site-wide when neither filter is given, else for that category (by
+// slug) or that state. An unknown slug or state returns nothing, so the caller falls back.
 func (q *Queries) RecsImportedPopularity(ctx context.Context, arg RecsImportedPopularityParams) ([]uuid.UUID, error) {
-	rows, err := q.db.Query(ctx, recsImportedPopularity, arg.FreshAfter, arg.MaxRows)
+	rows, err := q.db.Query(ctx, recsImportedPopularity,
+		arg.FreshAfter,
+		arg.CategorySlug,
+		arg.StateCode,
+		arg.MaxRows,
+	)
 	if err != nil {
 		return nil, err
 	}
@@ -542,6 +635,31 @@ func (q *Queries) RecsItemVectors(ctx context.Context, arg RecsItemVectorsParams
 			return nil, err
 		}
 		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const recsKnownCategories = `-- name: RecsKnownCategories :many
+select c.id from catalog.categories c where c.id = any($1::uuid[]) and c.kind = 'product'
+`
+
+// Which of these ids are product categories (imported category popularity refers to them).
+func (q *Queries) RecsKnownCategories(ctx context.Context, ids []uuid.UUID) ([]uuid.UUID, error) {
+	rows, err := q.db.Query(ctx, recsKnownCategories, ids)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []uuid.UUID{}
+	for rows.Next() {
+		var id uuid.UUID
+		if err := rows.Scan(&id); err != nil {
+			return nil, err
+		}
+		items = append(items, id)
 	}
 	if err := rows.Err(); err != nil {
 		return nil, err
@@ -835,6 +953,30 @@ func (q *Queries) RecsStartRun(ctx context.Context) (uuid.UUID, error) {
 	var id uuid.UUID
 	err := row.Scan(&id)
 	return id, err
+}
+
+const recsStateCodes = `-- name: RecsStateCodes :many
+select code from identity.nigerian_states
+`
+
+func (q *Queries) RecsStateCodes(ctx context.Context) ([]string, error) {
+	rows, err := q.db.Query(ctx, recsStateCodes)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []string{}
+	for rows.Next() {
+		var code string
+		if err := rows.Scan(&code); err != nil {
+			return nil, err
+		}
+		items = append(items, code)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
 }
 
 const recsSubjectCandidates = `-- name: RecsSubjectCandidates :many

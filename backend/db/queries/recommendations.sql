@@ -72,12 +72,23 @@ order by s.sales_30d desc, s.rating_count desc, s.product_id
 limit @max_rows;
 
 -- name: RecsImportedPopularity :many
+-- Imported 7-day popularity: site-wide when neither filter is given, else for that category (by
+-- slug) or that state. An unknown slug or state returns nothing, so the caller falls back.
 select p.product_id
 from personalisation.rec_popularity p
-where p."window" = '7d' and p.category_id is null and p.state_code is null
-  and p.computed_at >= @fresh_after
+where p."window" = '7d' and p.computed_at >= @fresh_after
+  and (case when sqlc.narg('category_slug')::text is null then p.category_id is null
+            else p.category_id = (select c.id from catalog.categories c where c.slug = sqlc.narg('category_slug')::text) end)
+  and p.state_code is not distinct from sqlc.narg('state_code')::text
 order by p.rank
 limit @max_rows;
+
+-- name: RecsKnownCategories :many
+-- Which of these ids are product categories (imported category popularity refers to them).
+select c.id from catalog.categories c where c.id = any(@ids::uuid[]) and c.kind = 'product';
+
+-- name: RecsStateCodes :many
+select code from identity.nigerian_states;
 
 -- name: RecsOverrides :many
 -- Active staff pins and blocks for a shelf (anchor-specific ones and shelf-wide ones).
@@ -175,6 +186,31 @@ join catalog.categories c on c.id = p.category_id and c.kind = 'product'
 where e.id > @after_id and e.product_id is not null
   and e.received_at >= @since and e.occurred_at >= @since and e.occurred_at < @until
   and e.event_type in ('product_view', 'add_to_cart', 'save', 'begin_checkout', 'purchase', 'rec_click', 'search_click')
+order by e.id
+limit @max_rows;
+
+-- name: RecsExportImpressions :many
+-- One page of shelf impressions after a cursor, for training the ranker: only signed-in shoppers
+-- whose latest personalisation consent is granted (the ranker learns per person). clicked says
+-- whether the same visitor opened that product from that same shelf response.
+select e.id, e.occurred_at, e.anonymous_id, e.rec_request_id::text as rec_request_id, e.surface::text as surface,
+       e.product_id::uuid as product_id, coalesce(e.position, 0)::int as position, coalesce(e.strategy, '')::text as strategy,
+       coalesce(e.user_id, il.user_id)::uuid as person_id,
+       exists (select 1 from personalisation.user_events k
+               where k.event_type = 'rec_click' and k.rec_request_id = e.rec_request_id
+                 and k.product_id = e.product_id and k.anonymous_id = e.anonymous_id
+                 and k.received_at >= @since) as clicked
+from personalisation.user_events e
+left join personalisation.identity_links il on il.anonymous_id = e.anonymous_id
+join catalog.products p on p.id = e.product_id
+join catalog.categories c on c.id = p.category_id and c.kind = 'product'
+where e.id > @after_id and e.product_id is not null and e.event_type = 'rec_impression'
+  and e.rec_request_id is not null and e.surface is not null
+  and e.received_at >= @since and e.occurred_at >= @since and e.occurred_at < @until
+  and coalesce(e.user_id, il.user_id) is not null
+  and coalesce((select ct.granted from identity.consents ct
+                where ct.user_id = coalesce(e.user_id, il.user_id) and ct.purpose = 'personalisation'
+                order by ct.recorded_at desc limit 1), false)
 order by e.id
 limit @max_rows;
 

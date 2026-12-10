@@ -855,14 +855,22 @@ type Querier interface {
 	// One page of product events after a cursor. person_id is the signed-in user (directly or through
 	// the identity link) and personal says whether their latest personalisation consent is granted.
 	RecsExportEvents(ctx context.Context, arg RecsExportEventsParams) ([]RecsExportEventsRow, error)
+	// One page of shelf impressions after a cursor, for training the ranker: only signed-in shoppers
+	// whose latest personalisation consent is granted (the ranker learns per person). clicked says
+	// whether the same visitor opened that product from that same shelf response.
+	RecsExportImpressions(ctx context.Context, arg RecsExportImpressionsParams) ([]RecsExportImpressionsRow, error)
 	// One page of paid orders (by order id) with their catalogue lines and the buyer's
 	// personalisation consent. Every order in the page returns at least one row (product_id nil when
 	// it has no catalogue lines, e.g. a car), so the caller's cursor always moves on.
 	RecsExportOrderLines(ctx context.Context, arg RecsExportOrderLinesParams) ([]RecsExportOrderLinesRow, error)
 	RecsFinishRun(ctx context.Context, arg RecsFinishRunParams) error
+	// Imported 7-day popularity: site-wide when neither filter is given, else for that category (by
+	// slug) or that state. An unknown slug or state returns nothing, so the caller falls back.
 	RecsImportedPopularity(ctx context.Context, arg RecsImportedPopularityParams) ([]uuid.UUID, error)
 	RecsInsertVersion(ctx context.Context, arg RecsInsertVersionParams) (uuid.UUID, error)
 	RecsItemVectors(ctx context.Context, arg RecsItemVectorsParams) ([]RecsItemVectorsRow, error)
+	// Which of these ids are product categories (imported category popularity refers to them).
+	RecsKnownCategories(ctx context.Context, ids []uuid.UUID) ([]uuid.UUID, error)
 	RecsNeighbours(ctx context.Context, arg RecsNeighboursParams) ([]uuid.UUID, error)
 	// Active staff pins and blocks for a shelf (anchor-specific ones and shelf-wide ones).
 	RecsOverrides(ctx context.Context, arg RecsOverridesParams) ([]RecsOverridesRow, error)
@@ -882,6 +890,7 @@ type Querier interface {
 	RecsSimilarRules(ctx context.Context, arg RecsSimilarRulesParams) ([]uuid.UUID, error)
 	// Imports ---------------------------------------------------------------------------------
 	RecsStartRun(ctx context.Context) (uuid.UUID, error)
+	RecsStateCodes(ctx context.Context) ([]string, error)
 	RecsSubjectCandidates(ctx context.Context, arg RecsSubjectCandidatesParams) ([]uuid.UUID, error)
 	RecsSubjectOf(ctx context.Context, userID uuid.UUID) (string, error)
 	RecsSummaries(ctx context.Context, ids []uuid.UUID) ([]RecsSummariesRow, error)

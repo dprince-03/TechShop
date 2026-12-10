@@ -3537,13 +3537,16 @@ components:
           maxLength: 120
           type: string
         recRequestId:
+          maxLength: 64
           type: string
         resultsCount:
           format: int32
           type: integer
         strategy:
+          maxLength: 20
           type: string
         surface:
+          maxLength: 40
           type: string
         type:
           enum:
@@ -13121,6 +13124,9 @@ components:
         personal:
           description: Built from this shopper's own activity (home_for_you only)
           type: boolean
+        requestId:
+          description: Send with this shelf's rec_impression and rec_click events
+          type: string
         strategy:
           enum:
             - model
@@ -21208,6 +21214,14 @@ paths:
           schema:
             description: Category slug (trending only)
             maxLength: 200
+            type: string
+        - description: Delivery state code, e.g. LA (trending only; ignored with a category)
+          explode: false
+          in: query
+          name: state
+          schema:
+            description: Delivery state code, e.g. LA (trending only; ignored with a category)
+            pattern: ^[A-Z]{2}$
             type: string
         - explode: false
           in: query

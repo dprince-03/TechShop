@@ -148,6 +148,49 @@ func TestRecommenderExportsAndForYou(t *testing.T) {
 	if len(subject) != 32 {
 		t.Fatalf("the consented view should carry a 32-character subject id: %s", truncate(string(raw)))
 	}
+	// Impressions export: a shelf showed a and b; the shopper opened b from it. One list, labelled.
+	shelfResp := get(t, "/api/v1/recommendations?surface=trending", "")
+	reqID := shelfResp.str("requestId")
+	if len(reqID) != 36 {
+		t.Fatalf("a shelf with items should carry a request id: %s", truncate(string(shelfResp.Raw)))
+	}
+	now := time.Now().UTC().Add(-30 * time.Second)
+	recEv := func(typ string, prod any, pos int) map[string]any {
+		return map[string]any{"type": typ, "occurredAt": now, "productId": prod, "surface": "trending", "position": pos,
+			"recRequestId": reqID, "strategy": shelfResp.str("strategy")}
+	}
+	ev = post(t, "/api/v1/events", shopper, map[string]any{"anonymousId": anon, "app": "market", "events": []map[string]any{
+		recEv("rec_impression", a["id"], 0), recEv("rec_impression", b["id"], 1), recEv("rec_click", b["id"], 1)}})
+	if ev.num("accepted") != 3 {
+		t.Fatalf("shelf events should be accepted with consent: %s", truncate(string(ev.Raw)))
+	}
+	st, raw = internalCall(t, "GET", "/internal/recs/export/impressions?since="+since, tok.AccessToken, nil)
+	if st != 200 {
+		t.Fatalf("impressions export: %d %s", st, truncate(string(raw)))
+	}
+	for _, secretText := range []string{userID, anon, reqID} {
+		if strings.Contains(string(raw), secretText) {
+			t.Fatalf("the impressions export must not contain %q", secretText)
+		}
+	}
+	// Earlier runs may have left lists for the same products: look for this run's shape.
+	lists := map[any]map[any]any{}
+	for _, row := range ndjsonLines(t, raw) {
+		if row["subjectId"] == subject && (row["productId"] == a["id"] || row["productId"] == b["id"]) {
+			if lists[row["listId"]] == nil {
+				lists[row["listId"]] = map[any]any{}
+			}
+			lists[row["listId"]][row["productId"]] = row["clicked"]
+		}
+	}
+	found := false
+	for _, l := range lists {
+		found = found || (len(l) == 2 && l[a["id"]] == false && l[b["id"]] == true)
+	}
+	if !found {
+		t.Fatalf("a list with a shown and b clicked expected: %v", lists)
+	}
+
 	if st, _ := internalCall(t, "GET", "/internal/recs/export/interactions?since=2020-01-01T00:00:00Z", tok.AccessToken, nil); st != 422 {
 		t.Fatalf("a window over 400 days should be refused, got %d", st)
 	}

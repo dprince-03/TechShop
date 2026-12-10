@@ -67,6 +67,18 @@ type InteractionRow struct {
 	Source     string    `json:"source" enum:"event,order"`
 }
 
+// ImpressionRow is one product shown on a shelf, for training the ranker.
+type ImpressionRow struct {
+	ListID    string    `json:"listId" doc:"Pseudonymous id of one visitor's view of one shelf"`
+	SubjectID string    `json:"subjectId" doc:"Pseudonymous person (always set: only consenting signed-in shoppers are exported)"`
+	Surface   string    `json:"surface"`
+	Strategy  string    `json:"strategy,omitempty" doc:"How the shelf was built when shown"`
+	ProductID uuid.UUID `json:"productId"`
+	Position  int32     `json:"position" doc:"0-based place on the shelf"`
+	Clicked   bool      `json:"clicked" doc:"The visitor opened this product from this shelf"`
+	ShownAt   time.Time `json:"shownAt" doc:"Truncated to the minute"`
+}
+
 // pseudonym returns a stable, URL-safe id for a value under the export key. Each kind (subject,
 // group) uses its own prefix, so ids of different kinds never match.
 func pseudonym(key, kind, value string) string {
@@ -85,26 +97,46 @@ func (s *Service) exportRoutes(r *kit.Routes) {
 		})
 	httpx.Register(r.Internal, op(httpx.Op{ID: "recsExportInteractions", Path: "/internal/recs/export/interactions",
 		Summary: "Pseudonymised product events and order lines as NDJSON"}),
-		func(ctx context.Context, in *struct {
-			Since time.Time `query:"since" doc:"Start (default 180 days ago, at most 400)"`
-			Until time.Time `query:"until" doc:"End, exclusive (default now)"`
-		}) (*huma.StreamResponse, error) {
-			if s.d.Cfg.RecsPseudonymKey == "" {
-				return nil, httpx.E(http.StatusServiceUnavailable, "export_disabled", "RECS_PSEUDONYM_KEY is not set")
-			}
-			until := in.Until
-			if until.IsZero() || until.After(s.now()) {
-				until = s.now()
-			}
-			since := in.Since
-			if since.IsZero() {
-				since = until.AddDate(0, 0, -defaultExportDays)
-			}
-			if since.Before(until.AddDate(0, 0, -maxExportDays)) || !since.Before(until) {
-				return nil, httpx.Invalid("bad_window", "since must be before until and at most 400 days earlier")
+		func(ctx context.Context, in *exportWindow) (*huma.StreamResponse, error) {
+			since, until, err := s.window(in)
+			if err != nil {
+				return nil, err
 			}
 			return ndjson(func(w *bufio.Writer) error { return s.exportInteractions(ctx, w, since, until) }), nil
 		})
+	httpx.Register(r.Internal, op(httpx.Op{ID: "recsExportImpressions", Path: "/internal/recs/export/impressions",
+		Summary: "Pseudonymised shelf impressions labelled with clicks, as NDJSON (for the ranker)"}),
+		func(ctx context.Context, in *exportWindow) (*huma.StreamResponse, error) {
+			since, until, err := s.window(in)
+			if err != nil {
+				return nil, err
+			}
+			return ndjson(func(w *bufio.Writer) error { return s.exportImpressions(ctx, w, since, until) }), nil
+		})
+}
+
+type exportWindow struct {
+	Since time.Time `query:"since" doc:"Start (default 180 days ago, at most 400)"`
+	Until time.Time `query:"until" doc:"End, exclusive (default now)"`
+}
+
+// window checks an export's time window; exports that carry people need the pseudonym key.
+func (s *Service) window(in *exportWindow) (since, until time.Time, err error) {
+	if s.d.Cfg.RecsPseudonymKey == "" {
+		return since, until, httpx.E(http.StatusServiceUnavailable, "export_disabled", "RECS_PSEUDONYM_KEY is not set")
+	}
+	until = in.Until
+	if until.IsZero() || until.After(s.now()) {
+		until = s.now()
+	}
+	since = in.Since
+	if since.IsZero() {
+		since = until.AddDate(0, 0, -defaultExportDays)
+	}
+	if since.Before(until.AddDate(0, 0, -maxExportDays)) || !since.Before(until) {
+		return since, until, httpx.Invalid("bad_window", "since must be before until and at most 400 days earlier")
+	}
+	return since, until, nil
 }
 
 // ndjson streams rows written by fill. A failure part-way ends the stream early; the client
@@ -158,33 +190,75 @@ func (s *Service) exportCatalogue(ctx context.Context, w *bufio.Writer) error {
 	}
 }
 
+// subjects hands out subject ids and records the ones handed out in rec_subjects, page by page,
+// so personal candidates can be mapped back on import.
+type subjects struct {
+	s       *Service
+	pending map[uuid.UUID]string
+}
+
+func (s *Service) newSubjects() *subjects { return &subjects{s: s, pending: map[uuid.UUID]string{}} }
+
+// id is the person's subject id, or "" for a guest or someone without personalisation consent.
+func (x *subjects) id(user uuid.UUID, personal bool) string {
+	if !personal || user == uuid.Nil {
+		return ""
+	}
+	id, ok := x.pending[user]
+	if !ok {
+		id = pseudonym(x.s.d.Cfg.RecsPseudonymKey, "subject", user.String())
+		x.pending[user] = id
+	}
+	return id
+}
+
+func (x *subjects) flush(ctx context.Context) error {
+	if len(x.pending) == 0 {
+		return nil
+	}
+	p := store.RecsUpsertSubjectsParams{}
+	for u, id := range x.pending {
+		p.UserIds, p.SubjectIds = append(p.UserIds, u), append(p.SubjectIds, id)
+	}
+	clear(x.pending)
+	return x.s.d.Q.RecsUpsertSubjects(ctx, p)
+}
+
+// exportImpressions writes shelf impressions of consenting signed-in shoppers, each labelled
+// with whether it was clicked. A list is one visitor's view of one shelf response.
+func (s *Service) exportImpressions(ctx context.Context, w *bufio.Writer, since, until time.Time) error {
+	key := s.d.Cfg.RecsPseudonymKey
+	subs := s.newSubjects()
+	var after int64
+	for {
+		rows, err := s.d.Q.RecsExportImpressions(ctx, store.RecsExportImpressionsParams{AfterID: after, Since: since, Until: until, MaxRows: exportPage})
+		if err != nil {
+			return err
+		}
+		for _, r := range rows {
+			row := ImpressionRow{ListID: pseudonym(key, "list", r.AnonymousID.String()+"/"+r.RecRequestID), SubjectID: subs.id(r.PersonID, true),
+				Surface: r.Surface, Strategy: r.Strategy, ProductID: r.ProductID, Position: r.Position, Clicked: r.Clicked,
+				ShownAt: r.OccurredAt.UTC().Truncate(time.Minute)}
+			if err := writeLine(w, row); err != nil {
+				return err
+			}
+			after = r.ID
+		}
+		if err := subs.flush(ctx); err != nil {
+			return err
+		}
+		if len(rows) < exportPage {
+			return nil
+		}
+	}
+}
+
 // exportInteractions writes product events, then order lines. Subject ids handed out are recorded
 // in rec_subjects, page by page, so personal candidates can be mapped back on import.
 func (s *Service) exportInteractions(ctx context.Context, w *bufio.Writer, since, until time.Time) error {
 	key := s.d.Cfg.RecsPseudonymKey
-	subjects := map[uuid.UUID]string{}
-	subject := func(user uuid.UUID, personal bool) string {
-		if !personal || user == uuid.Nil {
-			return ""
-		}
-		id, ok := subjects[user]
-		if !ok {
-			id = pseudonym(key, "subject", user.String())
-			subjects[user] = id
-		}
-		return id
-	}
-	flush := func() error {
-		if len(subjects) == 0 {
-			return nil
-		}
-		p := store.RecsUpsertSubjectsParams{}
-		for u, id := range subjects {
-			p.UserIds, p.SubjectIds = append(p.UserIds, u), append(p.SubjectIds, id)
-		}
-		clear(subjects)
-		return s.d.Q.RecsUpsertSubjects(ctx, p)
-	}
+	subs := s.newSubjects()
+	subject, flush := subs.id, func() error { return subs.flush(ctx) }
 
 	var afterEvent int64
 	for {

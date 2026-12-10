@@ -12970,6 +12970,8 @@ export interface components {
       items: components["schemas"]["ProductSummary"][] | null;
       /** @description Built from this shopper's own activity (home_for_you only) */
       personal: boolean;
+      /** @description Send with this shelf's rec_impression and rec_click events */
+      requestId?: string;
       /** @enum {string} */
       strategy: "model" | "popularity" | "rules" | "compatibility" | "none";
       surface: string;
@@ -19139,6 +19141,8 @@ export interface operations {
         product?: string;
         /** @description Category slug (trending only) */
         category?: string;
+        /** @description Delivery state code, e.g. LA (trending only; ignored with a category) */
+        state?: string;
         limit?: number;
       };
       header?: never;
