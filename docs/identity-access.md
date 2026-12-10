@@ -328,7 +328,7 @@ The final role list is an **owner decision** ([`database/access.md`](database/ac
 
 ## 9. Service and machine access
 
-- **Python recommender:** client credentials (`POST /internal/auth/token`) issue a 5-minute JWT, `aud=internal`, with scopes `recs.export`/`recs.import`. It is only accepted on the internal listener, which is not routed by nginx.
+- **Python recommender:** client credentials (`POST /internal/auth/token`) issue a 5-minute JWT, `aud=internal`, with scope `recs.export` (results go the other way: Go pulls them from the recommender's API with `RECS_API_TOKEN`, so there is no import scope). It is only accepted on the internal listener, which is not routed by nginx. Clients are created with `go run ./cmd/serviceclient` (secret shown once, stored as a SHA-256 hash).
 - **Provider webhooks:** no tokens. Each request is verified by the provider's signature, then deduplicated and verified with the provider ([`payments-finance.md`](payments-finance.md)).
 - **CI/CD:** no production database credentials. Migrations run from the deploy job with a migration-only role.
 

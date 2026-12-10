@@ -1042,3 +1042,30 @@ Format: `### YYYY-MM-DD` heading, then one bullet per action.
 - **POS test clash fixed:** the seed now receives a fourth phone at the store (`posImei4`). The backend POS e2e sells phones 1-3, the staff screen test sells phone 4, so both suites can run on one database.
 - **Preview code removed:** every staff module has a real page, so the catch-all `[module]` route, `features/preview` (ModulePage and its sample data) and the sidebar and dashboard "Preview" badges are deleted, along with the `live` flag on modules. Unknown module paths still return Next's 404. The frontend-design skill's note about config-driven staff modules is updated to match.
 - **Other:** stopped the owner's `bibliomania-control-plane` container at their request. Port 3000 belongs to AdGuard Home (a root-run system service), not bibliomania, so it was left running.
+
+## 2026-12-10 — M7 follow-up: exports, personal shelf, live scoring, consent, Python recommender
+
+- **Backend (commit d26c217):**
+  - migration `00045_recs_subjects` (subject map plus export indexes; first attempt clashed with an index name from 00021, renamed);
+  - internal exports `GET /internal/recs/export/catalogue` and `/interactions` (scope `recs.export`), with the subject and vector import;
+  - `home_for_you`; live scoring (`live.go`); `RECS_PSEUDONYM_KEY` setting; `cmd/serviceclient`; seed creates the recommender client.
+- **Backend tests:** unit tests for pseudonyms, the breaker and vector re-ranking. New e2e `TestRecommenderExportsAndForYou` checks:
+  - wrong secret, shopper token and missing token are refused; the exports are absent on the public port;
+  - the export carries no user ID, email, phone or anonymous ID;
+  - personal candidates import, with an unknown subject skipped;
+  - the for-you shelf follows consent and withdrawal.
+  - Passes, with `TestRecommendations` and `TestITTools`.
+- **Market (commit 6d37ede):** consent banner, `/privacy-choices`, footer and account links, tracking of views, cart adds and saves, and the "Picked for you" band. New e2e test passes.
+- **Python recommender (commit 076ab4c):**
+  - **Code:** `recommendation/` filled in from the scaffold (models G1, G2, G4–G9, R1, R2; gating; evaluation; result store; API; CLI).
+  - **Checks:** `make recs-check` runs ruff and mypy strict (0 issues) and pytest (49 pass, 2 skipped on Python 3.14).
+  - **Image:** in the 3.13 image with gensim 4.4, torch 2.15 CPU and a throwaway Postgres, 51/51 pass.
+  - **Packaging:** Dockerfile fixed (CPU torch, `libgomp1`, the serving extra, `RECS_CONFIG_DIR`, `.dockerignore`); compose services `recommender` and `recommender-batch` added; CI job `recommender` added.
+- **Real round trip (no fakes):**
+  - `techshop-recs run-nightly --ignore-gates` against the local API got a token, streamed both exports and stored 128 records.
+  - Go's pull imported all 128 with 0 dropped. The product page's similar shelf then came from the model, and trending from the imported popularity.
+  - Opt-in e2e `TestRealRecommender` (`RECS_REAL_URL`) passes.
+- **Regression on a fresh database:**
+  - whole backend e2e suite passes (242 s); `golangci-lint` 0 issues; unit tests pass;
+  - market e2e 23/23; staff e2e 31/31; frontend format check and lint pass.
+- **Environment:** the market and staff dev servers stopped while the session was paused; restarted before the frontend runs.
