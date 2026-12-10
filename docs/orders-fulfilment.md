@@ -9,7 +9,9 @@ The plan for everything between "Pay" and "Delivered", and back again for return
 - B2B and POS orders;
 - inventory accounting.
 
-**Status:** plan. Nothing is built. Orders, fulfilments, order lines, warehouses, inventory levels, stock movements, device units, transfers, delivery jobs and return requests exist in [`database/schema.sql`](database/schema.sql). Earlier proposals are in [`schema-changes.md`](schema-changes.md) (#12, #18, #35, #52, #53); new ones are in §8.
+**Status (2026-12-10):** partly built. In outline, carts, checkout and orders (`sales`), stock (`inventory`), warehouse work (`wms`), delivery and riders (`logistics`), returns, warranty, repairs and trade-ins (M5, `aftersales`), and store tills (M7, `pos`) are built. What each slice built, and what it left out, is in [`log.md`](log.md); this document is still the plan, so parts of it are not built yet. The tables named next are from the original schema; the current list is [`database/SCHEMA.md`](database/SCHEMA.md).
+
+**Original status (plan stage):** Orders, fulfilments, order lines, warehouses, inventory levels, stock movements, device units, transfers, delivery jobs and return requests exist in [`database/schema.sql`](database/schema.sql). Earlier proposals are in [`schema-changes.md`](schema-changes.md) (#12, #18, #35, #52, #53); new ones are in §8.
 
 **Interactive mockup and simulation:** [`mockups/orders-fulfilment.html`](mockups/orders-fulfilment.html).
 

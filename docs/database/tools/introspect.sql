@@ -1,12 +1,13 @@
 -- Emits the loaded schema as one JSON document for generate.mjs:
 -- tables (domain = Postgres schema, purpose from comments), columns with keys, and foreign keys.
--- Covers every domain schema; partitions are folded into their parent table.
+-- Covers every domain schema; partitions are folded into their parent table. The `river` schema
+-- (the job-queue library's own tables, created by 00023) is left out: it is not part of the domain.
 with tables as (
   select c.oid, c.relname as name, n.nspname as domain,
          regexp_replace(obj_description(c.oid), '^\[[a-z0-9_-]+\]\s*', '') as purpose
   from pg_class c
   join pg_namespace n on n.oid = c.relnamespace
-  where n.nspname not in ('public', 'information_schema') and n.nspname not like 'pg\_%'
+  where n.nspname not in ('public', 'information_schema', 'river') and n.nspname not like 'pg\_%'
     and c.relkind in ('r', 'p') and not c.relispartition
 ),
 pk as (

@@ -9,7 +9,9 @@ It expands [`backend.md`](backend.md) §2.2 and follows its decisions:
 - staff TOTP;
 - RBAC enforced in Go.
 
-**Status:** plan. Nothing is built. The `users`, `user_sessions`, `verification_codes`, `roles`, `permissions`, `role_permissions`, `staff_members`, `staff_roles` and `audit_log` tables exist in [`database/schema.sql`](database/schema.sql). Proposed changes are in [`schema-changes.md`](schema-changes.md) §1, §2 and §5.
+**Status (2026-12-10):** partly built. In outline, sign-in (phone codes, passwords, authenticator apps), sessions, roles and permissions, staff, seller teams (M4), business members (M6), consents (M7) and machine clients for internal services (M7) are built in the `identity` module. What each slice built, and what it left out, is in [`log.md`](log.md); this document is still the plan, so parts of it are not built yet. The tables named next are from the original schema; the current list is [`database/SCHEMA.md`](database/SCHEMA.md).
+
+**Original status (plan stage):** The `users`, `user_sessions`, `verification_codes`, `roles`, `permissions`, `role_permissions`, `staff_members`, `staff_roles` and `audit_log` tables exist in [`database/schema.sql`](database/schema.sql). Proposed changes are in [`schema-changes.md`](schema-changes.md) §1, §2 and §5.
 
 **Interactive mockup and simulation:** [`mockups/identity-access.html`](mockups/identity-access.html).
 

@@ -49,8 +49,26 @@ Schema changes are SQL files in [`backend/db/migrations/`](../../backend/db/migr
 | 26 | `00026_listing_moderation` | `auto_flagged` review decision; listings RLS |
 | 27 | `00027_fulfilment_rls` | Fulfilments RLS (writes) |
 | 28 | `00028_review_responses` | Seller answers and moderation reasons on reviews |
+| 29 | `00029_seller_handover` | Seller hand-over deadline at a hub (24 h, Sundays skipped) |
+| 30 | `00030_seller_payouts` | Seller earnings snapshotted at capture; second approver on large payout batches; provider transfer codes |
+| 31 | `00031_seller_invites` | `sellers.seller_invites`: single-use, hashed team invite links (7 days) |
+| 32 | `00032_risk_engine` | Launch risk rule sets, case references, `risk.case_events` timeline |
+| 33 | `00033_support_tickets` | Ticket subject, reply SLA and auto-close timestamps |
+| 34 | `00034_warranty_repairs` | Warranty terms copied onto order lines; repair fields |
+| 35 | `00035_trade_ins` | Trade-in catalogue match, drop-off, inspection, offer expiry, payout; refurbishment jobs |
+| 36 | `00036_returns_sellers` | Seller returns and item-exact refunds |
+| 37 | `00037_order_review_hold` | Paid orders held for a risk review |
+| 38 | `00038_b2b` | Business verification and members, credit proposals (dual control), quotes, approvals, invoices, receipts |
+| 39 | `00039_b2b_receipts` | Manual B2B receipts and credit notes |
+| 40 | `00040_purchasing` | Suppliers, purchase orders with finance approval, `purchasing.goods_receipt_lines` |
+| 41 | `00041_pos_sales` | `pos.pos_sales`: tender, cash and change, card slip, seller per till sale |
+| 42 | `00042_cars_ops` | Car listing descriptions and step dates, viewing references, finance-referral consent, one document per kind |
+| 43 | `00043_analytics_indexes` | Indexes for the analytics reports (orders by date, events by type and date) |
+| 44 | `00044_recs_imports` | `personalisation.rec_import_runs`; result sets keyed by the recommender's version |
+| 45 | `00045_recs_subjects` | `personalisation.rec_subjects` (pseudonym to user, deleted with the account); export indexes |
+| 46 | `00046_b2b_state_index` | Missing index on `b2b.businesses.state_code` |
 
-The full schema was created up front (all milestones); later milestones add **code**, and new migrations only for changes.
+The full schema was created up front (all milestones, 00001–00022); later milestones add **code**, and new migrations (00023 onward) only for changes.
 
 ## Rules for writing a migration
 

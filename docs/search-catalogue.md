@@ -10,7 +10,9 @@ The plan for how products get into TechShop and how people find them:
 - SEO;
 - when to move beyond Postgres search.
 
-**Status:** plan. Nothing is built. The catalogue tables (`categories`, `brands`, `attribute_definitions`, `products`, `product_attribute_values`, `product_variants`, `product_images`, `listings`, `price_tiers`, `listing_price_history`) exist in [`database/schema.sql`](database/schema.sql). The read model `product_offer_summary` is proposal #11 in [`schema-changes.md`](schema-changes.md); new items are in §7.
+**Status (2026-12-10):** partly built. In outline, the catalogue, listings, categories and product search used by the market and wholesale sites are built in the `catalog` module (M1, seller listings M4). What each slice built, and what it left out, is in [`log.md`](log.md); this document is still the plan, so parts of it are not built yet. The tables named next are from the original schema; the current list is [`database/SCHEMA.md`](database/SCHEMA.md).
+
+**Original status (plan stage):** The catalogue tables (`categories`, `brands`, `attribute_definitions`, `products`, `product_attribute_values`, `product_variants`, `product_images`, `listings`, `price_tiers`, `listing_price_history`) exist in [`database/schema.sql`](database/schema.sql). The read model `product_offer_summary` is proposal #11 in [`schema-changes.md`](schema-changes.md); new items are in §7.
 
 **Interactive mockup and simulation:** [`mockups/search-catalogue.html`](mockups/search-catalogue.html).
 

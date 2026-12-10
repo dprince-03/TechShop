@@ -340,6 +340,8 @@ Signature schemes are confirmed against each provider's current documentation du
 
 This revises [`database.md`](database.md) §9. Platform tables come first; marketing and content come earlier.
 
+> **Superseded in practice.** This was the plan. The schema was instead created up front in `00001`–`00022`, with later changes in `00023` onward; the real list is [`database/MIGRATIONS.md`](database/MIGRATIONS.md). The milestone order below still describes when each area's code was built.
+
 | # | Migration | Milestone |
 |---|---|---|
 | 00002 | Foundation: extensions, helper functions, sequences, `audit_log`, `outbox_events`, `idempotency_keys`, `feature_flags` | M0 |

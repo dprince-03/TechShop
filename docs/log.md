@@ -1069,3 +1069,15 @@ Format: `### YYYY-MM-DD` heading, then one bullet per action.
   - whole backend e2e suite passes (242 s); `golangci-lint` 0 issues; unit tests pass;
   - market e2e 23/23; staff e2e 31/31; frontend format check and lint pass.
 - **Environment:** the market and staff dev servers stopped while the session was paused; restarted before the frontend runs.
+
+## 2026-12-10 — Docs sweep (owner: "all docs are up to date?")
+
+- **Generated database docs were stale since 00023.** `docs/database/tools/generate.sh` had refused to run since then, for two reasons:
+  - River's own job-queue tables have no `[domain]` comment. The `river` schema is now exempt from the coverage check and left out of the domain ERD; it stays in `schema.sql`.
+  - `b2b.businesses.state_code` (00038, merged) had no index on its foreign key. New migration `00046_b2b_state_index` adds one instead of editing a merged migration.
+- **Results:** the generator passes (49 constraint tests; 205 tables in 22 domain schemas, 426 foreign keys all commented, indexed and triggered). `schema.sql`, `erd.md` and the diagram SVGs are regenerated. Goose applied 00046 on the test stack (version 46, index present). The Down step was not run: goose down is denied in this environment.
+- **Hand-written lists:**
+  - `database/MIGRATIONS.md` gains 00029–00046.
+  - `database/SCHEMA.md` gains the tables added after 00023 (00031, 00032, 00038, 00040, 00041, 00044, 00045). Six earlier counts are corrected: they included partition default tables. Each migration's count was measured by loading the migrations one at a time; the column now sums to the real 210 (205 plus River's 5).
+  - `database.md` and `backend.md` point to `MIGRATIONS.md`; the `backend.md` milestone numbering is marked as the original plan.
+- **Status lines:** six design docs (identity, trust and safety, search and catalogue, orders and fulfilment, messaging and marketing, payments and finance) and the domain-knowledge skill said nothing was built. They now say what is built, at module level, and point to this log for details. The original plan-stage lines are kept and marked as such.

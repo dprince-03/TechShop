@@ -1,7 +1,7 @@
 # TechShop
 
 **Client / owner:** the repo owner (a real Nigerian business)
-**Status:** active. Planning is done and the scaffold exists; the web apps are built as interfaces only, the API is not built yet.
+**Status (2026-12-10):** active. Milestones M1–M7 are built: the Go API (`backend/`), the web and mobile apps on top of it, and the Python recommender (`recommendation/`). Still on sample data (`@techshop/fixtures`): the wholesale catalogue pages and the corporate home page's category tiles. Progress and gaps are in `docs/log.md` and `docs/plan.md`.
 **Repo(s):** this monorepo: `frontend/`, `mobile/`, `backend/`, `shared/`, `infra/`, `docs/`
 **Environments:** local only so far. Planned hostnames: `techshop.ng` (corporate), `market.`, `wholesale.`, `seller.`, `staff.`, `api.`. Hosting is an open decision.
 

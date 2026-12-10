@@ -1093,3 +1093,8 @@ Sources: [Legit.ng on verifying ownership via FRSC](https://www.legit.ng/people/
   - **R2:** cannot train until Go exports recommendation impressions; R1 (hand-weighted, transparent) ranks until then.
 - **Deployment shape:** one image with two commands. `serve` (the results API plus live scoring) is long-running; `run-nightly` is a one-off container under the compose `batch` profile, run by the scheduler (host cron until hosting is decided; open decision 7).
 - **Not built (needs a decision or more data):** G3 compatibility data (open decision 6), category and state popularity, impression export, A/B bucketing, the customer-app tracker, and the remaining shelves in §5. A dedicated IT role for `it.flags` was considered and not added: roles are an owner decision (`database/access.md` §3), and admin holds it today.
+
+## 2026-12-10 — Database doc generator: River exempt; FK index added by a new migration
+
+- **River:** the `river` schema holds the job-queue library's own tables, so it is exempt from the "every table has a `[domain]` comment" check and left out of the domain ERD. Commenting a library's tables from our migrations would couple us to its internals.
+- **The missing foreign-key index** on `b2b.businesses.state_code` is added by `00046`. Migration 00038 is merged and is not edited.

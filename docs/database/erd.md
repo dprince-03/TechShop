@@ -277,6 +277,7 @@ erDiagram
 
 - `sellers.kyc_documents`: Documents uploaded with a KYC submission (private files; every view audited).
 - `sellers.seller_bank_accounts`: Payout bank accounts (NUBAN encrypted, last 4 shown). A new account triggers a 24-hour payout hold.
+- `sellers.seller_invites`: Invitations to join a shop's team (single-use link, 7 days, token hashed).
 - `sellers.seller_kyc_submissions`: Identity and business verification. ID numbers encrypted (NDPA); the HMAC finds the same ID across sellers.
 - `sellers.seller_members`: Users who act for a seller in Seller Centre. The finance role needs TOTP.
 - `sellers.sellers`: Everyone who sells: TechShop itself (first_party), marketplace businesses and individuals.
@@ -308,6 +309,20 @@ erDiagram
     boolean is_default
     timestamptz created_at
     timestamptz updated_at
+  }
+  seller_invites {
+    uuid id PK
+    uuid seller_id FK
+    text phone "nullable"
+    text email "nullable"
+    text role
+    bytea token_hash UK
+    uuid invited_by FK
+    timestamptz expires_at
+    uuid accepted_by FK "nullable"
+    timestamptz accepted_at "nullable"
+    timestamptz revoked_at "nullable"
+    timestamptz created_at
   }
   seller_kyc_submissions {
     uuid id PK
@@ -354,6 +369,9 @@ erDiagram
   seller_kyc_submissions ||--o{ kyc_documents : "submission_id"
   encryption_keys |o--o{ seller_bank_accounts : "encryption_key_id"
   sellers ||--o{ seller_bank_accounts : "seller_id"
+  users |o--o{ seller_invites : "accepted_by"
+  users ||--o{ seller_invites : "invited_by"
+  sellers ||--o{ seller_invites : "seller_id"
   encryption_keys |o--o{ seller_kyc_submissions : "encryption_key_id"
   users |o--o{ seller_kyc_submissions : "reviewed_by"
   sellers ||--o{ seller_kyc_submissions : "seller_id"
@@ -365,16 +383,35 @@ erDiagram
 
 ## Business buyers (B2B)
 
+- `b2b.business_invites`: Invitations to join a business account (single-use link, 7 days, token hashed).
 - `b2b.business_members`: Users who buy or approve for a business. Buyers above approval_limit_kobo need an approver.
 - `b2b.businesses`: Business buyers (wholesale site): trade pricing, VAT invoices, credit.
 - `b2b.credit_accounts`: Pay-on-invoice credit for approved businesses (limit and payment term).
+- `b2b.invoice_allocations`: How much of a receipt paid which invoice.
+- `b2b.order_approvals`: Orders above the buyer's approval limit, waiting for an approver (24-hour proforma window).
 - `b2b.quote_lines`: Requested items (listed or free text) and their quoted unit prices.
 - `b2b.quotes`: B2B quote requests (from signed-in buyers or the public form) and the priced quotes sent back.
+- `b2b.receipts`: Payments received from a business; unapplied_kobo is held on account for the next invoice.
 
-Links to other domains: `listings`, `nigerian_states`, `staff_members`, `users` (shown without columns).
+Links to other domains: `invoices`, `listings`, `nigerian_states`, `orders`, `payments`, `refunds`, `staff_members`, `users` (shown without columns).
 
 ```mermaid
 erDiagram
+  business_invites {
+    uuid id PK
+    uuid business_id FK
+    text phone "nullable"
+    text email "nullable"
+    text role
+    bigint approval_limit_kobo "nullable"
+    bytea token_hash UK
+    uuid invited_by FK
+    timestamptz expires_at
+    uuid accepted_by FK "nullable"
+    timestamptz accepted_at "nullable"
+    timestamptz revoked_at "nullable"
+    timestamptz created_at
+  }
   business_members {
     uuid business_id PK, FK
     uuid user_id PK, FK
@@ -393,6 +430,15 @@ erDiagram
     uuid account_manager_id FK "nullable"
     timestamptz created_at
     timestamptz updated_at
+    citext email "nullable"
+    text phone "nullable"
+    text state_code FK "nullable"
+    text city "nullable"
+    text address_line "nullable"
+    uuid created_by FK "nullable"
+    uuid verified_by FK "nullable"
+    timestamptz verified_at "nullable"
+    text status_reason "nullable"
   }
   credit_accounts {
     uuid id PK
@@ -405,6 +451,34 @@ erDiagram
     timestamptz approved_at "nullable"
     timestamptz created_at
     timestamptz updated_at
+    bigint requested_limit_kobo "nullable"
+    text application_note "nullable"
+    uuid applied_by FK "nullable"
+    bigint proposed_limit_kobo "nullable"
+    integer proposed_term_days "nullable"
+    uuid proposed_by FK "nullable"
+    timestamptz proposed_at "nullable"
+    text decision_note "nullable"
+    text hold_reason "nullable"
+    boolean auto_hold
+  }
+  invoice_allocations {
+    uuid receipt_id PK, FK
+    uuid invoice_id PK, FK
+    bigint amount_kobo
+    timestamptz created_at
+  }
+  order_approvals {
+    uuid order_id PK, FK
+    uuid business_id FK
+    uuid requested_by FK
+    text provider
+    bigint limit_kobo
+    text status
+    uuid decided_by FK "nullable"
+    timestamptz decided_at "nullable"
+    text reason "nullable"
+    timestamptz created_at
   }
   quote_lines {
     uuid id PK
@@ -435,18 +509,58 @@ erDiagram
     date valid_until "nullable"
     timestamptz created_at
     timestamptz updated_at
+    uuid sent_by FK "nullable"
+    timestamptz sent_at "nullable"
+    timestamptz decided_at "nullable"
+    text decline_reason "nullable"
+    text staff_note "nullable"
+    bigint delivery_fee_kobo "nullable"
   }
+  receipts {
+    uuid id PK
+    uuid business_id FK
+    text source
+    uuid payment_id FK, UK "nullable"
+    text provider
+    text provider_reference
+    bigint amount_kobo
+    bigint unapplied_kobo
+    text narration "nullable"
+    timestamptz received_at
+    uuid refund_id FK, UK "nullable"
+    uuid recorded_by FK "nullable"
+    text note "nullable"
+  }
+  users |o--o{ business_invites : "accepted_by"
+  businesses ||--o{ business_invites : "business_id"
+  users ||--o{ business_invites : "invited_by"
   businesses ||--o{ business_members : "business_id"
   users ||--o{ business_members : "user_id"
   staff_members |o--o{ businesses : "account_manager_id"
+  users |o--o{ businesses : "created_by"
+  nigerian_states |o--o{ businesses : "state_code"
+  users |o--o{ businesses : "verified_by"
+  users |o--o{ credit_accounts : "applied_by"
   users |o--o{ credit_accounts : "approved_by"
   businesses ||--o| credit_accounts : "business_id"
+  users |o--o{ credit_accounts : "proposed_by"
+  invoices ||--o{ invoice_allocations : "invoice_id"
+  receipts ||--o{ invoice_allocations : "receipt_id"
+  businesses ||--o{ order_approvals : "business_id"
+  users |o--o{ order_approvals : "decided_by"
+  orders ||--o| order_approvals : "order_id"
+  users ||--o{ order_approvals : "requested_by"
   listings |o--o{ quote_lines : "listing_id"
   quotes ||--o{ quote_lines : "quote_id"
   staff_members |o--o{ quotes : "assigned_to"
   businesses |o--o{ quotes : "business_id"
   nigerian_states |o--o{ quotes : "delivery_state"
   users |o--o{ quotes : "requested_by"
+  users |o--o{ quotes : "sent_by"
+  businesses ||--o{ receipts : "business_id"
+  payments |o--o| receipts : "payment_id"
+  users |o--o{ receipts : "recorded_by"
+  refunds |o--o| receipts : "refund_id"
 ```
 
 ## Catalogue & reviews
@@ -622,6 +736,9 @@ erDiagram
     text status
     timestamptz created_at
     timestamptz updated_at
+    text seller_response "nullable"
+    timestamptz seller_response_at "nullable"
+    text_array moderation_reasons
   }
   product_suggestions {
     uuid id PK
@@ -990,6 +1107,7 @@ erDiagram
 
 ## Purchasing
 
+- `purchasing.goods_receipt_lines`: What one delivery brought in, per PO line (serialised units are in inventory.stock_movements with the receipt as reference).
 - `purchasing.goods_receipts`: A delivery received against a PO; posts stock movements (purchase_receipt) and device units.
 - `purchasing.purchase_order_lines`: Items, quantities and costs on a purchase order (over-receipt above 5% needs approval).
 - `purchasing.purchase_orders`: Orders placed with suppliers, delivered to a warehouse. Large POs need finance approval.
@@ -999,6 +1117,12 @@ Links to other domains: `product_variants`, `users`, `warehouses` (shown without
 
 ```mermaid
 erDiagram
+  goods_receipt_lines {
+    uuid id PK
+    uuid goods_receipt_id FK
+    uuid purchase_order_line_id FK
+    integer quantity
+  }
   goods_receipts {
     uuid id PK
     uuid purchase_order_id FK
@@ -1028,6 +1152,12 @@ erDiagram
     uuid approved_by FK "nullable"
     timestamptz created_at
     timestamptz updated_at
+    text notes "nullable"
+    timestamptz submitted_at "nullable"
+    timestamptz approved_at "nullable"
+    timestamptz sent_at "nullable"
+    timestamptz cancelled_at "nullable"
+    text cancel_reason "nullable"
   }
   suppliers {
     uuid id PK
@@ -1040,6 +1170,8 @@ erDiagram
     timestamptz created_at
     timestamptz updated_at
   }
+  goods_receipts ||--o{ goods_receipt_lines : "goods_receipt_id"
+  purchase_order_lines ||--o{ goods_receipt_lines : "purchase_order_line_id"
   purchase_orders ||--o{ goods_receipts : "purchase_order_id"
   users ||--o{ goods_receipts : "received_by"
   purchase_orders ||--o{ purchase_order_lines : "purchase_order_id"
@@ -1052,13 +1184,25 @@ erDiagram
 
 ## Point of sale
 
+- `pos.pos_sales`: Till details of a POS order: tender, cash and change, card slip reference, seller.
 - `pos.pos_shifts`: A cashier's shift on a till, with cash reconciliation (variance flagged).
 - `pos.pos_terminals`: Tills in physical stores (warehouses of kind store).
 
-Links to other domains: `staff_members`, `warehouses` (shown without columns).
+Links to other domains: `orders`, `staff_members`, `warehouses` (shown without columns).
 
 ```mermaid
 erDiagram
+  pos_sales {
+    uuid order_id PK, FK
+    uuid shift_id FK
+    text tender
+    bigint tendered_kobo "nullable"
+    bigint change_kobo "nullable"
+    text terminal_reference "nullable"
+    text customer_phone "nullable"
+    uuid sold_by FK
+    timestamptz created_at
+  }
   pos_shifts {
     uuid id PK
     uuid terminal_id FK
@@ -1069,6 +1213,8 @@ erDiagram
     bigint expected_cash_kobo "nullable"
     bigint counted_cash_kobo "nullable"
     bigint variance_kobo "nullable"
+    uuid closed_by FK "nullable"
+    text close_note "nullable"
   }
   pos_terminals {
     uuid id PK
@@ -1077,7 +1223,11 @@ erDiagram
     text status
     timestamptz created_at
   }
+  orders ||--o| pos_sales : "order_id"
+  pos_shifts ||--o{ pos_sales : "shift_id"
+  staff_members ||--o{ pos_sales : "sold_by"
   staff_members ||--o{ pos_shifts : "cashier_id"
+  staff_members |o--o{ pos_shifts : "closed_by"
   pos_terminals ||--o{ pos_shifts : "terminal_id"
   warehouses ||--o{ pos_terminals : "warehouse_id"
 ```
@@ -1091,7 +1241,7 @@ erDiagram
 - `sales.order_status_history`: Every order and fulfilment status change and who made it (shown on tracking).
 - `sales.orders`: One checkout. Totals must add up; ship_to snapshots the address; status is derived from fulfilments.
 
-Links to other domains: `businesses`, `device_units`, `listings`, `notifications`, `pos_shifts`, `product_variants`, `quotes`, `sellers`, `users`, `warehouses` (shown without columns).
+Links to other domains: `businesses`, `device_units`, `listings`, `notifications`, `pos_shifts`, `product_variants`, `quotes`, `risk_cases`, `sellers`, `users`, `warehouses` (shown without columns).
 
 ```mermaid
 erDiagram
@@ -1127,6 +1277,7 @@ erDiagram
     text cancelled_reason "nullable"
     timestamptz created_at
     timestamptz updated_at
+    timestamptz handover_by "nullable"
   }
   order_lines {
     uuid id PK
@@ -1148,6 +1299,9 @@ erDiagram
     uuid device_unit_id FK, UK "nullable"
     timestamptz cancelled_at "nullable"
     timestamptz created_at
+    bigint seller_earning_kobo "nullable"
+    text warranty_provider "nullable"
+    smallint warranty_months "nullable"
   }
   order_status_history {
     uuid id PK
@@ -1183,6 +1337,8 @@ erDiagram
     timestamptz cancelled_at "nullable"
     timestamptz created_at
     timestamptz updated_at
+    timestamptz review_hold_at "nullable"
+    uuid review_case_id FK "nullable"
   }
   carts ||--o{ cart_items : "cart_id"
   listings ||--o{ cart_items : "listing_id"
@@ -1206,6 +1362,7 @@ erDiagram
   users |o--o{ orders : "customer_user_id"
   pos_shifts |o--o{ orders : "pos_shift_id"
   quotes |o--o| orders : "quote_id"
+  risk_cases |o--o{ orders : "review_case_id"
 ```
 
 ## Fulfilment & shipping
@@ -1616,6 +1773,7 @@ erDiagram
     text failure_reason "nullable"
     timestamptz created_at
     timestamptz updated_at
+    jsonb allocation "nullable"
   }
   settlement_lines {
     uuid id PK
@@ -1650,6 +1808,7 @@ erDiagram
     text status
     timestamptz created_at
     timestamptz updated_at
+    text account_reference UK "nullable"
   }
   disputes ||--o{ dispute_evidence : "dispute_id"
   files |o--o{ dispute_evidence : "file_id"
@@ -1723,6 +1882,8 @@ erDiagram
     uuid pdf_file_id FK "nullable"
     timestamptz created_at
     timestamptz updated_at
+    jsonb bill_to
+    text irn UK "nullable"
   }
   ledger_accounts {
     uuid id PK
@@ -1763,6 +1924,9 @@ erDiagram
     integer payout_count
     timestamptz created_at
     timestamptz updated_at
+    timestamptz submitted_at "nullable"
+    uuid second_approved_by FK "nullable"
+    timestamptz second_approved_at "nullable"
   }
   payout_holds {
     uuid id PK
@@ -1793,6 +1957,8 @@ erDiagram
     text failure_reason "nullable"
     timestamptz created_at
     timestamptz updated_at
+    text transfer_code "nullable"
+    integer attempts
   }
   users |o--o{ accounting_periods : "closed_by"
   categories |o--o{ commission_rules : "category_id"
@@ -1809,6 +1975,7 @@ erDiagram
   ledger_journals |o--o| ledger_journals : "reverses_journal_id"
   users |o--o{ payout_batches : "approved_by"
   users ||--o{ payout_batches : "prepared_by"
+  users |o--o{ payout_batches : "second_approved_by"
   users |o--o{ payout_holds : "created_by"
   sellers ||--o{ payout_holds : "seller_id"
   fulfilments ||--o| payout_items : "fulfilment_id"
@@ -1827,7 +1994,7 @@ erDiagram
 - `aftersales.trade_ins`: Trade-ins from estimate to inspection, offer and payout (bank or store credit); accepted devices become device units.
 - `aftersales.warranty_claims`: Warranty claims, identified by IMEI/serial.
 
-Links to other domains: `device_units`, `encryption_keys`, `order_lines`, `orders`, `staff_members`, `users` (shown without columns).
+Links to other domains: `device_units`, `encryption_keys`, `order_lines`, `orders`, `product_variants`, `refunds`, `staff_members`, `users`, `warehouses` (shown without columns).
 
 ```mermaid
 erDiagram
@@ -1844,6 +2011,8 @@ erDiagram
     timestamptz finished_at "nullable"
     timestamptz created_at
     timestamptz updated_at
+    text notes "nullable"
+    text purpose
   }
   return_inspections {
     uuid id PK
@@ -1878,6 +2047,13 @@ erDiagram
     text rejection_reason "nullable"
     timestamptz created_at
     timestamptz updated_at
+    text seller_dispute_reason "nullable"
+    timestamptz seller_disputed_at "nullable"
+    uuid seller_disputed_by FK "nullable"
+    text dispute_decision "nullable"
+    text dispute_note "nullable"
+    uuid dispute_decided_by FK "nullable"
+    timestamptz dispute_decided_at "nullable"
   }
   trade_ins {
     uuid id PK
@@ -1903,6 +2079,19 @@ erDiagram
     timestamptz paid_at "nullable"
     timestamptz created_at
     timestamptz updated_at
+    uuid variant_id FK "nullable"
+    text serial_number "nullable"
+    uuid store_id FK "nullable"
+    timestamptz received_at "nullable"
+    uuid received_by FK "nullable"
+    timestamptz inspected_at "nullable"
+    text inspection_notes "nullable"
+    timestamptz offer_expires_at "nullable"
+    timestamptz decided_at "nullable"
+    text account_name "nullable"
+    text payout_reference "nullable"
+    uuid paid_by FK "nullable"
+    uuid repair_job_id FK "nullable"
   }
   warranty_claims {
     uuid id PK
@@ -1916,6 +2105,16 @@ erDiagram
     text resolution "nullable"
     timestamptz created_at
     timestamptz updated_at
+    text warranty_provider "nullable"
+    date warranty_ends_on "nullable"
+    uuid store_id FK "nullable"
+    timestamptz received_at "nullable"
+    uuid received_by FK "nullable"
+    text rejection_reason "nullable"
+    text resolution_note "nullable"
+    uuid replacement_unit_id FK "nullable"
+    uuid refund_id FK "nullable"
+    timestamptz closed_at "nullable"
   }
   device_units |o--o{ repair_jobs : "device_unit_id"
   staff_members |o--o{ repair_jobs : "technician_id"
@@ -1926,15 +2125,26 @@ erDiagram
   order_lines ||--o{ return_items : "order_line_id"
   return_requests ||--o{ return_items : "return_request_id"
   users |o--o{ return_requests : "decided_by"
+  users |o--o{ return_requests : "dispute_decided_by"
   orders ||--o{ return_requests : "order_id"
   users ||--o{ return_requests : "requested_by"
+  users |o--o{ return_requests : "seller_disputed_by"
   device_units |o--o| trade_ins : "device_unit_id"
   encryption_keys |o--o{ trade_ins : "encryption_key_id"
   staff_members |o--o{ trade_ins : "inspected_by"
+  users |o--o{ trade_ins : "paid_by"
+  users |o--o{ trade_ins : "received_by"
+  repair_jobs |o--o{ trade_ins : "repair_job_id"
+  warehouses |o--o{ trade_ins : "store_id"
   users ||--o{ trade_ins : "user_id"
+  product_variants |o--o{ trade_ins : "variant_id"
   users ||--o{ warranty_claims : "customer_user_id"
   device_units |o--o{ warranty_claims : "device_unit_id"
   order_lines |o--o{ warranty_claims : "order_line_id"
+  users |o--o{ warranty_claims : "received_by"
+  refunds |o--o{ warranty_claims : "refund_id"
+  device_units |o--o{ warranty_claims : "replacement_unit_id"
+  warehouses |o--o{ warranty_claims : "store_id"
 ```
 
 ## Messaging
@@ -2343,6 +2553,12 @@ erDiagram
     timestamptz resolved_at "nullable"
     timestamptz created_at
     timestamptz updated_at
+    text subject "nullable"
+    timestamptz sla_due_at "nullable"
+    timestamptz pending_since "nullable"
+    timestamptz closed_at "nullable"
+    timestamptz last_message_at
+    boolean customer_unread
   }
   ticket_messages {
     uuid id PK
@@ -2365,6 +2581,7 @@ erDiagram
 
 ## Trust & safety
 
+- `risk.case_events`: Timeline of a risk case: who claimed, noted, escalated, cleared or blocked it.
 - `risk.device_blocklist`: IMEIs that may not be sold, traded in, returned or repaired (stolen, fraud, counterfeit).
 - `risk.enforcement_actions`: Seller enforcement ladder steps, each with reasons and an appeal decided by a different person.
 - `risk.kyc_checks`: Results of each automated KYC check (provider or manual), shown to the reviewer.
@@ -2384,6 +2601,14 @@ Links to other domains: `listings`, `product_reviews`, `sellers`, `staff_members
 
 ```mermaid
 erDiagram
+  case_events {
+    uuid id PK
+    uuid case_id FK
+    uuid actor_id FK "nullable"
+    text action
+    text note "nullable"
+    timestamptz created_at
+  }
   device_blocklist {
     uuid id PK
     text imei UK
@@ -2455,6 +2680,8 @@ erDiagram
     timestamptz resolved_at "nullable"
     timestamptz created_at
     timestamptz updated_at
+    text reference UK
+    text resolution_note "nullable"
   }
   risk_decisions {
     bigint id PK
@@ -2499,8 +2726,9 @@ erDiagram
     jsonb thresholds
     uuid published_by FK "nullable"
     timestamptz published_at "nullable"
-    uuid created_by FK
+    uuid created_by FK "nullable"
     timestamptz created_at
+    text notes "nullable"
   }
   risk_rules {
     uuid id PK
@@ -2527,6 +2755,8 @@ erDiagram
     timestamptz window_start PK
     integer count
   }
+  users |o--o{ case_events : "actor_id"
+  risk_cases ||--o{ case_events : "case_id"
   users |o--o{ device_blocklist : "created_by"
   users ||--o{ enforcement_actions : "created_by"
   users |o--o{ enforcement_actions : "decided_by"
@@ -2543,7 +2773,7 @@ erDiagram
   risk_entities ||--o{ risk_links : "entity_a"
   risk_entities ||--o{ risk_links : "entity_b"
   users |o--o{ risk_lists : "created_by"
-  users ||--o{ risk_rule_sets : "created_by"
+  users |o--o{ risk_rule_sets : "created_by"
   users |o--o{ risk_rule_sets : "published_by"
   risk_rule_sets ||--o{ risk_rules : "rule_set_id"
   sellers ||--o{ seller_metrics_daily : "seller_id"
@@ -2569,6 +2799,8 @@ erDiagram
     uuid file_id FK
     uuid verified_by FK "nullable"
     timestamptz verified_at "nullable"
+    uuid uploaded_by FK "nullable"
+    timestamptz created_at
   }
   car_images {
     uuid id PK
@@ -2610,6 +2842,10 @@ erDiagram
     text status
     timestamptz created_at
     timestamptz updated_at
+    text description "nullable"
+    uuid listed_by FK "nullable"
+    timestamptz published_at "nullable"
+    timestamptz sold_at "nullable"
   }
   financing_enquiries {
     uuid id PK
@@ -2623,6 +2859,9 @@ erDiagram
     text status
     timestamptz created_at
     timestamptz updated_at
+    boolean share_consent
+    uuid handled_by FK "nullable"
+    text staff_note "nullable"
   }
   viewing_bookings {
     uuid id PK
@@ -2636,26 +2875,34 @@ erDiagram
     text status
     timestamptz created_at
     timestamptz updated_at
+    text reference UK
+    uuid handled_by FK "nullable"
+    text staff_note "nullable"
   }
   car_listings ||--o{ car_documents : "car_listing_id"
   files ||--o{ car_documents : "file_id"
+  users |o--o{ car_documents : "uploaded_by"
   users |o--o{ car_documents : "verified_by"
   car_listings ||--o{ car_images : "car_listing_id"
   files ||--o{ car_images : "file_id"
   car_listings ||--o{ car_inspections : "car_listing_id"
   staff_members |o--o{ car_inspections : "inspector_id"
   files |o--o{ car_inspections : "report_file_id"
+  users |o--o{ car_listings : "listed_by"
   sellers ||--o{ car_listings : "seller_id"
   nigerian_states ||--o{ car_listings : "state_code"
   car_listings ||--o{ financing_enquiries : "car_listing_id"
   users |o--o{ financing_enquiries : "customer_user_id"
+  users |o--o{ financing_enquiries : "handled_by"
   car_listings ||--o{ viewing_bookings : "car_listing_id"
   users |o--o{ viewing_bookings : "customer_user_id"
+  users |o--o{ viewing_bookings : "handled_by"
 ```
 
 ## Personalisation & recommendations
 
 - `personalisation.identity_links`: Joins a guest's anonymous history to their account at sign-in.
+- `personalisation.rec_import_runs`: One row per pull from the recommender: outcome, counts and the reason for a rejection or failure (no personal data).
 - `personalisation.rec_item_neighbours`: Similar, bought-together and also-viewed products per product.
 - `personalisation.rec_item_vectors`: Item embeddings used by Go for live session re-ranking.
 - `personalisation.rec_model_versions`: Imported model versions; one active at a time, the previous kept for one-click rollback.
@@ -2666,6 +2913,7 @@ erDiagram
 - `personalisation.rec_staging_popularity`: Staging copy of rec_popularity for validating imports.
 - `personalisation.rec_staging_subject_candidates`: Staging copy of rec_subject_candidates for validating imports.
 - `personalisation.rec_subject_candidates`: "For you" candidates per consented user.
+- `personalisation.rec_subjects`: Pseudonymous subject id sent to the recommender for each consented user, and the user it stands for. Only Go reads it.
 - `personalisation.user_events`: Behaviour events from consented visitors (views, clicks, carts, searches). Partitioned monthly.
 
 Links to other domains: `car_listings`, `categories`, `listings`, `nigerian_states`, `products`, `users` (shown without columns).
@@ -2676,6 +2924,16 @@ erDiagram
     uuid anonymous_id PK
     uuid user_id FK
     timestamptz linked_at
+  }
+  rec_import_runs {
+    uuid id PK
+    timestamptz started_at
+    timestamptz finished_at "nullable"
+    text status
+    text source_version "nullable"
+    integer rows_imported
+    integer rows_dropped
+    text detail "nullable"
   }
   rec_item_neighbours {
     uuid model_version_id PK, FK
@@ -2701,6 +2959,7 @@ erDiagram
     jsonb row_counts
     timestamptz activated_at "nullable"
     timestamptz created_at
+    text source_version "nullable"
   }
   rec_overrides {
     uuid id PK
@@ -2760,6 +3019,11 @@ erDiagram
     real score
     smallint rank PK
   }
+  rec_subjects {
+    text subject_id PK
+    uuid user_id FK, UK
+    timestamptz created_at
+  }
   user_events {
     bigint id PK
     timestamptz occurred_at
@@ -2798,6 +3062,7 @@ erDiagram
   rec_model_versions ||--o{ rec_subject_candidates : "model_version_id"
   products ||--o{ rec_subject_candidates : "product_id"
   users ||--o{ rec_subject_candidates : "user_id"
+  users ||--o| rec_subjects : "user_id"
   car_listings |o--o{ user_events : "car_listing_id"
   categories |o--o{ user_events : "category_id"
   listings |o--o{ user_events : "listing_id"
@@ -2937,6 +3202,9 @@ erDiagram
   brands {
     uuid id PK
   }
+  business_invites {
+    uuid id PK
+  }
   business_members {
     uuid business_id PK
     uuid user_id PK
@@ -2973,6 +3241,9 @@ erDiagram
     uuid id PK
   }
   carts {
+    uuid id PK
+  }
+  case_events {
     uuid id PK
   }
   catalogue_gaps {
@@ -3047,6 +3318,9 @@ erDiagram
   fulfilments {
     uuid id PK
   }
+  goods_receipt_lines {
+    uuid id PK
+  }
   goods_receipts {
     uuid id PK
   }
@@ -3080,6 +3354,10 @@ erDiagram
     uuid variant_id PK
     text condition PK
     uuid owner_seller_id PK
+  }
+  invoice_allocations {
+    uuid receipt_id PK
+    uuid invoice_id PK
   }
   invoices {
     uuid id PK
@@ -3158,6 +3436,9 @@ erDiagram
   notifications {
     uuid id PK
   }
+  order_approvals {
+    uuid order_id PK
+  }
   order_lines {
     uuid id PK
   }
@@ -3203,6 +3484,9 @@ erDiagram
   }
   pick_lists {
     uuid id PK
+  }
+  pos_sales {
+    uuid order_id PK
   }
   pos_shifts {
     uuid id PK
@@ -3273,6 +3557,9 @@ erDiagram
   quotes {
     uuid id PK
   }
+  rec_import_runs {
+    uuid id PK
+  }
   rec_item_neighbours {
     uuid model_version_id PK
     text kind PK
@@ -3314,6 +3601,12 @@ erDiagram
     uuid model_version_id PK
     uuid user_id PK
     smallint rank PK
+  }
+  rec_subjects {
+    text subject_id PK
+  }
+  receipts {
+    uuid id PK
   }
   reconciliation_exceptions {
     uuid id PK
@@ -3415,6 +3708,9 @@ erDiagram
     uuid id PK
   }
   seller_bank_accounts {
+    uuid id PK
+  }
+  seller_invites {
     uuid id PK
   }
   seller_kyc_submissions {
@@ -3544,8 +3840,10 @@ erDiagram
   nigerian_states ||--o{ addresses : "state_code"
   categories ||--o{ attribute_definitions : "category_id"
   warehouses ||--o{ bin_locations : "warehouse_id"
+  businesses ||--o{ business_invites : "business_id"
   businesses ||--o{ business_members : "business_id"
   staff_members |o--o{ businesses : "account_manager_id"
+  nigerian_states |o--o{ businesses : "state_code"
   campaigns ||--o{ campaign_recipients : "campaign_id"
   campaign_variants |o--o{ campaign_recipients : "variant_id"
   campaigns ||--o{ campaign_variants : "campaign_id"
@@ -3560,6 +3858,7 @@ erDiagram
   carts ||--o{ cart_items : "cart_id"
   listings ||--o{ cart_items : "listing_id"
   businesses |o--o{ carts : "business_id"
+  risk_cases ||--o{ case_events : "case_id"
   categories |o--o{ categories : "parent_id"
   categories |o--o{ commission_rules : "category_id"
   sellers |o--o{ commission_rules : "seller_id"
@@ -3590,6 +3889,8 @@ erDiagram
   orders ||--o{ fulfilments : "order_id"
   sellers ||--o{ fulfilments : "seller_id"
   warehouses |o--o{ fulfilments : "warehouse_id"
+  goods_receipts ||--o{ goods_receipt_lines : "goods_receipt_id"
+  purchase_order_lines ||--o{ goods_receipt_lines : "purchase_order_line_id"
   purchase_orders ||--o{ goods_receipts : "purchase_order_id"
   product_images ||--o| image_hashes : "product_image_id"
   sellers ||--o{ inventory_costs : "owner_seller_id"
@@ -3604,6 +3905,8 @@ erDiagram
   sellers ||--o{ inventory_levels : "owner_seller_id"
   product_variants ||--o{ inventory_levels : "variant_id"
   warehouses ||--o{ inventory_levels : "warehouse_id"
+  invoices ||--o{ invoice_allocations : "invoice_id"
+  receipts ||--o{ invoice_allocations : "receipt_id"
   businesses ||--o{ invoices : "business_id"
   orders ||--o| invoices : "order_id"
   journeys ||--o{ journey_enrollments : "journey_id"
@@ -3629,6 +3932,8 @@ erDiagram
   campaigns |o--o{ notifications : "campaign_id"
   journey_enrollments |o--o{ notifications : "journey_enrollment_id"
   template_versions |o--o{ notifications : "template_version_id"
+  businesses ||--o{ order_approvals : "business_id"
+  orders ||--o| order_approvals : "order_id"
   device_units |o--o| order_lines : "device_unit_id"
   fulfilments ||--o{ order_lines : "fulfilment_id"
   listings ||--o{ order_lines : "listing_id"
@@ -3641,6 +3946,7 @@ erDiagram
   businesses |o--o{ orders : "business_id"
   pos_shifts |o--o{ orders : "pos_shift_id"
   quotes |o--o| orders : "quote_id"
+  risk_cases |o--o{ orders : "review_case_id"
   fulfilments ||--o{ pack_records : "fulfilment_id"
   parcels ||--o| pack_records : "parcel_id"
   fulfilments ||--o{ parcels : "fulfilment_id"
@@ -3662,7 +3968,11 @@ erDiagram
   pick_lists ||--o{ pick_list_items : "pick_list_id"
   staff_members |o--o{ pick_lists : "picker_id"
   warehouses ||--o{ pick_lists : "warehouse_id"
+  orders ||--o| pos_sales : "order_id"
+  pos_shifts ||--o{ pos_sales : "shift_id"
+  staff_members ||--o{ pos_sales : "sold_by"
   staff_members ||--o{ pos_shifts : "cashier_id"
+  staff_members |o--o{ pos_shifts : "closed_by"
   pos_terminals ||--o{ pos_shifts : "terminal_id"
   warehouses ||--o{ pos_terminals : "warehouse_id"
   listings ||--o{ price_tiers : "listing_id"
@@ -3708,6 +4018,9 @@ erDiagram
   nigerian_states |o--o{ rec_popularity : "state_code"
   rec_model_versions ||--o{ rec_subject_candidates : "model_version_id"
   products ||--o{ rec_subject_candidates : "product_id"
+  businesses ||--o{ receipts : "business_id"
+  payments |o--o| receipts : "payment_id"
+  refunds |o--o| receipts : "refund_id"
   orders ||--o{ refunds : "order_id"
   payments ||--o{ refunds : "payment_id"
   return_requests |o--o{ refunds : "return_request_id"
@@ -3741,6 +4054,7 @@ erDiagram
   products ||--o{ search_pins : "product_id"
   encryption_keys |o--o{ seller_bank_accounts : "encryption_key_id"
   sellers ||--o{ seller_bank_accounts : "seller_id"
+  sellers ||--o{ seller_invites : "seller_id"
   encryption_keys |o--o{ seller_kyc_submissions : "encryption_key_id"
   sellers ||--o{ seller_kyc_submissions : "seller_id"
   sellers ||--o{ seller_members : "seller_id"
@@ -3784,6 +4098,9 @@ erDiagram
   device_units |o--o| trade_ins : "device_unit_id"
   encryption_keys |o--o{ trade_ins : "encryption_key_id"
   staff_members |o--o{ trade_ins : "inspected_by"
+  repair_jobs |o--o{ trade_ins : "repair_job_id"
+  warehouses |o--o{ trade_ins : "store_id"
+  product_variants |o--o{ trade_ins : "variant_id"
   car_listings |o--o{ user_events : "car_listing_id"
   categories |o--o{ user_events : "category_id"
   listings |o--o{ user_events : "listing_id"
@@ -3796,11 +4113,14 @@ erDiagram
   nigerian_states ||--o{ warehouses : "state_code"
   device_units |o--o{ warranty_claims : "device_unit_id"
   order_lines |o--o{ warranty_claims : "order_line_id"
+  refunds |o--o{ warranty_claims : "refund_id"
+  device_units |o--o{ warranty_claims : "replacement_unit_id"
+  warehouses |o--o{ warranty_claims : "store_id"
 ```
 
 ## Table index
 
-195 tables, 376 foreign keys. Generated from the live schema.
+205 tables, 424 foreign keys. Generated from the live schema.
 
 | Table | Domain | Columns | Purpose |
 |---|---|---|---|
@@ -3827,14 +4147,19 @@ erDiagram
 | `identity.webauthn_credentials` | Identity & access | 9 | Passkeys (planned for v2; created now so there are no migration surprises later). |
 | `sellers.kyc_documents` | Sellers | 5 | Documents uploaded with a KYC submission (private files; every view audited). |
 | `sellers.seller_bank_accounts` | Sellers | 15 | Payout bank accounts (NUBAN encrypted, last 4 shown). A new account triggers a 24-hour payout hold. |
+| `sellers.seller_invites` | Sellers | 12 | Invitations to join a shop's team (single-use link, 7 days, token hashed). |
 | `sellers.seller_kyc_submissions` | Sellers | 18 | Identity and business verification. ID numbers encrypted (NDPA); the HMAC finds the same ID across sellers. |
 | `sellers.seller_members` | Sellers | 4 | Users who act for a seller in Seller Centre. The finance role needs TOTP. |
 | `sellers.sellers` | Sellers | 13 | Everyone who sells: TechShop itself (first_party), marketplace businesses and individuals. |
+| `b2b.business_invites` | Business buyers (B2B) | 13 | Invitations to join a business account (single-use link, 7 days, token hashed). |
 | `b2b.business_members` | Business buyers (B2B) | 5 | Users who buy or approve for a business. Buyers above approval_limit_kobo need an approver. |
-| `b2b.businesses` | Business buyers (B2B) | 10 | Business buyers (wholesale site): trade pricing, VAT invoices, credit. |
-| `b2b.credit_accounts` | Business buyers (B2B) | 10 | Pay-on-invoice credit for approved businesses (limit and payment term). |
+| `b2b.businesses` | Business buyers (B2B) | 19 | Business buyers (wholesale site): trade pricing, VAT invoices, credit. |
+| `b2b.credit_accounts` | Business buyers (B2B) | 20 | Pay-on-invoice credit for approved businesses (limit and payment term). |
+| `b2b.invoice_allocations` | Business buyers (B2B) | 4 | How much of a receipt paid which invoice. |
+| `b2b.order_approvals` | Business buyers (B2B) | 10 | Orders above the buyer's approval limit, waiting for an approver (24-hour proforma window). |
 | `b2b.quote_lines` | Business buyers (B2B) | 6 | Requested items (listed or free text) and their quoted unit prices. |
-| `b2b.quotes` | Business buyers (B2B) | 20 | B2B quote requests (from signed-in buyers or the public form) and the priced quotes sent back. |
+| `b2b.quotes` | Business buyers (B2B) | 26 | B2B quote requests (from signed-in buyers or the public form) and the priced quotes sent back. |
+| `b2b.receipts` | Business buyers (B2B) | 13 | Payments received from a business; unapplied_kobo is held on account for the next invoice. |
 | `catalog.attribute_definitions` | Catalogue & reviews | 11 | Spec fields per category (RAM, storage, GPU…): drive spec tables, filters and variant axes. |
 | `catalog.brands` | Catalogue & reviews | 5 | Manufacturers and brands. |
 | `catalog.categories` | Catalogue & reviews | 11 | Category tree (Phones → Android…). kind = vehicle routes to cars; repurchase_days stops re-recommending phones. |
@@ -3847,7 +4172,7 @@ erDiagram
 | `catalog.product_compatibility` | Catalogue & reviews | 7 | Which accessories fit which devices (explicit pair or attribute rule), for "fits your phone" shelves. |
 | `catalog.product_images` | Catalogue & reviews | 6 | Product photos (optionally per variant); alt text required. |
 | `catalog.product_offer_summary` | Catalogue & reviews | 25 | Search read model: offers, buy box winner, facets and search vector per product and channel. Never used for pricing at checkout. |
-| `catalog.product_reviews` | Catalogue & reviews | 11 | Product reviews. Verified purchase when tied to the order line bought; unverified ones are shown separately and weigh less. |
+| `catalog.product_reviews` | Catalogue & reviews | 14 | Product reviews. Verified purchase when tied to the order line bought; unverified ones are shown separately and weigh less. |
 | `catalog.product_suggestions` | Catalogue & reviews | 9 | Seller-proposed new products or edits, waiting for the catalogue team. |
 | `catalog.product_variants` | Catalogue & reviews | 15 | Purchasable configurations (256GB · Titanium). Serialised variants are tracked per unit (IMEI/serial). |
 | `catalog.products` | Catalogue & reviews | 12 | Catalogue entries at model level. TechShop owns titles, images and specs; sellers sell through listings on variants. |
@@ -3872,18 +4197,20 @@ erDiagram
 | `inventory.stock_transfer_lines` | Inventory | 7 | Items in a stock transfer. |
 | `inventory.stock_transfers` | Inventory | 9 | Moving stock between locations. |
 | `inventory.warehouses` | Inventory | 12 | Physical locations: warehouses, retail stores (POS) and dispatch hubs. |
+| `purchasing.goods_receipt_lines` | Purchasing | 4 | What one delivery brought in, per PO line (serialised units are in inventory.stock_movements with the receipt as reference). |
 | `purchasing.goods_receipts` | Purchasing | 5 | A delivery received against a PO; posts stock movements (purchase_receipt) and device units. |
 | `purchasing.purchase_order_lines` | Purchasing | 7 | Items, quantities and costs on a purchase order (over-receipt above 5% needs approval). |
-| `purchasing.purchase_orders` | Purchasing | 12 | Orders placed with suppliers, delivered to a warehouse. Large POs need finance approval. |
+| `purchasing.purchase_orders` | Purchasing | 18 | Orders placed with suppliers, delivered to a warehouse. Large POs need finance approval. |
 | `purchasing.suppliers` | Purchasing | 9 | Companies TechShop buys stock from. |
-| `pos.pos_shifts` | Point of sale | 9 | A cashier's shift on a till, with cash reconciliation (variance flagged). |
+| `pos.pos_sales` | Point of sale | 9 | Till details of a POS order: tender, cash and change, card slip reference, seller. |
+| `pos.pos_shifts` | Point of sale | 11 | A cashier's shift on a till, with cash reconciliation (variance flagged). |
 | `pos.pos_terminals` | Point of sale | 5 | Tills in physical stores (warehouses of kind store). |
 | `sales.cart_items` | Sales | 5 | Listings in a cart. Prices are read live; they are snapshotted only on order lines. |
 | `sales.carts` | Sales | 7 | Shopping carts for signed-in users or guests (by session token hash). |
-| `sales.fulfilments` | Sales | 15 | The part of an order handled by one seller. Moves on its own; drives delivery, earnings and payouts. |
-| `sales.order_lines` | Sales | 19 | Snapshot of what was bought (name, price, VAT, condition, commission), optionally the exact device unit. |
+| `sales.fulfilments` | Sales | 16 | The part of an order handled by one seller. Moves on its own; drives delivery, earnings and payouts. |
+| `sales.order_lines` | Sales | 22 | Snapshot of what was bought (name, price, VAT, condition, commission), optionally the exact device unit. |
 | `sales.order_status_history` | Sales | 8 | Every order and fulfilment status change and who made it (shown on tracking). |
-| `sales.orders` | Sales | 23 | One checkout. Totals must add up; ship_to snapshots the address; status is derived from fulfilments. |
+| `sales.orders` | Sales | 25 | One checkout. Totals must add up; ship_to snapshots the address; status is derived from fulfilments. |
 | `fulfilment.carriers` | Fulfilment & shipping | 5 | Third-party carriers for interstate delivery (behind carrier.Port). |
 | `fulfilment.manifest_parcels` | Fulfilment & shipping | 3 | Parcels on a manifest and when each was scanned. |
 | `fulfilment.manifests` | Fulfilment & shipping | 8 | Handover batches to a rider or carrier; counts must match before signing. |
@@ -3911,26 +4238,26 @@ erDiagram
 | `payments.payments` | Payments | 18 | A charge for an order or invoice. Always re-verified with the provider; card data is never stored. |
 | `payments.provider_health` | Payments | 5 | Shared circuit-breaker state, so checkout hides a provider that is failing right now. |
 | `payments.reconciliation_exceptions` | Payments | 13 | Anything that did not reconcile, with an owner and a 48-hour target. |
-| `payments.refunds` | Payments | 15 | Money returned to a customer. Requester and approver must be different people; requested_by is null for automatic refunds. |
+| `payments.refunds` | Payments | 16 | Money returned to a customer. Requester and approver must be different people; requested_by is null for automatic refunds. |
 | `payments.settlement_lines` | Payments | 7 | One line per settled transaction; matched to our payments by reference and amount. |
 | `payments.settlement_reports` | Payments | 8 | Provider settlement batches imported for daily reconciliation. |
-| `payments.virtual_accounts` | Payments | 13 | Pay-by-transfer accounts: one-time per order (exact amount, expires) or permanent per business. |
+| `payments.virtual_accounts` | Payments | 14 | Pay-by-transfer accounts: one-time per order (exact amount, expires) or permanent per business. |
 | `finance.accounting_periods` | Finance & ledger | 4 | Month-end close. Journals cannot be posted into a closed month. |
 | `finance.commission_rules` | Finance & ledger | 8 | Marketplace commission (basis points) by category and/or seller; the rate is snapshotted on order lines. |
-| `finance.invoices` | Finance & ledger | 16 | B2B invoices (proforma or tax); on credit terms they are paid later against due_at. |
+| `finance.invoices` | Finance & ledger | 18 | B2B invoices (proforma or tax); on credit terms they are paid later against due_at. |
 | `finance.ledger_accounts` | Finance & ledger | 7 | Chart of accounts: provider clearing, bank, revenue, VAT, refunds, one payable per seller, store credit per customer. |
 | `finance.ledger_entries` | Finance & ledger | 6 | Double-entry lines: positive = debit, negative = credit. Each journal sums to zero (deferred check). |
 | `finance.ledger_journals` | Finance & ledger | 10 | One accounting event. posting_key makes posting idempotent; journals are never edited, only reversed. |
-| `finance.payout_batches` | Finance & ledger | 9 | A payout run: prepared by one finance person, approved by a different one (with MFA step-up). |
+| `finance.payout_batches` | Finance & ledger | 12 | A payout run: prepared by one finance person, approved by a different one (with MFA step-up). |
 | `finance.payout_holds` | Finance & ledger | 8 | Reasons a seller is not paid out right now (e.g. 24 hours after a bank or credential change). |
 | `finance.payout_items` | Finance & ledger | 3 | Which delivered fulfilments a payout covers; each fulfilment is paid out once. |
-| `finance.payouts` | Finance & ledger | 13 | Transfers of earnings to a seller's bank account (journal posted only on success). |
-| `aftersales.repair_jobs` | After-sales | 12 | Workshop jobs for warranty claims, paid repairs and refurbishment of returns. |
+| `finance.payouts` | Finance & ledger | 15 | Transfers of earnings to a seller's bank account (journal posted only on success). |
+| `aftersales.repair_jobs` | After-sales | 14 | Workshop jobs for warranty claims, paid repairs and refurbishment of returns. |
 | `aftersales.return_inspections` | After-sales | 10 | Inspection of returned items: serial must match the unit sold (swap fraud), grade and disposition. |
 | `aftersales.return_items` | After-sales | 4 | Which order lines (and how many) are being returned. |
-| `aftersales.return_requests` | After-sales | 14 | Customer return requests (RMA) and their outcome. Faulty items within 7 days may be auto-approved. |
-| `aftersales.trade_ins` | After-sales | 23 | Trade-ins from estimate to inspection, offer and payout (bank or store credit); accepted devices become device units. |
-| `aftersales.warranty_claims` | After-sales | 11 | Warranty claims, identified by IMEI/serial. |
+| `aftersales.return_requests` | After-sales | 21 | Customer return requests (RMA) and their outcome. Faulty items within 7 days may be auto-approved. |
+| `aftersales.trade_ins` | After-sales | 36 | Trade-ins from estimate to inspection, offer and payout (bank or store credit); accepted devices become device units. |
+| `aftersales.warranty_claims` | After-sales | 21 | Warranty claims, identified by IMEI/serial. |
 | `messaging.message_events` | Messaging | 5 | Append-only provider callbacks and clicks per message. Partitioned monthly; 13-month retention. |
 | `messaging.message_suppressions` | Messaging | 5 | Addresses never to send to on a channel (bounces, complaints, unsubscribes). |
 | `messaging.message_templates` | Messaging | 8 | Marketing-authored templates (transactional ones live in code). |
@@ -3958,32 +4285,34 @@ erDiagram
 | `content.cms_pages` | Content | 11 | Editable pages per site (about, legal, credit terms…) as content blocks; publishing needs approval. |
 | `content.help_articles` | Content | 10 | Help centre articles and FAQs per site. |
 | `support.message_attachments` | Support | 2 | Files attached to ticket messages. |
-| `support.support_tickets` | Support | 18 | Support conversations with customers, sellers or public contact-form visitors. |
+| `support.support_tickets` | Support | 24 | Support conversations with customers, sellers or public contact-form visitors. |
 | `support.ticket_messages` | Support | 7 | Messages in a ticket; internal notes are never returned to customers. |
+| `risk.case_events` | Trust & safety | 6 | Timeline of a risk case: who claimed, noted, escalated, cleared or blocked it. |
 | `risk.device_blocklist` | Trust & safety | 7 | IMEIs that may not be sold, traded in, returned or repaired (stolen, fraud, counterfeit). |
 | `risk.enforcement_actions` | Trust & safety | 10 | Seller enforcement ladder steps, each with reasons and an appeal decided by a different person. |
 | `risk.kyc_checks` | Trust & safety | 9 | Results of each automated KYC check (provider or manual), shown to the reviewer. |
 | `risk.listing_reports` | Trust & safety | 10 | Reports of counterfeit or misleading listings; upheld reports are seller strikes. |
 | `risk.review_reports` | Trust & safety | 8 | Reports of reviews that break policy (sellers can report, never delete). |
-| `risk.risk_cases` | Trust & safety | 16 | Fraud and risk reviews. Analysts' clear/block decisions become labels for rule tuning. |
+| `risk.risk_cases` | Trust & safety | 18 | Fraud and risk reviews. Analysts' clear/block decisions become labels for rule tuning. |
 | `risk.risk_decisions` | Trust & safety | 11 | Every risk decision with score, reasons and rule-set version. Partitioned monthly; 24-month retention. |
 | `risk.risk_entities` | Trust & safety | 5 | Nodes of the link graph (accounts, devices, phones, cards…), stored as hashes. |
 | `risk.risk_links` | Trust & safety | 4 | Edges of the link graph: two entities seen together (stored once, a < b). |
 | `risk.risk_lists` | Trust & safety | 7 | Ban lists (phones, emails, bank accounts, addresses, disposable email domains), hashed. |
-| `risk.risk_rule_sets` | Trust & safety | 9 | Versioned rule sets per checkpoint; only one active per checkpoint. Publishing needs a step-up. |
+| `risk.risk_rule_sets` | Trust & safety | 10 | Versioned rule sets per checkpoint; only one active per checkpoint. Publishing needs a step-up. |
 | `risk.risk_rules` | Trust & safety | 8 | Rules in a rule set: a condition over features, a weight, or a deterministic hold/block. |
 | `risk.seller_metrics_daily` | Trust & safety | 8 | Per-seller daily counts used for the rolling 60-day performance rates. |
 | `risk.velocity_counters` | Trust & safety | 3 | Window counters for velocity features (orders per device, cards per account…). Same design as identity.auth_rate_limits. |
-| `cars.car_documents` | Cars | 6 | Ownership and import documents, verified by staff. A listing goes active only with verified documents. |
+| `cars.car_documents` | Cars | 8 | Ownership and import documents, verified by staff. A listing goes active only with verified documents. |
 | `cars.car_images` | Cars | 5 | Photos of a car listing. |
 | `cars.car_inspections` | Cars | 8 | Inspection reports (engine, brakes, body, electricals, documents/VIN). |
-| `cars.car_listings` | Cars | 22 | Cars for sale (separate from products): book a viewing, inspect, then pay. Never add-to-cart. |
-| `cars.financing_enquiries` | Cars | 11 | Car financing enquiries, referred to finance partners. |
-| `cars.viewing_bookings` | Cars | 11 | Requests to see a car (the Book a viewing form). |
+| `cars.car_listings` | Cars | 26 | Cars for sale (separate from products): book a viewing, inspect, then pay. Never add-to-cart. |
+| `cars.financing_enquiries` | Cars | 14 | Car financing enquiries, referred to finance partners. |
+| `cars.viewing_bookings` | Cars | 14 | Requests to see a car (the Book a viewing form). |
 | `personalisation.identity_links` | Personalisation & recommendations | 3 | Joins a guest's anonymous history to their account at sign-in. |
+| `personalisation.rec_import_runs` | Personalisation & recommendations | 8 | One row per pull from the recommender: outcome, counts and the reason for a rejection or failure (no personal data). |
 | `personalisation.rec_item_neighbours` | Personalisation & recommendations | 6 | Similar, bought-together and also-viewed products per product. |
 | `personalisation.rec_item_vectors` | Personalisation & recommendations | 3 | Item embeddings used by Go for live session re-ranking. |
-| `personalisation.rec_model_versions` | Personalisation & recommendations | 10 | Imported model versions; one active at a time, the previous kept for one-click rollback. |
+| `personalisation.rec_model_versions` | Personalisation & recommendations | 11 | Imported model versions; one active at a time, the previous kept for one-click rollback. |
 | `personalisation.rec_overrides` | Personalisation & recommendations | 9 | Staff merchandising pins and blocks per shelf (audited, time-boxed). |
 | `personalisation.rec_popularity` | Personalisation & recommendations | 8 | Trending products by window, category and state (the last-resort fallback for every shelf). |
 | `personalisation.rec_staging_item_neighbours` | Personalisation & recommendations | 6 | Staging copy of rec_item_neighbours for validating imports. |
@@ -3991,6 +4320,7 @@ erDiagram
 | `personalisation.rec_staging_popularity` | Personalisation & recommendations | 8 | Staging copy of rec_popularity for validating imports. |
 | `personalisation.rec_staging_subject_candidates` | Personalisation & recommendations | 5 | Staging copy of rec_subject_candidates for validating imports. |
 | `personalisation.rec_subject_candidates` | Personalisation & recommendations | 5 | "For you" candidates per consented user. |
+| `personalisation.rec_subjects` | Personalisation & recommendations | 3 | Pseudonymous subject id sent to the recommender for each consented user, and the user it stands for. Only Go reads it. |
 | `personalisation.user_events` | Personalisation & recommendations | 21 | Behaviour events from consented visitors (views, clicks, carts, searches). Partitioned monthly. |
 | `platform.audit_log` | Platform | 11 | Append-only record of who changed what (staff and seller actions, sensitive reads such as ID reveals). |
 | `platform.encryption_keys` | Platform | 6 | Envelope encryption: data keys wrapped by the KMS key. Only one active key per purpose. |
